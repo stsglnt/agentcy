@@ -25,7 +25,7 @@ import (
 	"github.com/witseko/agentcy/protocol"
 )
 
-// serverIcon is the shim's icon, a copy of the former Python core's mcp/icon.png.
+// serverIcon is the shim's icon, rendered from packaging/icon.svg by `make icon`.
 //
 //go:embed icon.png
 var serverIcon []byte
