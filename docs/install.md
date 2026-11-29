@@ -47,13 +47,13 @@ Use the same workspace path in every app and CLI. Chats see each other only when
 
 ### Claude Desktop
 
-On macOS, you can install agentcy as a desktop extension. The extension shows the agentcy icon in the app. Build it in the clone (needs Go and `npx`):
+On macOS, you can install agentcy as a desktop extension. The extension shows the agentcy icon in the app. Download `agentcy-darwin-arm64.mcpb` (Apple silicon) or `agentcy-darwin-amd64.mcpb` (Intel) from the [GitHub release](https://github.com/witseko/agentcy/releases), or build both into `dist/` in the clone (needs Go and `npx`):
 
 ```bash
 make mcpb
 ```
 
-Open `dist/agentcy-darwin-arm64.mcpb` (Apple silicon) or `dist/agentcy-darwin-amd64.mcpb` (Intel) and click Install. Choose your workspace folder in the extension settings. The extension carries its own copy of `agentcy`, so run `make mcpb` and install it again after an upgrade. Remove an older `mcpServers.agentcy` entry so the app does not start agentcy twice.
+Open the `.mcpb` file and click Install. Choose your workspace folder in the extension settings. The extension carries its own copy of `agentcy`, so install the extension of the new version after an upgrade. Remove an older `mcpServers.agentcy` entry so the app does not start agentcy twice.
 
 Or add the server under `mcpServers` in the developer configuration, then restart Claude. [Local server setup](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
 

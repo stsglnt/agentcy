@@ -27,7 +27,7 @@ HTTP_PORT ?= 8765
 PUBLIC_HOST ?=
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-release agentcy tui build stop-core release-files release mcpb icon \
+.PHONY: help setup setup-release agentcy tui build stop-core release-files checksums release mcpb icon \
 	register-claude register-codex ui http check-workspace check-bridge
 
 help: ## Show the targets
@@ -85,6 +85,9 @@ release-files: ## Build agentcy and the terminal UI for every platform and SHA25
 				go build $(GO_BUILD_FLAGS) -o "$(CURDIR)/$(RELEASE_DIR)/$$asset" "$${program#*=}" ) || exit 1; \
 		done; \
 	done
+	@$(MAKE) --no-print-directory checksums
+
+checksums: ## Write SHA256SUMS for every release file in dist/
 	cd "$(RELEASE_DIR)" && if command -v sha256sum >/dev/null; then sha256sum agentcy-*; \
 		else shasum -a 256 agentcy-*; fi > SHA256SUMS
 
@@ -105,6 +108,7 @@ mcpb: ## Build a Claude desktop app extension per macOS platform into dist/ (nee
 		( CGO_ENABLED=0 GOOS=$${platform%-*} GOARCH=$${platform#*-} \
 			go build $(GO_BUILD_FLAGS) -o "$$stage/server/agentcy" ./cmd/agentcy ) || exit 1; \
 		npx --yes $(MCPB_CLI) pack "$$stage" "$(CURDIR)/$(RELEASE_DIR)/agentcy-$$platform.mcpb" || exit 1; \
+		rm -rf "$$stage"; \
 	done
 
 icon: ## Render packaging/icon.svg into the MCP server icon and the extension icon (macOS)
