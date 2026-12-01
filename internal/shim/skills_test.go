@@ -64,3 +64,17 @@ func TestFrontmatterParserRejectsOtherYAML(t *testing.T) {
 		}
 	}
 }
+
+func TestPackagedSkillsIncludeTheTeamKickoff(t *testing.T) {
+	skills, err := loadPackagedSkills()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(skills))
+	for _, packaged := range skills {
+		names = append(names, packaged.name)
+	}
+	if got := strings.Join(names, ","); got != "lead-conversation,join-conversation,kickoff-team" {
+		t.Errorf("skills %s", got)
+	}
+}
