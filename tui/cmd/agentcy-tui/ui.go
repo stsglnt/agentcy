@@ -144,6 +144,7 @@ type model struct {
 	client       Operator
 	directory    string
 	clipboard    func(string) error
+	paste        func() (string, error)
 	now          func() time.Time
 	width        int
 	height       int
@@ -193,6 +194,7 @@ func newModel(client Operator, directory string) model {
 		client:            client,
 		directory:         directory,
 		clipboard:         systemClipboard(),
+		paste:             systemPaste(),
 		now:               time.Now,
 		width:             80,
 		height:            24,
@@ -294,6 +296,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onCopied(msg), nil
 	case textCopiedMsg:
 		return m.onTextCopied(msg), nil
+	case pastedMsg:
+		return m.onPasted(msg), nil
+	case tea.ClipboardMsg:
+		return m.onPasted(pastedMsg{text: msg.Content}), nil
 	}
 	return m.updateFocusedInput(msg)
 }

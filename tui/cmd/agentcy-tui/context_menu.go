@@ -446,6 +446,10 @@ func (m model) formGeneralMenuItems() []contextItem {
 	}
 	return []contextItem{
 		{
+			id: "form:paste-brief", label: "Paste into brief", key: "ctrl+v",
+			action: func(m model) (tea.Model, tea.Cmd) { return m.pasteIntoBrief() },
+		},
+		{
 			id: "form:add-worker", label: "Add worker", key: "ctrl+n",
 			action: func(m model) (tea.Model, tea.Cmd) { return m.addWorker() },
 		},

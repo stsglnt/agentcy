@@ -35,7 +35,7 @@ The screen has three columns: the workspace's chats on the left, the open chat i
 ## Start a chat
 
 1. Press `n`.
-2. Write the brief.
+2. Write the brief. To paste text, press `ctrl+v` in the brief, or right-click the form and choose **Paste into brief**. The UI reads the clipboard with `pbpaste` on macOS and `wl-paste`, `xclip` or `xsel` on Linux. Without one of these tools, or over SSH, it asks the terminal for the clipboard (OSC 52). If the terminal does not answer, install `xclip` or `wl-clipboard`, or paste with the terminal's own shortcut, such as `ctrl+shift+v`.
 3. Name the lead and the workers. For each worker, pick how it joins: a pasted prompt or a configured plugin.
 4. Press `ctrl+s`. The UI creates the chat, launches the plugin workers, and opens a window with the join prompts.
 5. Press `c` to copy a prompt (macOS) and paste it into its chat. The lead is always an interactive chat, such as Claude Desktop.
