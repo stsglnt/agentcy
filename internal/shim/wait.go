@@ -237,7 +237,7 @@ func finishWait(page wire.Value, status progress.Status, statusValue wire.Value,
 	}
 	actionHint := ""
 	if hasMessages {
-		actionHint = incomingActionHint(messages, me)
+		actionHint = incomingActionHint(messages, me, caller.Role)
 	}
 	page.Set("next", wire.TextValue(guidance(waitContext{
 		status:          status,

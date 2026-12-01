@@ -101,8 +101,8 @@ func codePointLength(text string) int {
 	return utf8.RuneCountInString(text)
 }
 
-// sessionTitle shortens the first line of a brief or a custom title for list views and
-// join prompts: 77 code points and "..." when the line is longer than titleLength.
+// sessionTitle shortens the first line of a brief or a custom title for list views:
+// 77 code points and "..." when the line is longer than titleLength.
 func sessionTitle(brief string) string {
 	firstLine, _, _ := strings.Cut(pythonStrip(brief), "\n")
 	firstLine = pythonStrip(firstLine)
