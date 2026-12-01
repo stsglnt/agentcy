@@ -28,15 +28,23 @@ type freshWorker struct {
 	joined wire.Value
 }
 
-// NewFreshWorkerServer builds the MCP server that exposes only the joined worker's join,
-// post, read and status operations. dialSession may be nil in unit tests.
+// NewFreshWorkerServer builds the MCP server that exposes the joined worker's
+// conversation and knowledge-base tools without a checkout directory. dialSession may be
+// nil in unit tests.
 func NewFreshWorkerServer(workspace, code string, core Exchanger, dialSession SessionDialer) (*mcp.Server, error) {
+	return NewFreshWorkerServerWithDirectory(workspace, "", code, core, dialSession)
+}
+
+// NewFreshWorkerServerWithDirectory builds the fresh-worker MCP server bound to a
+// checkout directory so record_finding and search_kb carry the checkout path automatically.
+func NewFreshWorkerServerWithDirectory(workspace, directory, code string, core Exchanger, dialSession SessionDialer) (*mcp.Server, error) {
 	signer, err := newRequestStateSigner(time.Now)
 	if err != nil {
 		return nil, err
 	}
 	shim := &shimServer{
 		workspace: workspace,
+		directory: directory,
 		core:      core,
 		state:     newListenState(false),
 		presence:  newPresenceTracker(workspace, dialSession, false),
@@ -48,8 +56,12 @@ func NewFreshWorkerServer(workspace, code string, core Exchanger, dialSession Se
 		"post_message":        worker.post,
 		"read_messages":       worker.read,
 		"conversation_status": worker.status,
+		"record_finding":      worker.recordFinding,
+		"search_kb":           worker.searchKB,
+		"request_kb":          worker.requestKB,
+		"claim_task":          worker.claimTask,
 	}
-	return shim.build(&mcp.Implementation{Name: "agentcy-fresh-worker"}, protocol.FreshWorkerTools, protocol.FreshWorkerToolsLegacy)
+	return shim.build(&mcp.Implementation{Name: "agentcy-fresh-worker"}, protocol.FreshWorkerTools, protocol.FreshWorkerToolsLegacy, freshKBToolOverlay())
 }
 
 // credential returns the member token, or an error before the join.

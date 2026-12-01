@@ -38,6 +38,7 @@ func (request *Create) schema() requestSchema {
 		&boolField{key: "open_invite", target: &request.OpenInvite},
 		&boolField{key: "sealed", target: &request.Sealed},
 		&optionalIntField{"deadline_minutes", &request.DeadlineMinutes, DeadlineRange},
+		&boolField{key: "isolated", target: &request.Isolated, omitFalse: true},
 	)
 	rule := func() string {
 		return createRule(request.Invitees, request.OpenInvite, request.Sealed, request.DeadlineMinutes)
@@ -64,6 +65,7 @@ func (request *Post) schema() requestSchema {
 		&optionalTextField{key: "to", target: &request.To, rule: checkLabel},
 		&optionalIntField{"reply_to", &request.ReplyTo, MessageRange},
 		&optionalIntField{"due_minutes", &request.DueMinutes, DueRange},
+		&omitZeroIntField{key: "supersedes", target: &request.Supersedes, limits: MessageRange},
 	}, memberFields(&request.Workspace, &request.Token, request.Action())...)}
 }
 

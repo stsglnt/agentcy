@@ -123,7 +123,7 @@ func NewServer(config Config) (*mcp.Server, error) {
 	shim.tools = shim.memberTools()
 	icon := mcp.Icon{Source: "data:image/png;base64," + base64.StdEncoding.EncodeToString(serverIcon), MIMEType: "image/png", Sizes: []string{"64x64"}}
 	implementation := &mcp.Implementation{Name: "agentcy", Version: config.Version, Icons: []mcp.Icon{icon}}
-	server, err := shim.build(implementation, protocol.MCPTools, protocol.MCPToolsLegacy)
+	server, err := shim.build(implementation, protocol.MCPTools, protocol.MCPToolsLegacy, mainKBToolOverlay())
 	if err != nil {
 		return nil, err
 	}
@@ -133,9 +133,9 @@ func NewServer(config Config) (*mcp.Server, error) {
 	return server, nil
 }
 
-// build creates the SDK server, registers the golden tools in order, and installs the
-// result shaping.
-func (shim *shimServer) build(implementation *mcp.Implementation, golden, legacyGolden []byte) (*mcp.Server, error) {
+// build creates the SDK server, registers the golden and additive tools in order, and
+// installs the result shaping.
+func (shim *shimServer) build(implementation *mcp.Implementation, golden, legacyGolden []byte, overlay toolSpecOverlay) (*mcp.Server, error) {
 	shim.serverInfo = serverInfoValue(implementation)
 	server := mcp.NewServer(implementation, &mcp.ServerOptions{
 		Instructions: shim.instructions,
@@ -145,6 +145,7 @@ func (shim *shimServer) build(implementation *mcp.Implementation, golden, legacy
 	if err != nil {
 		return nil, err
 	}
+	entries = applyToolOverlay(entries, overlay)
 	for _, entry := range entries {
 		name := textField(entry, "name")
 		function, found := shim.tools[name]
@@ -162,6 +163,7 @@ func (shim *shimServer) build(implementation *mcp.Implementation, golden, legacy
 	if err != nil {
 		return nil, err
 	}
+	legacyEntries = applyToolOverlay(legacyEntries, overlay)
 	if len(legacyEntries) != len(entries) {
 		return nil, fmt.Errorf("the two golden tool lists differ in length")
 	}
