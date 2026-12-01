@@ -35,7 +35,7 @@ const (
 )
 
 // packagedSkills lists the shipped skills in the order they are served.
-var packagedSkills = []string{"lead-conversation", "join-conversation"}
+var packagedSkills = []string{"lead-conversation", "join-conversation", "kickoff-team"}
 
 var (
 	skillNamePattern   = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)

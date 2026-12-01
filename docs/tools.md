@@ -25,12 +25,13 @@ The bridge gives each connected chat these tools.
 
 ## Skills
 
-The bridge also publishes two skills through the MCP Skills extension (`io.modelcontextprotocol/skills`). A skill is a playbook that the host loads on demand.
+The bridge also publishes three skills through the MCP Skills extension (`io.modelcontextprotocol/skills`). A skill is a playbook that the host loads on demand.
 
 | Skill | Load it when |
 | --- | --- |
 | `lead-conversation` | You create a conversation or hold the lead or co-lead role. |
 | `join-conversation` | You join a conversation with a code. |
+| `kickoff-team` | You discussed the project and its team structure with your user, and your user asks to start the team. |
 
 The host lists the skills with `skills/list` and reads each file as the resource `skill://<name>/SKILL.md`. A host without the extension can still read these resources. The server instructions and the tool descriptions are enough to work without the skills.
 
