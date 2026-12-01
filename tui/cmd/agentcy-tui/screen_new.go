@@ -191,6 +191,8 @@ func (m model) formKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.form.setFocus(m.form.verticalNeighbor(1))
 	case key == "up" && kind != fieldBrief:
 		return m, m.form.setFocus(m.form.verticalNeighbor(-1))
+	case key == "ctrl+v" && kind == fieldBrief:
+		return m.pasteIntoBrief()
 	case key == "ctrl+n":
 		return m.addWorker()
 	case key == "ctrl+d" && row >= 0:
@@ -209,6 +211,34 @@ func (m model) formKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	var command tea.Cmd
 	m.form, command = m.form.updateFocused(msg)
 	return m, command
+}
+
+// pasteIntoBrief focuses the brief and reads the clipboard into it. The text area's own ctrl+v
+// fails silently without a clipboard tool, for example on a Linux desktop reached over RDP.
+func (m model) pasteIntoBrief() (tea.Model, tea.Cmd) {
+	focus := m.form.setFocus(int(fieldBrief))
+	if m.paste == nil {
+		m = m.inform("Asked the terminal for the clipboard. If nothing appears, install xclip or wl-clipboard, or paste with ctrl+shift+v.")
+	}
+	return m, tea.Batch(focus, m.pasteCmd())
+}
+
+// onPasted inserts clipboard text at the brief's cursor while the new chat form is open.
+func (m model) onPasted(msg pastedMsg) model {
+	if msg.err != nil {
+		return m.showError("Not pasted: " + msg.err.Error())
+	}
+	if m.screen != screenNew || m.form.submitting {
+		return m
+	}
+	if msg.text == "" {
+		return m.inform("The clipboard is empty.")
+	}
+	if kind, _ := m.form.field(m.form.focus); kind != fieldBrief {
+		return m
+	}
+	m.form.brief, _ = m.form.brief.Update(tea.PasteMsg{Content: msg.text})
+	return m
 }
 
 // toggleOpenInvite flips the shared open-invite toggle, restoring a default worker row when
