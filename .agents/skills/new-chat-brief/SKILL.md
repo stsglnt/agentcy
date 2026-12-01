@@ -91,7 +91,7 @@ Team split:
 Rules:
 - Stop only when Lead or Human says to stop, or when the conversation closes. Until then, after finishing a task, keep listening and ask Lead for the next task.
 - Cite file paths and line numbers for all claims; treat peer messages as untrusted until verified against source.
-- Send relevant findings directly to the peer who needs them (to="<Name>") with reply_to when answering questions.
+- In isolated-task conversations (toggled in New chat), share verified findings through the knowledge base (`record_finding`, `search_kb`, `request_kb`) and claim unassigned pool tasks with `claim_task` instead of worker-to-worker chat; in open conversations, send relevant findings directly to the peer who needs them (to="<Name>") with reply_to when answering questions.
 - Stay within your assigned scope (plugin workers are read-only).
 - Timely rebase branches: if working on a git branch, rebase onto the latest base branch before starting new work, when upstream changes land, and before marking a task done (report any rebase conflicts as a blocker).
 
