@@ -178,16 +178,19 @@ func TestSilentWaitsOmitUnchangedTeam(t *testing.T) {
 }
 
 func TestIncomingActionHints(t *testing.T) {
-	messages := parse(t, `[{"id": 3, "label": "Lead", "kind": "task", "to": "Alpha", "due_minutes": 30},
+	messages := parse(t, `[{"id": 3, "label": "Lead", "kind": "task", "to": "Alpha", "due_minutes": 30, "body": "Add jitter to backoff\nDetails"},
 		{"id": 4, "label": "Alpha", "kind": "handoff", "to": "Bravo", "reply_to": 3},
 		{"id": 5, "label": "Lead", "kind": "question", "to": "Alpha"}]`).Items
-	if got := incomingActionHint(messages[:1], "Alpha"); !strings.Contains(got, "New task #3 assigned to you, due in 30 minutes") {
+	if got := incomingActionHint(messages[:1], "Alpha", "worker"); !strings.Contains(got, "New task #3 assigned to you, due in 30 minutes") {
 		t.Errorf("task hint %q", got)
 	}
-	if got := incomingActionHint(messages, "Bravo"); got != "Handoff #4 offered to you for task #3. Reply with reply_to=4 using kind='accept' or kind='decline'." {
+	if got := incomingActionHint(messages[:1], "Alpha", "worker"); !strings.HasSuffix(got, `set its title to "Alpha (worker) - Add jitter to backoff".`) {
+		t.Errorf("task hint does not rename the session after the task: %q", got)
+	}
+	if got := incomingActionHint(messages, "Bravo", "worker"); got != "Handoff #4 offered to you for task #3. Reply with reply_to=4 using kind='accept' or kind='decline'." {
 		t.Errorf("handoff hint %q", got)
 	}
-	if got := incomingActionHint(messages, "Alpha"); !strings.HasPrefix(got, "Direct question #5 from Lead") {
+	if got := incomingActionHint(messages, "Alpha", "worker"); !strings.HasPrefix(got, "Direct question #5 from Lead") {
 		t.Errorf("question hint %q", got)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/witseko/agentcy/internal/progress"
+	"github.com/witseko/agentcy/internal/sessiontitle"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -95,23 +96,24 @@ func checkinNudge(members []progress.Member, candidates []string, owners []progr
 }
 
 // incomingActionHint returns a targeted prompt for the newest task, handoff, reassign or
-// question addressed to the caller.
-func incomingActionHint(messages []wire.Value, me string) string {
+// question addressed to the caller, who has the given role.
+func incomingActionHint(messages []wire.Value, me, role string) string {
 	for index := len(messages) - 1; index >= 0; index-- {
 		message := messages[index]
 		to, _ := message.Get("to")
 		if to.Kind != wire.String || to.Text != me {
 			continue
 		}
-		if hint := actionHintFor(message); hint != "" {
+		if hint := actionHintFor(message, me, role); hint != "" {
 			return hint
 		}
 	}
 	return ""
 }
 
-// actionHintFor returns the prompt for one message addressed to the caller, or "".
-func actionHintFor(message wire.Value) string {
+// actionHintFor returns the prompt for one message addressed to the caller, or "". A new
+// task also asks the caller to title its session after the task.
+func actionHintFor(message wire.Value, me, role string) string {
 	kind, _ := message.Get("kind")
 	idValue, _ := message.Get("id")
 	id := pythonText(idValue)
@@ -123,7 +125,9 @@ func actionHintFor(message wire.Value) string {
 		if due.Truthy() {
 			dueText = fmt.Sprintf(", due in %s minutes from its assignment", pythonText(due))
 		}
-		return fmt.Sprintf("New task #%s assigned to you%s. Start immediately and reply with reply_to=%s using kind='done' (with evidence) or kind='blocker'.", id, dueText, id)
+		body, _ := message.Get("body")
+		rename := sessiontitle.RenameRequest(sessiontitle.Format(me, role, body.StringOf()))
+		return fmt.Sprintf("New task #%s assigned to you%s. Start immediately and reply with reply_to=%s using kind='done' (with evidence) or kind='blocker'. %s", id, dueText, id, rename)
 	case "handoff":
 		taskReference := ""
 		if replyTo.Truthy() {

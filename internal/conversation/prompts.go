@@ -1,6 +1,10 @@
 package conversation
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/witseko/agentcy/internal/sessiontitle"
+)
 
 // The join instructions, copied from repository.py. CODE is replaced with a join code
 // when the caller has one.
@@ -52,8 +56,8 @@ func roleJoinTemplate(role string) string {
 	return leadJoinPrompt
 }
 
-// formatJoinPrompt prefixes a join prompt with a "<shared job> - <role> (<name>)"
-// heading and asks the agent to rename its session to the heading (join_prompt in
+// formatJoinPrompt prefixes a join prompt with a "<name> (<role>) - <shared job>"
+// heading and asks the agent to title its session with the heading (join_prompt in
 // repository.py). An empty template means joinPrompt.
 func formatJoinPrompt(brief string, options joinPromptOptions) string {
 	body := options.template
@@ -63,30 +67,11 @@ func formatJoinPrompt(brief string, options joinPromptOptions) string {
 	if options.hasCode {
 		body = strings.ReplaceAll(body, "CODE", options.code)
 	}
-	heading := sessionTitle(brief)
-	if options.role != "" {
-		if heading != "" {
-			heading = heading + " - " + options.role
-		} else {
-			heading = options.role
-		}
-	}
-	if options.participant != "" {
-		if heading != "" {
-			heading = heading + " (" + options.participant + ")"
-		} else {
-			heading = options.participant
-		}
-	}
+	heading := sessiontitle.Format(options.participant, options.role, brief)
 	if heading == "" {
 		return body
 	}
-	return heading + ": " + body + " " + renameRequest(heading)
-}
-
-// renameRequest asks the joining agent to title its session with the prompt heading.
-func renameRequest(heading string) string {
-	return `If your app lets you rename this session, set its title to "` + heading + `".`
+	return heading + ": " + body + " " + sessiontitle.RenameRequest(heading)
 }
 
 // formatOpenJoinPrompt is the shared open-invite join prompt for any agent joining the
