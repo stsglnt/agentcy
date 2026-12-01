@@ -42,6 +42,8 @@ func (m model) zones() []zone {
 		help = m.formHelp()
 	case screenSearch:
 		help = m.searchHelp()
+	case screenKB:
+		help = m.kbHelp()
 	}
 	_, hintSpans := m.hintBar(help)
 	zones := place(hintSpans, 1, m.height-1)
@@ -59,6 +61,9 @@ func (m model) zones() []zone {
 		_, actions := m.listButtons()
 		zones = append(zones, place(visibleSpans(views, list-1), 1, 1)...)
 		zones = append(zones, place(visibleSpans(actions, list-1), 1, bodyHeight)...)
+	}
+	if m.screen == screenKB {
+		return append(zones, m.kbZones(list, center)...)
 	}
 	if m.screen != screenChat {
 		return zones
@@ -233,6 +238,11 @@ func (m model) hoverAt(x int, y int) string {
 		if index, found := m.searchHitAt(row, bodyHeight); found && m.screen == screenSearch {
 			return fmt.Sprintf("hit:%d", index)
 		}
+		if m.screen == screenKB {
+			if index, found := m.kbClaimRowAt(row, bodyHeight); found {
+				return fmt.Sprintf("kb-claim:%d", index)
+			}
+		}
 		if m.screen == screenChat && m.chat.tab == tabTasks {
 			if taskID, found := m.taskRowAt(row, bodyHeight); found {
 				return fmt.Sprintf("task:%d", taskID)
@@ -269,6 +279,8 @@ func (m model) clickZone(id string) (tea.Model, tea.Cmd) {
 		return m.openForm()
 	case "search":
 		return m.openSearch()
+	case "kb", "kb-approve", "kb-reject", "kb-group", "kb-refresh":
+		return m.clickKBZone(name)
 	case "cores":
 		return m.openCores()
 	case "view":
@@ -345,6 +357,34 @@ func (m model) clickZone(id string) (tea.Model, tea.Cmd) {
 		return m.submitForm()
 	case "cancel":
 		return m.formKey(tea.KeyPressMsg{Code: tea.KeyEscape})
+	}
+	return m, nil
+}
+
+// kbZones lists the clickable toolbar buttons on the Knowledge Base screen.
+func (m model) kbZones(list int, center int) []zone {
+	centerStart := 0
+	if list > 0 {
+		centerStart = list + 1
+	}
+	_, spans := m.kbToolbarButtons()
+	return place(visibleSpans(spans, center-1), centerStart+1, 2)
+}
+
+// clickKBZone dispatches clicks on Knowledge Base navigation and toolbar buttons.
+func (m model) clickKBZone(name string) (tea.Model, tea.Cmd) {
+	switch name {
+	case "kb":
+		return m.openKB()
+	case "kb-approve":
+		return m.approveSelectedClaim()
+	case "kb-reject":
+		return m.rejectSelectedClaim()
+	case "kb-group":
+		return m.startEditGroup()
+	case "kb-refresh":
+		m = m.inform("Refreshing knowledge base.")
+		return m.loadKB()
 	}
 	return m, nil
 }

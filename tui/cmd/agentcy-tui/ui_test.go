@@ -15,33 +15,45 @@ const testConversation = "0123456789abcdef01234567"
 
 // fakeOperator records requests and returns canned results.
 type fakeOperator struct {
-	list        ConversationList
-	archive     ConversationList
-	results     SearchResults
-	lists       []ListRequest
-	archives    []ArchiveRequest
-	renames     []RenameRequest
-	searches    []SearchRequest
-	view        ConversationView
-	showFunc    func(ShowRequest) (ConversationView, error)
-	showErr     error
-	tasks       TaskList
-	tasksErr    error
-	taskCalls   []TasksRequest
-	plugins     PluginList
-	creates     []CreateRequest
-	launches    []LaunchRequest
-	pings       []PingRequest
-	pingResult  PingResult
-	retires     []RetireRequest
-	roleChanges []SetRoleRequest
-	budgets     []SetMemberBudgetRequest
-	posts       []PostRequest
-	closes      []CloseRequest
-	reopens     []ReopenRequest
-	invites     []InviteRequest
-	openInvites []OpenInviteRequest
-	shows       []ShowRequest
+	list           ConversationList
+	archive        ConversationList
+	results        SearchResults
+	lists          []ListRequest
+	archives       []ArchiveRequest
+	renames        []RenameRequest
+	searches       []SearchRequest
+	view           ConversationView
+	showFunc       func(ShowRequest) (ConversationView, error)
+	showErr        error
+	tasks          TaskList
+	tasksErr       error
+	taskCalls      []TasksRequest
+	plugins        PluginList
+	creates        []CreateRequest
+	launches       []LaunchRequest
+	pings          []PingRequest
+	pingResult     PingResult
+	retires        []RetireRequest
+	roleChanges    []SetRoleRequest
+	budgets        []SetMemberBudgetRequest
+	posts          []PostRequest
+	closes         []CloseRequest
+	reopens        []ReopenRequest
+	invites        []InviteRequest
+	openInvites    []OpenInviteRequest
+	shows          []ShowRequest
+	kbList         KBListResult
+	kbListErr      error
+	kbListCalls    []KBListRequest
+	kbApproveRes   KBApproveResult
+	kbApproveErr   error
+	kbApproveCalls []KBApproveRequest
+	kbRejectRes    KBRejectResult
+	kbRejectErr    error
+	kbRejectCalls  []KBRejectRequest
+	repoGroupRes   RepoGroupResult
+	repoGroupErr   error
+	repoGroupCalls []RepoGroupRequest
 }
 
 func (f *fakeOperator) Plugins() (PluginList, error) { return f.plugins, nil }
@@ -166,6 +178,53 @@ func (f *fakeOperator) Reopen(request ReopenRequest) (ReopenedConversation, erro
 	return ReopenedConversation{Reopened: true}, nil
 }
 
+func (f *fakeOperator) KBList(request KBListRequest) (KBListResult, error) {
+	f.kbListCalls = append(f.kbListCalls, request)
+	return f.kbList, f.kbListErr
+}
+
+func (f *fakeOperator) KBApprove(request KBApproveRequest) (KBApproveResult, error) {
+	f.kbApproveCalls = append(f.kbApproveCalls, request)
+	if f.kbApproveErr != nil {
+		return KBApproveResult{}, f.kbApproveErr
+	}
+	res := f.kbApproveRes
+	if res.ClaimID == "" {
+		res.ClaimID = request.ClaimID
+		res.Published = true
+		res.Tier = "published"
+	}
+	return res, nil
+}
+
+func (f *fakeOperator) KBReject(request KBRejectRequest) (KBRejectResult, error) {
+	f.kbRejectCalls = append(f.kbRejectCalls, request)
+	if f.kbRejectErr != nil {
+		return KBRejectResult{}, f.kbRejectErr
+	}
+	res := f.kbRejectRes
+	if res.ClaimID == "" {
+		res.ClaimID = request.ClaimID
+		res.Rejected = true
+		res.Tier = "rejected"
+	}
+	return res, nil
+}
+
+func (f *fakeOperator) RepoGroup(request RepoGroupRequest) (RepoGroupResult, error) {
+	f.repoGroupCalls = append(f.repoGroupCalls, request)
+	if f.repoGroupErr != nil {
+		return RepoGroupResult{}, f.repoGroupErr
+	}
+	res := f.repoGroupRes
+	if res.Repo == "" {
+		res.Repo = f.kbList.Repo
+	}
+	res.Group = request.Group
+	f.kbList.Group = request.Group
+	return res, nil
+}
+
 // press sends a named key, such as "enter", "tab" or "ctrl+x".
 func press(t *testing.T, m model, key string) (model, tea.Cmd) {
 	t.Helper()
@@ -182,6 +241,7 @@ func press(t *testing.T, m model, key string) (model, tea.Cmd) {
 		"ctrl+s":    {Code: 's', Mod: tea.ModCtrl},
 		"ctrl+o":    {Code: 'o', Mod: tea.ModCtrl},
 		"ctrl+d":    {Code: 'd', Mod: tea.ModCtrl},
+		"ctrl+k":    {Code: 'k', Mod: tea.ModCtrl},
 		"space":     {Code: ' ', Text: " "},
 	}
 	msg, named := keys[key]
@@ -297,7 +357,7 @@ func TestNewChatCreatesThenLaunchesPluginSlots(t *testing.T) {
 	m, command := press(t, m, "n")
 	m = drive(t, m, command)
 	m = typeText(t, m, "Check retries")
-	for range 4 { // brief, lead name, open invite, worker name
+	for range 5 { // brief, lead name, open invite, isolated, worker name
 		m, _ = press(t, m, "tab")
 	}
 	m, _ = press(t, m, "right") // worker source: manual -> glm
@@ -856,7 +916,8 @@ func TestArrowsMoveBetweenFormRows(t *testing.T) {
 	m, _ = press(t, m, "up")
 	m, _ = press(t, m, "up")
 	m, _ = press(t, m, "up")
-	m, _ = press(t, m, "up") // worker 2 -> worker 1 -> open invite -> lead -> brief
+	m, _ = press(t, m, "up")
+	m, _ = press(t, m, "up") // worker 2 -> worker 1 -> isolated -> open invite -> lead -> brief
 	if kind, _ := m.form.field(m.form.focus); kind != fieldBrief {
 		t.Fatalf("focus %d, want the brief", m.form.focus)
 	}
@@ -867,6 +928,7 @@ func TestArrowsMoveBetweenFormRows(t *testing.T) {
 	}{
 		{"down", int(fieldLeadName)},
 		{"down", int(fieldOpenInvite)},
+		{"down", int(fieldIsolated)},
 		{"down", leadFields},     // worker 1 name
 		{"tab", leadFields + 1},  // worker 1 source
 		{"down", leadFields + 3}, // worker 2 source keeps the column
@@ -1254,6 +1316,7 @@ func TestNewChatWithOpenInviteAndZeroWorkersCopiesAndRotatesPrompt(t *testing.T)
 	m, _ = press(t, m, "tab")    // lead name
 	m, _ = press(t, m, "tab")    // open invite
 	m, _ = press(t, m, "space")  // turn open invite on
+	m, _ = press(t, m, "tab")    // isolated tasks
 	m, _ = press(t, m, "tab")    // default worker name
 	m, _ = press(t, m, "ctrl+d") // remove the only worker (allowed when open invite is on)
 	m, command = press(t, m, "ctrl+s")

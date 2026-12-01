@@ -66,7 +66,7 @@ func (m model) regionAt(x int) region {
 // onClick routes a left or right click to the window, form or main screen part under it.
 // Row 0 is the top bar, so body rows start at 1.
 func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
-	if m.rename.open || m.taskAlert.open {
+	if m.rename.open || m.taskAlert.open || m.kb.editingGroup {
 		// These dialogs are modal: only their keys act until enter or esc closes them.
 		return m, nil
 	}
@@ -116,6 +116,9 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	case regionCenter:
 		if m.screen == screenSearch {
 			return m.clickSearch(row, bodyHeight)
+		}
+		if m.screen == screenKB {
+			return m.clickKB(row, bodyHeight)
 		}
 		if m.screen == screenChat && m.chat.tab == tabTasks {
 			return m.clickTasks(row, bodyHeight)
@@ -230,6 +233,11 @@ func (m model) clickForm(x int, row int, height int) (tea.Model, tea.Cmd) {
 		m.form.toggleOpenInvite(m.width, m.height)
 		return m, command
 	}
+	if kind == fieldIsolated {
+		command := m.form.setFocus(field)
+		m.form.toggleIsolated()
+		return m, command
+	}
 	if kind == fieldWorkerName && x-formLeft(m.width) >= sourceColumn {
 		command := m.form.setFocus(field + 1)
 		m.form.changeSource(workerRow, "right", len(m.plugins))
@@ -296,6 +304,8 @@ func (m model) onWheel(mouse tea.Mouse) (model, tea.Cmd) {
 			return m.scrollTranscriptBy(-step * wheelLines)
 		case screenSearch:
 			m.search.selected = min(max(m.search.selected+step, 0), max(len(m.search.hits)-1, 0))
+		case screenKB:
+			m.moveKBSelection(step)
 		}
 	case regionTeam:
 		m.chat.selected = min(max(m.chat.selected+step, 0), max(len(m.slotNames())-1, 0))
