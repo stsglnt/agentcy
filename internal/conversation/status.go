@@ -178,29 +178,29 @@ FROM participant LEFT OUTER JOIN assignment ON assignment.slot = participant.id 
 WHERE participant.room = ? ORDER BY participant.id`
 
 // statusMembers loads every slot of a room in member-ID order with its activity and
-// open tasks.
-func statusMembers(ctx context.Context, tx *sql.Tx, room string, now int64) ([]*statusMember, error) {
+// open tasks, plus any open unassigned pool tasks.
+func statusMembers(ctx context.Context, tx *sql.Tx, room string, now int64) ([]*statusMember, []taskSummary, error) {
 	state, err := roomState(ctx, tx, room)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tasksByOwner := openTasksOf(state.board, now)
 	rows, err := tx.QueryContext(ctx, selectStatusSlots, room)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	var members []*statusMember
 	for rows.Next() {
 		member := &statusMember{now: now}
 		if err := rows.Scan(&member.id, &member.label, &member.role, &member.retired, &member.joined, &member.seen, &member.launchState); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		member.activity = state.activity[member.id]
 		member.openTasks = tasksByOwner[member.id]
 		members = append(members, member)
 	}
-	return members, rows.Err()
+	return members, tasksByOwner[0], rows.Err()
 }
 
 // tokenStatus is the team balance and total spend that a status adds.
@@ -265,11 +265,15 @@ type statusOutcome struct {
 // status reports the activity and message counts of the participant's team. The human
 // of an operator request may have no row yet; its ID is then zero.
 func status(ctx context.Context, tx *sql.Tx, book *usageBook, member *participant, now int64) (statusOutcome, error) {
-	members, err := statusMembers(ctx, tx, member.Room, now)
+	members, unassigned, err := statusMembers(ctx, tx, member.Room, now)
 	if err != nil {
 		return statusOutcome{}, err
 	}
 	tokenState, err := enrichTokenStatus(ctx, tx, book, member.Room, members, now)
+	if err != nil {
+		return statusOutcome{}, err
+	}
+	isolated, err := IsRoomIsolated(ctx, tx, member.Room)
 	if err != nil {
 		return statusOutcome{}, err
 	}
@@ -305,6 +309,7 @@ func status(ctx context.Context, tx *sql.Tx, book *usageBook, member *participan
 	if member.OpenInviteHash.Valid {
 		result.Set("open_invite", wire.BoolValue(true))
 	}
+	setIsolationStatusFields(result, isolated, unassigned)
 	if member.sealed() && member.Role == roleWorker {
 		submitted, err := proposalSubmitted(ctx, tx, member)
 		if err != nil {
@@ -313,4 +318,15 @@ func status(ctx context.Context, tx *sql.Tx, book *usageBook, member *participan
 		result.Set("proposal_submitted", wire.BoolValue(submitted))
 	}
 	return statusOutcome{value: result, own: own, balance: tokenState.balance}, nil
+}
+
+// setIsolationStatusFields appends isolated and unassigned_tasks fields only when active,
+// leaving non-isolated status responses byte-identical.
+func setIsolationStatusFields(result wire.Value, isolated bool, unassigned []taskSummary) {
+	if isolated {
+		result.Set("isolated", wire.BoolValue(true))
+	}
+	if len(unassigned) > 0 {
+		result.Set("unassigned_tasks", taskSummaryList(unassigned))
+	}
 }

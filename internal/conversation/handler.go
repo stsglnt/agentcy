@@ -205,7 +205,11 @@ func (handler *Handler) ReadPage(ctx context.Context, request *wire.Read, now ti
 		if err != nil {
 			return wire.Value{}, err
 		}
-		page.Filter = newReaderFilter(member, request.After)
+		filter, err := readerFilterFor(ctx, tx, member, request.After)
+		if err != nil {
+			return wire.Value{}, err
+		}
+		page.Filter = filter
 		waitPage = page
 		return page.Page, nil
 	})

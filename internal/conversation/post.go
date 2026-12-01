@@ -23,6 +23,7 @@ type submissionRequest struct {
 	to           *string
 	replyTo      *int64
 	dueMinutes   *int64
+	supersedes   *int64
 }
 
 // postContent is a message resolved against its conversation, as it is stored. A note
@@ -33,6 +34,7 @@ type postContent struct {
 	recipient  sql.NullInt64
 	replyTo    sql.NullInt64
 	dueMinutes sql.NullInt64
+	supersedes sql.NullInt64
 }
 
 const selectRecipients = `SELECT participant.id, participant.label, participant.retired 
@@ -107,6 +109,16 @@ const selectReceiptMessage = `SELECT message.id, message.body, message.kind, mes
 FROM message JOIN submission ON message.id = submission.message_id 
 WHERE submission.author = ? AND submission."key" = ?`
 
+// resolvePostContent resolves the message fields and validates any supersedes target.
+func resolvePostContent(ctx context.Context, tx *sql.Tx, member *participant, submission submissionRequest) (postContent, error) {
+	content, err := resolveContent(ctx, tx, member.Room, submission)
+	if err != nil {
+		return content, err
+	}
+	content.supersedes, err = validateSupersedes(ctx, tx, member, submission.supersedes)
+	return content, err
+}
+
 // previousSubmission returns the message stored under a submission ID, or nil.
 func previousSubmission(ctx context.Context, tx *sql.Tx, author int64, key string) (*postContent, int64, error) {
 	var previous postContent
@@ -116,6 +128,10 @@ func previousSubmission(ctx context.Context, tx *sql.Tx, author int64, key strin
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, nil
 	}
+	if err != nil {
+		return nil, 0, err
+	}
+	previous.supersedes, err = messageSupersedesTarget(ctx, tx, id)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -129,10 +145,28 @@ WHERE message.author = ? AND message.created >= ? AND message.body = ?
 ORDER BY message.id DESC
 LIMIT 1 OFFSET 0`
 
+const selectRecentSupersedesDuplicate = `SELECT message.id
+FROM message JOIN message_supersedes ms ON ms.message_id = message.id
+WHERE message.author = ? AND message.created >= ? AND message.body = ?
+	AND message.kind IS ? AND message.recipient IS ? AND message.reply_to IS ? AND message.due_minutes IS ?
+	AND ms.supersedes_id = ? AND message.id != ?
+ORDER BY message.id DESC
+LIMIT 1 OFFSET 0`
+
 // recentDuplicate finds the newest identical message of the author within the
 // deduplication window. SQLite's IS treats NULL as equal to NULL, matching SQLAlchemy's
 // filter_by semantics.
 func recentDuplicate(ctx context.Context, tx *sql.Tx, author int64, content postContent, now int64) (sql.NullInt64, error) {
+	if content.supersedes.Valid {
+		exists, err := tableExists(ctx, tx, "message_supersedes")
+		if err != nil || !exists {
+			return sql.NullInt64{}, err
+		}
+		return firstInteger(ctx, tx, selectRecentSupersedesDuplicate,
+			author, now-contentDedupSeconds, content.body,
+			content.kind, content.recipient, content.replyTo, content.dueMinutes,
+			content.supersedes.Int64, content.supersedes.Int64)
+	}
 	return firstInteger(ctx, tx, selectRecentDuplicate,
 		author, now-contentDedupSeconds, content.body,
 		content.kind, content.recipient, content.replyTo, content.dueMinutes)
@@ -144,7 +178,7 @@ const insertFullMessage = `INSERT INTO message (room, author, body, created, kin
 // reply target and due time (post in repository.py). scope.workspace is "" for the
 // human, whose usage is not recorded.
 func post(ctx context.Context, scope writeScope, member *participant, submission submissionRequest) (wire.Value, error) {
-	content, err := resolveContent(ctx, scope.tx, member.Room, submission)
+	content, err := resolvePostContent(ctx, scope.tx, member, submission)
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -207,6 +241,11 @@ func insertMessage(ctx context.Context, scope writeScope, member *participant, c
 	if err != nil {
 		return sql.NullInt64{}, err
 	}
+	if content.supersedes.Valid {
+		if err := recordSupersedes(ctx, scope.tx, member.Room, number, content.supersedes.Int64); err != nil {
+			return sql.NullInt64{}, err
+		}
+	}
 	if err := recordPostUsage(ctx, scope, member, content.body); err != nil {
 		return sql.NullInt64{}, err
 	}
@@ -266,6 +305,9 @@ func postInRound(ctx context.Context, scope writeScope, member *participant, sub
 			}
 		}
 		return post(ctx, scope, member, submission)
+	}
+	if submission.supersedes != nil {
+		return wire.Value{}, reject("Proposals cannot supersede messages")
 	}
 	result, err := postProposal(ctx, scope.tx, member, submission)
 	if err != nil || !result.Has("proposal_id") {
