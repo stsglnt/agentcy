@@ -51,6 +51,7 @@ type Create struct {
 	OpenInvite           bool
 	Sealed               bool
 	DeadlineMinutes      *int64
+	Isolated             bool
 }
 
 // Join redeems a single-use or shared open invitation.
@@ -70,6 +71,7 @@ type Post struct {
 	To           *string
 	ReplyTo      *int64
 	DueMinutes   *int64
+	Supersedes   int64
 	Workspace    string
 	Token        string
 }

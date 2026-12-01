@@ -160,7 +160,11 @@ func taskDetailList(timelines *taskTimelines, board *taskBoard, now int64) wire.
 		detail.Set("title", wire.TextValue(taskTitle(origin.body)))
 		detail.Set("body", wire.TextValue(origin.body))
 		detail.Set("author", wire.TextValue(origin.authorLabel))
-		detail.Set("owner", wire.TextValue(timelines.labels[state.owner.Int64]))
+		if state.owner.Valid {
+			detail.Set("owner", wire.TextValue(timelines.labels[state.owner.Int64]))
+		} else {
+			detail.Set("owner", wire.NullValue())
+		}
 		detail.Set("state", wire.TextValue(state.stateLabel()))
 		detail.Set("created", wire.IntValue(origin.event.created))
 		detail.Set("updated", wire.IntValue(timelines.lastCreated[id]))

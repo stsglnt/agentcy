@@ -38,7 +38,7 @@ func DecodeIncoming(line []byte) (Incoming, error) {
 	if err != nil {
 		return Incoming{}, err
 	}
-	if newRequest, known := operatorRequests[action]; known {
+	if newRequest, known := lookupOperatorRequest(action); known {
 		request, err := decodeOperator(object, newRequest())
 		return Incoming{Operator: request}, err
 	}

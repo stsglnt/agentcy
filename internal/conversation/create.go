@@ -68,6 +68,7 @@ type newRoom struct {
 	openInvite      bool
 	sealed          bool
 	deadlineMinutes *int64
+	isolated        bool
 }
 
 // insertedRoom is a stored conversation with its round fields and open-invite code.
@@ -102,7 +103,15 @@ func insertRoom(ctx context.Context, tx *sql.Tx, settings newRoom, now int64) (i
 	}
 	_, err := tx.ExecContext(ctx, insertConversation, room.id, settings.brief, 1, room.round,
 		room.roundDeadline, now, openHash)
-	return room, err
+	if err != nil {
+		return room, err
+	}
+	if settings.isolated {
+		if err := SetRoomIsolated(ctx, tx, room.id, true); err != nil {
+			return room, err
+		}
+	}
+	return room, nil
 }
 
 const insertInvitationSlot = `INSERT INTO participant (room, label, role, invite_hash, expires, model, token_budget) VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -142,13 +151,18 @@ func roundSettings(result wire.Value, room insertedRoom) {
 
 // create returns the creator credential and a different invitation for each slot.
 func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (wire.Value, error) {
+	return createRoom(ctx, tx, request, false, now)
+}
+
+// createRoom creates a conversation with the requested isolation mode.
+func createRoom(ctx context.Context, tx *sql.Tx, request *wire.Create, isolated bool, now int64) (wire.Value, error) {
 	team, err := teamRoles(request.Initiator, request.Invitees)
 	if err != nil {
 		return wire.Value{}, err
 	}
 	room, err := insertRoom(ctx, tx, newRoom{
 		workspace: request.Workspace, brief: request.Brief, openInvite: request.OpenInvite,
-		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes,
+		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes, isolated: isolated,
 	}, now)
 	if err != nil {
 		return wire.Value{}, err
@@ -185,6 +199,9 @@ func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (w
 		openInvite.Set("code", wire.TextValue(room.openCode))
 		openInvite.Set("join_prompt", wire.TextValue(formatOpenJoinPrompt(request.Brief, "", false)))
 		result.Set("open_invite", openInvite)
+	}
+	if isolated {
+		result.Set("isolated", wire.BoolValue(true))
 	}
 	return result, nil
 }

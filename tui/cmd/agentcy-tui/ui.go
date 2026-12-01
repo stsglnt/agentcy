@@ -22,6 +22,8 @@ const (
 	screenChat
 	// screenSearch shows the search box and its results in the center.
 	screenSearch
+	// screenKB shows the live cross-repo Knowledge Base & Markdown publication approvals.
+	screenKB
 )
 
 const (
@@ -157,6 +159,7 @@ type model struct {
 	form         formState
 	chat         chatState
 	search       searchState
+	kb           kbState
 	inviteWindow inviteState
 	contextMenu  contextMenuState
 	rename       renameState
@@ -200,6 +203,7 @@ func newModel(client Operator, directory string) model {
 		teamCols:          teamWidth,
 		archivedCollapsed: true,
 		search:            newSearch(),
+		kb:                newKB(),
 		processes:         systemCores{},
 		invitations:       map[string]map[string]JoinInvitation{},
 		openInvites:       map[string]OpenInviteInvitation{},
@@ -286,6 +290,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onRenamed(msg)
 	case searchedMsg:
 		return m.onSearched(msg), nil
+	case kbListMsg:
+		return m.onKBList(msg), nil
+	case kbApprovedMsg:
+		return m.onKBApproved(msg)
+	case kbRejectedMsg:
+		return m.onKBRejected(msg)
+	case kbGroupUpdatedMsg:
+		return m.onKBGroupUpdated(msg)
 	case coresMsg:
 		return m.onCores(msg), nil
 	case coreStoppedMsg:
@@ -315,11 +327,16 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.rename.open {
 		return m.renameKey(msg)
 	}
+	if m.kb.editingGroup {
+		return m.kbGroupKey(msg)
+	}
 	switch m.screen {
 	case screenNew:
 		return m.formKey(msg)
 	case screenSearch:
 		return m.searchKey(msg)
+	case screenKB:
+		return m.kbKey(msg)
 	case screenChat:
 		if m.inviteWindow.open {
 			return m.inviteKey(msg)
@@ -339,6 +356,10 @@ func (m model) updateFocusedInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if m.rename.open {
 		m.rename.input, command = m.rename.input.Update(msg)
+		return m, command
+	}
+	if m.kb.editingGroup {
+		m.kb.groupInput, command = m.kb.groupInput.Update(msg)
 		return m, command
 	}
 	switch m.screen {
@@ -382,6 +403,11 @@ func (m model) onTick() (tea.Model, tea.Cmd) {
 	}
 	if m.ticks%listRefreshTicks == 0 {
 		commands = append(commands, m.loadList())
+		if m.screen == screenKB && !m.kb.editingGroup {
+			var pollKB tea.Cmd
+			m, pollKB = m.loadKB()
+			commands = append(commands, pollKB)
+		}
 	}
 	return m, tea.Batch(commands...)
 }
@@ -443,6 +469,9 @@ func (m *model) resizeInputs() {
 	if m.rename.open {
 		m.rename.input.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Title ")-1, 10))
 	}
+	if m.kb.editingGroup {
+		m.kb.groupInput.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Group ")-1, 10))
+	}
 }
 
 // columnWidths returns the widths of the chat list, the center and the team panel. A side
@@ -477,6 +506,8 @@ func (m model) View() tea.View {
 		body, help = column(m.formView(bodyHeight), m.width, bodyHeight), m.formHelp()
 	case screenSearch:
 		body, help = m.mainView(bodyHeight), m.searchHelp()
+	case screenKB:
+		body, help = m.mainView(bodyHeight), m.kbHelp()
 	default:
 		body, help = m.mainView(bodyHeight), m.mainHelp()
 	}
@@ -486,6 +517,10 @@ func (m model) View() tea.View {
 	if m.rename.open {
 		body = m.drawRename(body)
 		help = []hint{{"⏎", "rename"}, {"esc", "cancel"}}
+	}
+	if m.kb.editingGroup {
+		body = m.drawKBGroupModal(body)
+		help = m.kbHelp()
 	}
 	if m.cores.open {
 		body = m.drawCores(body)
@@ -525,6 +560,8 @@ func (m model) mainView(height int) []string {
 		center = m.chatView(centerWidth, height)
 	case screenSearch:
 		center = m.searchView(centerWidth, height)
+	case screenKB:
+		center = m.kbView(centerWidth, height)
 	default:
 		center = m.homeView(centerWidth, height)
 	}

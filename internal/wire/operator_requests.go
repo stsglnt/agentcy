@@ -66,6 +66,7 @@ type OperatorCreate struct {
 	OpenInvite      bool
 	Sealed          bool
 	DeadlineMinutes *int64
+	Isolated        bool
 }
 
 // OperatorInvite adds a slot, reissues an unused code, or reinvites a member.

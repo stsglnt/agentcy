@@ -651,6 +651,8 @@ func (m model) chatKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.setChatTab(tabChat)
 		}
 		return m.setChatTab(tabTasks)
+	case "ctrl+k":
+		return m.openKB()
 	case "pgup", "pgdown":
 		if m.chat.tab == tabTasks && m.chat.focus == focusInput {
 			return m.tasksKey(msg)
@@ -735,6 +737,8 @@ func (m model) chatListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openForm()
 	case "c":
 		return m.openCores()
+	case "k":
+		return m.openKB()
 	case "/", "a", "v", "e":
 		return m.listAction(msg.String())
 	case "esc":
@@ -1547,7 +1551,7 @@ func (m model) mainHelp() []hint {
 		return []hint{{"↑↓", "select"}, {"⏎", "jump to chat"}, {"f", "filter"}, {"pgdn", "scroll details"},
 			{"ctrl+t", "chat"}, {"tab", "team"}, mouse}
 	}
-	return []hint{{"⏎", "send"}, {"ctrl+t", "tasks"}, {"tab", "team"}, {"↑↓", "scroll"}, {"ctrl+p", "join prompts"},
+	return []hint{{"⏎", "send"}, {"ctrl+t", "tasks"}, {"ctrl+k", "kb"}, {"tab", "team"}, {"↑↓", "scroll"}, {"ctrl+p", "join prompts"},
 		{"ctrl+x", "close chat"}, mouse}
 }
 
@@ -1562,9 +1566,9 @@ func (m model) archivedHint() string {
 // listHints returns the search, archive, rename and view hints of the chat list.
 func (m model) listHints() []hint {
 	if m.list.archived {
-		return []hint{{"/", "search"}, {"a", "unarchive"}, {"e", "rename"}, {"v", "active chats"}, {"c", "cores"}}
+		return []hint{{"/", "search"}, {"k", "kb"}, {"a", "unarchive"}, {"e", "rename"}, {"v", "active chats"}, {"c", "cores"}}
 	}
-	return []hint{{"/", "search"}, {"a", "archive"}, {"e", "rename"}, {"v", "archived chats"}, {"c", "cores"}}
+	return []hint{{"/", "search"}, {"k", "kb"}, {"a", "archive"}, {"e", "rename"}, {"v", "archived chats"}, {"c", "cores"}}
 }
 
 // mouseHint names what ctrl+o does now.

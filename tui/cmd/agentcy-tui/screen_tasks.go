@@ -70,6 +70,7 @@ func (m model) chatTabButtons() (string, []span) {
 	return m.buttons(
 		button{id: "tab:chat", label: "Chat", primary: m.chat.tab == tabChat},
 		button{id: "tab:tasks", label: tasksLabel, primary: m.chat.tab == tabTasks},
+		button{id: "kb", label: "KB"},
 	)
 }
 

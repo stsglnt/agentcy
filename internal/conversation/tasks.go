@@ -117,21 +117,30 @@ func (board *taskBoard) lookup(replyTo sql.NullInt64) *task {
 	return board.tasks[replyTo.Int64]
 }
 
-// applyResponse resolves an accept or decline reply against a pending handoff offer.
+// applyResponse resolves an accept or decline reply against a pending handoff offer, or
+// an accept claim replying directly to an open unowned pool task.
 func (board *taskBoard) applyResponse(event taskEvent) {
 	if !event.replyTo.Valid {
 		return
 	}
-	state, found := board.offers[event.replyTo.Int64]
-	if !found {
+	if state, found := board.offers[event.replyTo.Int64]; found {
+		delete(board.offers, event.replyTo.Int64)
+		if event.kind == kindAccept {
+			state.owner = sql.NullInt64{Int64: event.author, Valid: true}
+			state.blocked = false
+		}
+		state.handoff = 0
 		return
 	}
-	delete(board.offers, event.replyTo.Int64)
-	if event.kind == kindAccept {
-		state.owner = sql.NullInt64{Int64: event.author, Valid: true}
-		state.blocked = false
+	if event.kind != kindAccept {
+		return
 	}
-	state.handoff = 0
+	state := board.tasks[event.replyTo.Int64]
+	if state == nil || state.done || state.owner.Valid {
+		return
+	}
+	state.owner = sql.NullInt64{Int64: event.author, Valid: true}
+	state.blocked = false
 }
 
 // applyReassign gives an open task to its new owner and drops any pending handoff and

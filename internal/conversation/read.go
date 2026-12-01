@@ -15,44 +15,67 @@ const (
 	readColumnsStart = `SELECT message.id, participant.label, message.body, message.kind, recipient.label AS "to", message.reply_to, message.due_minutes, participant.role AS author_role, `
 	leaderWake       = `?`
 	memberWake       = `message.recipient = ? OR message.recipient IS NULL AND message.kind IS NOT ? AND message.kind IS NOT ?`
+	isolatedWake     = `(message.recipient = ? OR (message.recipient IS NULL AND participant.role IN (?, ?, ?) AND message.kind IN (?, ?)))`
 	readColumnsEnd   = ` AS wake, blocker_task.id IS NOT NULL AS task_blocker 
 FROM message JOIN participant ON message.author = participant.id LEFT OUTER JOIN participant AS recipient ON message.recipient = recipient.id LEFT OUTER JOIN message AS blocker_task ON message.kind = ? AND blocker_task.id = message.reply_to AND blocker_task.room = message.room AND blocker_task.kind = ? 
 WHERE `
-	unreadCondition = `message.room = ? AND message.id > ?`
-	othersCondition = ` AND (message.author != ? OR message.kind IN (?, ?))`
-	readOrder       = ` ORDER BY message.id
+	unreadCondition             = `message.room = ? AND message.id > ?`
+	othersCondition             = ` AND (message.author != ? OR message.kind IN (?, ?))`
+	isolatedWorkerCatchUpFilter = ` AND (message.author = ? OR message.recipient = ? OR (message.recipient IS NULL AND participant.role IN (?, ?, ?) AND message.kind IN (?, ?)))`
+	isolatedWorkerReadFilter    = ` AND (message.recipient = ? OR (message.recipient IS NULL AND participant.role IN (?, ?, ?) AND message.kind IN (?, ?)))`
+	notSupersededFilter         = ` AND NOT EXISTS (SELECT 1 FROM message_supersedes ms WHERE ms.room = message.room AND ms.supersedes_id = message.id)`
+	readOrder                   = ` ORDER BY message.id
  LIMIT ? OFFSET ?`
 	memberWakeFilter   = ` AND (message.recipient = ? OR message.recipient IS NULL AND message.kind IS NOT ? AND message.kind IS NOT ?)`
 	selectLaterWakeKey = `SELECT message.id 
 FROM message 
 WHERE `
+	selectLaterWakeJoined = `SELECT message.id 
+FROM message JOIN participant ON message.author = participant.id 
+WHERE `
 )
 
 // unreadFilter is the WHERE condition of a read with its arguments: from cursor zero
 // the whole transcript, after it only other members' messages plus events and released
-// proposals.
-func unreadFilter(member *participant, after int64) (string, []any) {
+// proposals. In isolated mode non-leader workers only see their own lane and leader
+// broadcast tasks/events; superseded messages are omitted when scope.omitSuperseded.
+func unreadFilter(member *participant, after int64, scope readScope) (string, []any) {
 	condition := unreadCondition
 	arguments := []any{member.Room, after}
 	if after != 0 {
 		condition += othersCondition
 		arguments = append(arguments, member.ID, eventKind, kindProposal)
 	}
+	if scope.isolated && !canManage(member.Role) {
+		if after == 0 {
+			condition += isolatedWorkerCatchUpFilter
+			arguments = append(arguments, member.ID, member.ID, roleLead, roleCoLead, roleHuman, kindTask, eventKind)
+		} else {
+			condition += isolatedWorkerReadFilter
+			arguments = append(arguments, member.ID, roleLead, roleCoLead, roleHuman, kindTask, eventKind)
+		}
+	}
+	if scope.omitSuperseded {
+		condition += notSupersededFilter
+	}
 	return condition, arguments
 }
 
 // wakeColumn returns the wake select expression and its arguments.
-func wakeColumn(member *participant) (string, []any) {
+func wakeColumn(member *participant, scope readScope) (string, []any) {
 	if isLeader(member.Role) {
 		return leaderWake, []any{true}
+	}
+	if scope.isolated {
+		return isolatedWake, []any{member.ID, roleLead, roleCoLead, roleHuman, kindTask, eventKind}
 	}
 	return memberWake, []any{member.ID, kindBlocker, eventKind}
 }
 
 // readRows loads one page plus one row of unread messages.
-func readRows(ctx context.Context, tx *sql.Tx, member *participant, after int64) ([]messageRow, error) {
-	wake, wakeArguments := wakeColumn(member)
-	condition, conditionArguments := unreadFilter(member, after)
+func readRows(ctx context.Context, tx *sql.Tx, member *participant, after int64, scope readScope) ([]messageRow, error) {
+	wake, wakeArguments := wakeColumn(member, scope)
+	condition, conditionArguments := unreadFilter(member, after, scope)
 	query := readColumnsStart + wake + readColumnsEnd + condition + readOrder
 	arguments := append([]any{}, wakeArguments...)
 	arguments = append(arguments, kindBlocker, kindTask)
@@ -63,8 +86,13 @@ func readRows(ctx context.Context, tx *sql.Tx, member *participant, after int64)
 
 // laterWake looks past a full page for a message that wakes a member who is not a lead
 // or co-lead. A leader wakes for every message, so a full page always wakes it.
-func laterWake(ctx context.Context, tx *sql.Tx, member *participant, after, lastID int64) (bool, error) {
-	condition, arguments := unreadFilter(member, after)
+func laterWake(ctx context.Context, tx *sql.Tx, member *participant, after, lastID int64, scope readScope) (bool, error) {
+	condition, arguments := unreadFilter(member, after, scope)
+	if scope.isolated {
+		query := selectLaterWakeJoined + condition + " AND " + isolatedWake + " AND message.id > ?\n LIMIT ? OFFSET ?"
+		arguments = append(arguments, member.ID, roleLead, roleCoLead, roleHuman, kindTask, eventKind, lastID, 1, 0)
+		return firstValueSet(ctx, tx, query, arguments...)
+	}
 	query := selectLaterWakeKey + condition + memberWakeFilter + " AND message.id > ?\n LIMIT ? OFFSET ?"
 	arguments = append(arguments, member.ID, kindBlocker, eventKind, lastID, 1, 0)
 	return firstValueSet(ctx, tx, query, arguments...)
@@ -74,20 +102,19 @@ func laterWake(ctx context.Context, tx *sql.Tx, member *participant, after, last
 // after it, without recording usage (read in repository.py with record_usage=False). It
 // also returns the page's typed readiness metadata and message bodies for usage estimation.
 func readPage(ctx context.Context, tx *sql.Tx, member *participant, after int64) (core.WaitPage, []string, error) {
-	rows, err := readRows(ctx, tx, member, after)
+	scope, err := loadReadScope(ctx, tx, member.Room, after)
+	if err != nil {
+		return core.WaitPage{}, nil, err
+	}
+	rows, err := readRows(ctx, tx, member, after, scope)
 	if err != nil {
 		return core.WaitPage{}, nil, err
 	}
 	messages, bodies := messagePage(rows)
 	more := len(rows) > pageSize
-	hasWake := false
-	for _, row := range rows {
-		hasWake = hasWake || row.Wake
-	}
-	if more && !hasWake {
-		if hasWake, err = laterWake(ctx, tx, member, after, rows[len(rows)-1].ID); err != nil {
-			return core.WaitPage{}, nil, err
-		}
+	hasWake, err := pageHasWake(ctx, tx, member, after, rows, more, scope)
+	if err != nil {
+		return core.WaitPage{}, nil, err
 	}
 	cursor := after
 	if len(messages) > 0 {
@@ -104,6 +131,9 @@ func readPage(ctx context.Context, tx *sql.Tx, member *participant, after int64)
 	}
 	if err := catchUpFields(ctx, tx, member, after, result); err != nil {
 		return core.WaitPage{}, nil, err
+	}
+	if scope.isolated {
+		result.Set("isolated", wire.BoolValue(true))
 	}
 	closed := !member.Open
 	if closed {
@@ -124,6 +154,20 @@ func readPage(ctx context.Context, tx *sql.Tx, member *participant, after int64)
 		EndsSettle:    closed || member.Retired || more,
 		RoundDeadline: roundDeadline,
 	}, bodies, nil
+}
+
+// pageHasWake reports whether any row on the page, or any unread row past a full page,
+// wakes the reader.
+func pageHasWake(ctx context.Context, tx *sql.Tx, member *participant, after int64, rows []messageRow, more bool, scope readScope) (bool, error) {
+	for _, row := range rows {
+		if row.Wake {
+			return true, nil
+		}
+	}
+	if !more {
+		return false, nil
+	}
+	return laterWake(ctx, tx, member, after, rows[len(rows)-1].ID, scope)
 }
 
 // taskBlockers lists the IDs of blockers that reply to a task. The shim reads this

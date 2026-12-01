@@ -56,6 +56,10 @@ type Operator interface {
 	Archive(request ArchiveRequest) (ArchivedConversation, error)
 	Rename(request RenameRequest) (RenamedConversation, error)
 	Search(request SearchRequest) (SearchResults, error)
+	KBList(request KBListRequest) (KBListResult, error)
+	KBApprove(request KBApproveRequest) (KBApproveResult, error)
+	KBReject(request KBRejectRequest) (KBRejectResult, error)
+	RepoGroup(request RepoGroupRequest) (RepoGroupResult, error)
 }
 
 // PluginsRequest lists configured plugins. It takes no fields besides the envelope.
@@ -90,6 +94,7 @@ type CreateRequest struct {
 	Lead       string   `json:"lead"`
 	Invitees   []string `json:"invitees"`
 	OpenInvite bool     `json:"open_invite,omitempty"`
+	Isolated   bool     `json:"isolated,omitempty"`
 }
 
 // InviteRequest adds a slot or reissues the unused code of an existing slot. With Reinvite,
