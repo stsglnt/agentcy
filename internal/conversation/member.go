@@ -28,6 +28,9 @@ func (handler *Handler) Member(ctx context.Context, request wire.Request, now ti
 
 // member dispatches one member request.
 func (handler *Handler) member(ctx context.Context, request wire.Request, unix int64) (core.Outcome, error) {
+	if outcome, handled, err := handler.dispatchMemberKB(ctx, request, unix); handled {
+		return outcome, err
+	}
 	switch typed := request.(type) {
 	case *wire.Create:
 		result, err := handler.writeResult(ctx, typed.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
@@ -140,6 +143,7 @@ func describeParticipantRequest(request wire.Request) participantMeta {
 func (handler *Handler) participantRequest(ctx context.Context, request wire.Request, now int64) (core.Outcome, error) {
 	meta := describeParticipantRequest(request)
 	var room string
+	var memberID int64
 	var added []core.Message
 	var roundReleased bool
 	var revoked []core.SessionTarget
@@ -150,6 +154,7 @@ func (handler *Handler) participantRequest(ctx context.Context, request wire.Req
 			return wire.Value{}, err
 		}
 		room = member.Room
+		memberID = member.ID
 		roundReleased = released
 		targeted = targeted && !released
 		if !targeted {
@@ -172,6 +177,7 @@ func (handler *Handler) participantRequest(ctx context.Context, request wire.Req
 	if err != nil {
 		return core.Outcome{}, err
 	}
+	handler.maybeAttachReadDeltas(ctx, meta.workspace, room, memberID, request, result)
 	outcome := core.Outcome{Result: result, RevokeSessions: revoked}
 	changed := core.Room{Workspace: meta.workspace, Conversation: room}
 	switch {
@@ -222,7 +228,7 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		scope := writeScope{tx: tx, book: handler.book, workspace: typed.Workspace, now: now}
 		res, err := postInRound(ctx, scope, member, submissionRequest{
 			submissionID: typed.SubmissionID, body: typed.Body, kind: typed.Kind, to: typed.To,
-			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes,
+			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes, supersedes: optionalPositiveInt(typed.Supersedes),
 		})
 		return res, nil, err
 	case *wire.Read:

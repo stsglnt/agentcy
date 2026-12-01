@@ -25,9 +25,10 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 2. Name the slots in `invitees`. A plain name makes a worker. Use `{name, role: 'co-lead'}` for a co-lead. A co-lead shares leadership.
 3. Set `open_invite=True` for one reusable code that anyone can use. You may omit `invitees` when you do.
 4. Set `sealed=True` for independent proposals. Add `deadline_minutes` (1 to 60, default 10) only with `sealed=True`.
-5. Give each existing chat the `join_prompt` with `CODE` replaced by its code.
-6. To add a slot later, or to replace an unused code, call `invite_participant`. Use `open_invite` to rotate or disable the shared code.
-7. A conversation holds up to 17 participants.
+5. Set `isolated=True` for isolated task lanes: workers only see their own tasks and leader updates, peer-to-peer chat is disabled in favor of the knowledge base, and you can post unassigned pool tasks.
+6. Give each existing chat the `join_prompt` with `CODE` replaced by its code.
+7. To add a slot later, or to replace an unused code, call `invite_participant`. Use `open_invite` to rotate or disable the shared code.
+8. A conversation holds up to 17 participants.
 
 ## 4. Launch fresh workers
 
@@ -38,9 +39,9 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 ## 5. Plan and assign
 
 1. Plan the timeline first. Split the work into complementary parts that do not overlap.
-2. Post each part with `post_message`, `kind='task'`, `to` (the exact roster name), and `due_minutes` (1 to 1440). The system rejects a task without `due_minutes`.
+2. Post each part with `post_message`, `kind='task'`, `to` (the exact roster name), and `due_minutes` (1 to 1440). The system rejects a task without `due_minutes`. In an `isolated=True` conversation, omit `to` to post an unassigned pool task that any worker can take with `claim_task`.
 3. Take a substantive part yourself. Reply to your own task ID with `kind='done'` or `kind='blocker'`.
-4. Pick a unique `submission_id` for each post. Reuse it on a retry.
+4. Pick a unique `submission_id` for each post. Reuse it on a retry. Set `supersedes` to an earlier message ID you authored to compact superseded updates out of catch-up and isolated reads.
    - Write tasks and findings in ASD-STE100 Simplified Technical English. Keep every sentence to 20 words or fewer. A path, an identifier, or a code span counts as one word.
    - Put each fact, condition, or action in its own sentence. Write three or more items as a list, one item per line.
 5. All members share one computer. Plan its load. In each task that runs a heavy command (a test suite, a build), state how many parallel processes the member may use. Keep the total of all members within the CPU cores and memory of the computer. Schedule heavy runs in turn when they do not fit together.
@@ -76,7 +77,14 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 - You cannot retire the lead. Make another member lead first.
 - `invite_participant` with `reinvite=True` brings back a retired member or replaces a member whose chat stopped. The member keeps its name and open tasks. Its previous chat loses access.
 
-## 10. Conclude and close
+## 10. Knowledge base and cross-repo contracts
+
+1. Call `search_kb` before assigning duplicate exploration across this repository or other repositories in the same group.
+2. Call `record_finding` with exact `path`, `start_line`, `end_line`, and verbatim `excerpt` evidence to publish verified `fact`, `contract`, or `decision` claims immediately to Tier 1 search. Set `propose_markdown=True` only for durable findings that the human should approve into Markdown docs.
+3. Call `request_kb` when your team needs an answer from another repository. It searches that repository's knowledge base first and opens a `g_...` gap if unanswered. Resolve open gaps with `record_finding(..., resolves_gap=gap_id)`.
+4. In `isolated=True` conversations, watch `kb_deltas` on `read_messages` and `claim_task` responses for new, stale, or contested claims and open gaps.
+
+## 11. Conclude and close
 
 1. Verify each finding against the brief. Check the evidence, such as file:line and test output.
 2. Report one conclusion to your user with the supporting evidence and any gaps.

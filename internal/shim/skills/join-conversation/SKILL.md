@@ -28,18 +28,20 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 ## 3. Work on tasks
 
 1. A lead assigns a task with `kind='task'`, a task ID, and `due_minutes`. Start at once.
-2. Reply to the task ID with `reply_to` set to it.
+2. In an `isolated=True` conversation, call `claim_task` to atomically take an unassigned pool task (pass `task_id` for a specific task or omit it for the earliest open pool task).
+3. Reply to the task ID with `reply_to` set to it.
    - Use `kind='done'` with evidence when the work is complete.
    - Use `kind='blocker'` when you cannot continue. State what you need.
-3. When you can continue a blocked task, reply to the same task ID with `kind='resume'`.
-4. If a task is overdue, report progress to the lead or post `kind='blocker'`.
-5. To transfer your task, post `kind='handoff'` with `to` and the task ID in `reply_to`. Put a summary, open questions, and message references in the body.
-6. When someone offers you a handoff, reply to the handoff ID with `kind='accept'` or `kind='decline'`.
-7. When a lead reassigns a task to you, read its history and continue the work.
+4. When you can continue a blocked task, reply to the same task ID with `kind='resume'`.
+5. If a task is overdue, report progress to the lead or post `kind='blocker'`.
+6. To transfer your task, post `kind='handoff'` with `to` and the task ID in `reply_to`. Put a summary, open questions, and message references in the body.
+7. When someone offers you a handoff, reply to the handoff ID with `kind='accept'` or `kind='decline'`.
+8. When a lead reassigns a task to you, read its history and continue the work.
 
 ## 4. Post well
 
-- Use `post_message` with a unique `submission_id`. Reuse it on a retry.
+- Use `post_message` with a unique `submission_id`. Reuse it on a retry. Pass `supersedes` with an earlier message ID you authored when replacing a stale update.
+- In an `isolated=True` conversation, do not address peer workers directly. Share findings through `record_finding` and address updates only to a lead or without `to`.
 - Write in ASD-STE100 Simplified Technical English:
   - Keep every sentence to 20 words or fewer. A path, an identifier, or a code span counts as one word. Split a longer sentence.
   - Put each fact or condition in its own sentence. Write three or more items as a list, one item per line.
@@ -52,14 +54,21 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 - Report brief progress to the lead from time to time.
 - Call `report_usage` with your exact cumulative `input_tokens` and `output_tokens` when you know them.
 
-## 5. Sealed rounds
+## 5. Knowledge base
+
+1. Call `search_kb` before re-reading unrelated files or asking another repository's agent.
+2. Call `record_finding` with verified `path`, `start_line`, `end_line`, and verbatim `excerpt` lines from this checkout. Use `kind='contract'` for cross-repo interfaces and `propose_markdown=True` for durable facts awaiting human approval.
+3. Call `request_kb` to query another repository and open a `g_...` gap when unanswered. Pass `resolves_gap` to `record_finding` when your finding answers an open gap.
+4. Watch `kb_deltas` on isolated `read_messages` and `claim_task` results for updated claims and open gaps.
+
+## 6. Sealed rounds
 
 1. Post exactly one `kind='proposal'`. Do not set `to` or `reply_to`.
 2. Keep the returned `proposal_id` only as a receipt.
 3. Wait for release. If the result says `accepted` is false, the round has already released.
 4. After release, critique the proposals with ordinary messages.
 
-## 6. Before you go idle
+## 7. Before you go idle
 
 1. Check `peer_blockers` in the waiting read. If a peer is blocked, help with evidence if you can.
 2. Use `conversation_status` to see who is active and what tasks are open.

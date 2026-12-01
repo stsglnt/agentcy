@@ -151,7 +151,7 @@ func roundSettings(result wire.Value, room insertedRoom) {
 
 // create returns the creator credential and a different invitation for each slot.
 func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (wire.Value, error) {
-	return createRoom(ctx, tx, request, false, now)
+	return createRoom(ctx, tx, request, request.Isolated, now)
 }
 
 // createRoom creates a conversation with the requested isolation mode.
