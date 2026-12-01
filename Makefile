@@ -27,7 +27,7 @@ HTTP_PORT ?= 8765
 PUBLIC_HOST ?=
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-release agentcy tui build stop-core release-files release \
+.PHONY: help setup setup-release agentcy tui build stop-core release-files checksums release mcpb icon \
 	register-claude register-codex ui http check-workspace check-bridge
 
 help: ## Show the targets
@@ -85,8 +85,35 @@ release-files: ## Build agentcy and the terminal UI for every platform and SHA25
 				go build $(GO_BUILD_FLAGS) -o "$(CURDIR)/$(RELEASE_DIR)/$$asset" "$${program#*=}" ) || exit 1; \
 		done; \
 	done
+	@$(MAKE) --no-print-directory checksums
+
+checksums: ## Write SHA256SUMS for every release file in dist/
 	cd "$(RELEASE_DIR)" && if command -v sha256sum >/dev/null; then sha256sum agentcy-*; \
 		else shasum -a 256 agentcy-*; fi > SHA256SUMS
+
+# The MCP Bundle (.mcpb) CLI, pinned. It installs agentcy as a Claude desktop app extension.
+MCPB_CLI := @anthropic-ai/mcpb@2.1.2
+# Claude desktop app extensions run only on macOS among the agentcy platforms.
+MCPB_PLATFORMS := darwin-arm64 darwin-amd64
+
+mcpb: ## Build a Claude desktop app extension per macOS platform into dist/ (needs Go and npx)
+	@command -v go >/dev/null || { echo "Go is missing: https://go.dev/dl/"; exit 1; }
+	@command -v npx >/dev/null || { echo "npx is missing: https://nodejs.org/"; exit 1; }
+	@for platform in $(MCPB_PLATFORMS); do \
+		stage="$(CURDIR)/$(RELEASE_DIR)/mcpb-$$platform"; \
+		rm -rf "$$stage" && mkdir -p "$$stage/server" || exit 1; \
+		sed 's/@VERSION@/$(VERSION)/' packaging/mcpb/manifest.json > "$$stage/manifest.json" || exit 1; \
+		cp packaging/mcpb/icon.png "$$stage/icon.png" || exit 1; \
+		echo "Building $(RELEASE_DIR)/agentcy-$$platform.mcpb $(VERSION)"; \
+		( CGO_ENABLED=0 GOOS=$${platform%-*} GOARCH=$${platform#*-} \
+			go build $(GO_BUILD_FLAGS) -o "$$stage/server/agentcy" ./cmd/agentcy ) || exit 1; \
+		npx --yes $(MCPB_CLI) pack "$$stage" "$(CURDIR)/$(RELEASE_DIR)/agentcy-$$platform.mcpb" || exit 1; \
+		rm -rf "$$stage"; \
+	done
+
+icon: ## Render packaging/icon.svg into the MCP server icon and the extension icon (macOS)
+	swift scripts/render-icon.swift packaging/icon.svg internal/shim/icon.png 64
+	swift scripts/render-icon.swift packaging/icon.svg packaging/mcpb/icon.png 512
 
 release: ## Prepare release VERSION=x.y.z: set the version in VERSION
 	@echo "$(VERSION)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' || { echo "Pass VERSION=x.y.z"; exit 1; }

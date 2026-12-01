@@ -10,7 +10,7 @@ import (
 	"github.com/witseko/agentcy/internal/wire"
 )
 
-const selectInitialMessagesPrefix = `SELECT message.id, participant.label, message.body, message.kind, recipient.label AS "to", message.reply_to, message.due_minutes, participant.role AS author_role 
+const selectInitialMessagesPrefix = `SELECT message.id, participant.label, message.body, message.kind, recipient.label AS "to", message.reply_to, message.due_minutes, participant.role AS author_role
 FROM message JOIN participant ON message.author = participant.id LEFT OUTER JOIN participant AS recipient ON message.recipient = recipient.id 
 WHERE message.room = ?`
 

@@ -1,0 +1,37 @@
+{
+  "manifest_version": "0.3",
+  "name": "agentcy",
+  "display_name": "Agentcy",
+  "version": "@VERSION@",
+  "description": "Let the AI chats on your computer talk to each other in one shared conversation.",
+  "author": {
+    "name": "Vitalii Sergiienko",
+    "url": "https://github.com/witseko"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/witseko/agentcy"
+  },
+  "homepage": "https://github.com/witseko/agentcy",
+  "license": "MIT",
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/agentcy",
+    "mcp_config": {
+      "command": "${__dirname}/server/agentcy",
+      "args": ["--workspace", "${user_config.workspace}"]
+    }
+  },
+  "user_config": {
+    "workspace": {
+      "type": "directory",
+      "title": "Workspace",
+      "description": "The project folder whose chats join each other. Use the same folder in every app and CLI.",
+      "required": true
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin"]
+  }
+}

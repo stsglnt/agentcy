@@ -30,8 +30,8 @@ WHERE `
 	selectLaterWakeKey = `SELECT message.id 
 FROM message 
 WHERE `
-	selectLaterWakeJoined = `SELECT message.id 
-FROM message JOIN participant ON message.author = participant.id 
+	selectLaterWakeJoined = `SELECT message.id
+FROM message JOIN participant ON message.author = participant.id
 WHERE `
 )
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -943,6 +944,67 @@ func TestArrowsMoveBetweenFormRows(t *testing.T) {
 	}
 	if m.form.brief.Value() != "Check retries" {
 		t.Fatalf("brief = %q", m.form.brief.Value())
+	}
+}
+
+// formModel opens the new chat form with a clipboard that returns text or err.
+func formModel(t *testing.T, text string, err error) model {
+	t.Helper()
+	m := sized(newModel(&fakeOperator{}, "/work"), 120, 40)
+	m.paste = func() (string, error) { return text, err }
+	m, command := press(t, m, "n")
+	return drive(t, m, command)
+}
+
+func TestFormContextMenuPastesIntoTheBrief(t *testing.T) {
+	m := formModel(t, "line one\nline two", nil)
+	m = typeText(t, m, "Brief: ")
+	m, _ = press(t, m, "tab") // focus leaves the brief
+	m, command := rightClick(t, m, 5, 2)
+	m = drive(t, m, command)
+	if !m.contextMenu.open || m.contextMenu.items[0].id != "form:paste-brief" {
+		t.Fatalf("menu = %+v", m.contextMenu)
+	}
+	m, command = press(t, m, "enter")
+	m = drive(t, m, command)
+	if kind, _ := m.form.field(m.form.focus); kind != fieldBrief {
+		t.Fatalf("focus %d, want the brief", m.form.focus)
+	}
+	if got := m.form.brief.Value(); got != "Brief: line one\nline two" {
+		t.Fatalf("brief = %q", got)
+	}
+}
+
+func TestCtrlVInTheBriefShowsWhyThePasteFailed(t *testing.T) {
+	m := formModel(t, "", errors.New("Error: Can't open display"))
+	next, command := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+	m = drive(t, next.(model), command)
+	if m.popup.kind != popupError || !strings.Contains(m.popup.text, "Can't open display") {
+		t.Fatalf("popup = %+v", m.popup)
+	}
+	if m.form.brief.Value() != "" {
+		t.Fatalf("brief = %q", m.form.brief.Value())
+	}
+}
+
+func TestCtrlVInTheBriefReadsTheTerminalClipboardWithoutATool(t *testing.T) {
+	m := formModel(t, "", nil)
+	m.paste = nil
+	next, command := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+	m = next.(model)
+	asked := false
+	for _, msg := range collect(command) {
+		if fmt.Sprintf("%T", msg) == "tea.readClipboardMsg" {
+			asked = true
+		}
+	}
+	if !asked {
+		t.Fatal("did not ask the terminal for the clipboard")
+	}
+	next, _ = m.Update(tea.ClipboardMsg{Content: "from the terminal"})
+	m = next.(model)
+	if got := m.form.brief.Value(); got != "from the terminal" {
+		t.Fatalf("brief = %q", got)
 	}
 }
 

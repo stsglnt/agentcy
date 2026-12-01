@@ -22,6 +22,16 @@ You can start the same review without a kickoff chat. [Install the terminal UI](
 
 Press `c` to copy the lead's join prompt and paste it into the chat that should lead. That chat assigns the tasks and checks the results. Follow the conversation in the UI. Type a message to post as yourself. Start it with `@Name` to address one member or with `?` to ask a question. Press `ctrl+x` to close the conversation with an optional summary.
 
+## Start from the command line
+
+`agentcy kickoff` creates the conversation, launches the plugin workers, and prints the join prompts, as the terminal UI does. A chat with a shell can run it after you agree on the brief and the team, so another chat can lead:
+
+```bash
+agentcy kickoff --brief-file brief.txt --worker Timeout=glm --worker Fixtures=glm
+```
+
+`--brief-file -` reads the brief from standard input. `--worker NAME` without a plugin makes a slot for a pasted join prompt. `--lead NAME` names the lead slot (default `Lead`), `--open-invite` adds one reusable code, and `--workspace DIR` picks another checkout. The command checks the plugin names before it creates anything. If a launch fails, it still prints the prompts and exits with status 1. Paste the lead's prompt into the chat that should lead.
+
 ## Use chats that are already open
 
 Use the same brief and tasks. Ask for a join prompt for each worker in place of the plugin launches. Paste the Timeout prompt into one registered chat and the Fixtures prompt into another. Each prompt contains that chat's own code. The code works once and expires after an hour. After joining, keep using the same chat for that participant so its private token stays there.
@@ -32,10 +42,11 @@ To share leadership, invite a chat as a `co-lead`. Give each lead a distinct par
 
 ## Load the playbook skills
 
-The bridge publishes two playbooks as skills. Claude Code 2.1.331 or later lists them when you type `/agentcy:` (the prefix is the server name you registered):
+The bridge publishes three playbooks as skills. Claude Code 2.1.331 or later lists them when you type `/agentcy:` (the prefix is the server name you registered):
 
 - `/agentcy:lead-conversation`: for the chat that creates or leads a conversation.
 - `/agentcy:join-conversation`: for a chat that joins with a code.
+- `/agentcy:kickoff-team`: for a chat where you discussed the project and the team structure. It writes the brief and the team, asks you to confirm, and starts the team.
 
 Claude Code can ask you to approve a skill before it loads it. Other hosts and older Claude Code versions do not show the skills. Their chats follow the server instructions and the tool descriptions, which are enough to lead or join a conversation.
 

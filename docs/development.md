@@ -156,13 +156,15 @@ Versions before the Go core ran a Python core. The Go core gives the same respon
 
 ## Release binaries
 
-Each GitHub release holds two binaries for each platform, `agentcy-<os>-<arch>` and `agentcy-tui-<os>-<arch>`, and a `SHA256SUMS` file. The repository holds no binaries. `make setup-release`, and `make setup` without Go, download the two for your machine with `scripts/install-release.sh`, which checks each SHA-256 against `SHA256SUMS`.
+Each GitHub release holds two binaries for each platform, `agentcy-<os>-<arch>` and `agentcy-tui-<os>-<arch>`, a Claude desktop extension for each macOS platform, `agentcy-darwin-<arch>.mcpb`, and a `SHA256SUMS` file. The repository holds no binaries. `make setup-release`, and `make setup` without Go, download the two for your machine with `scripts/install-release.sh`, which checks each SHA-256 against `SHA256SUMS`.
 
 To build all of them locally into `dist/`, which Git ignores:
 
 ```bash
 make release-files
 ```
+
+`make mcpb` builds the two extensions into `dist/` (needs `npx`). Then `make checksums` writes `SHA256SUMS` for all release files.
 
 The build is reproducible and static (`CGO_ENABLED=0`): the same source, version, and Go release give the same bytes on every machine. The release workflow builds with Go 1.27.4, so use that Go release to compare a local build with a release binary.
 
@@ -193,4 +195,4 @@ To make a release:
    git tag v0.0.2 && git push origin v0.0.2
    ```
 
-The tag starts the release workflow. It checks that the tag matches `VERSION` and builds the eight binaries from the tagged source. Then it publishes a GitHub release with the eight binaries and a `SHA256SUMS` file.
+The tag starts the release workflow. It checks that the tag matches `VERSION` and builds the eight binaries and the two extensions from the tagged source. Then it publishes a GitHub release with them and a `SHA256SUMS` file.

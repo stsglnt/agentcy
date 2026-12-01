@@ -100,6 +100,10 @@ Done when:
 - Lead posts the final synthesis, <closes the conversation with a summary / waits for Human confirmation before closing>.
 ```
 
+To start the team without the TUI, pass the same brief and team to
+`agentcy kickoff --brief-file - --lead Lead --worker Name=plugin --worker Name`
+(the `kickoff-team` bridge skill describes it).
+
 End with a one-line TUI reminder if helpful:
 `In agentcy ui: press n, paste BRIEF, add workers (ctrl+n, ←/→ for source), press ctrl+s, then c to copy the Lead join prompt.`
 
