@@ -77,7 +77,7 @@ func operatorCreate(ctx context.Context, tx *sql.Tx, workspace string, request *
 	}
 	room, err := insertRoom(ctx, tx, newRoom{
 		workspace: workspace, brief: request.Brief, openInvite: request.OpenInvite,
-		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes,
+		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes, isolated: request.Isolated,
 	}, now)
 	if err != nil {
 		return wire.Value{}, err
@@ -108,6 +108,9 @@ func operatorCreate(ctx context.Context, tx *sql.Tx, workspace string, request *
 		openInvite.Set("code", wire.TextValue(room.openCode))
 		openInvite.Set("join_prompt", wire.TextValue(formatOpenJoinPrompt(request.Brief, room.openCode, true)))
 		result.Set("open_invite", openInvite)
+	}
+	if request.Isolated {
+		result.Set("isolated", wire.BoolValue(true))
 	}
 	return result, nil
 }

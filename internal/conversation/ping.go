@@ -87,7 +87,7 @@ func (handler *Handler) ResolveOperatorPing(ctx context.Context, request *wire.O
 // findPingTarget resolves name in room and rejects pinging Human, oneself, or a retired
 // slot.
 func findPingTarget(ctx context.Context, tx *sql.Tx, workspace, room, name string, callerID int64, hasCaller bool, now int64) (core.PingTarget, error) {
-	members, err := statusMembers(ctx, tx, room, now)
+	members, _, err := statusMembers(ctx, tx, room, now)
 	if err != nil {
 		return core.PingTarget{}, err
 	}

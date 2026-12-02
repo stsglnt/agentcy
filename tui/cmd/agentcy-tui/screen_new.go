@@ -31,13 +31,14 @@ const (
 	fieldBrief fieldKind = iota
 	fieldLeadName
 	fieldOpenInvite
+	fieldIsolated
 	fieldWorkerName
 	fieldWorkerSource
 	fieldCreate
 )
 
 // leadFields counts the fields before the first worker row.
-const leadFields = 3
+const leadFields = 4
 
 // workerRow is one worker slot: a name and a source, where source 0 is manual and source i
 // is the plugin at index i-1.
@@ -51,6 +52,7 @@ type formState struct {
 	brief      textarea.Model
 	leadName   textinput.Model
 	openInvite bool
+	isolated   bool
 	workers    []workerRow
 	focus      int
 	submitting bool
@@ -204,6 +206,9 @@ func (m model) formKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case isChoiceKey(key) && kind == fieldOpenInvite:
 		m.form.toggleOpenInvite(m.width, m.height)
 		return m, nil
+	case isChoiceKey(key) && kind == fieldIsolated:
+		m.form.toggleIsolated()
+		return m, nil
 	case isChoiceKey(key) && kind == fieldWorkerSource:
 		m.form.changeSource(row, key, len(m.plugins))
 		return m, nil
@@ -251,6 +256,11 @@ func (f *formState) toggleOpenInvite(width int, height int) {
 	}
 }
 
+// toggleIsolated flips isolated task mode on the new chat form.
+func (f *formState) toggleIsolated() {
+	f.isolated = !f.isolated
+}
+
 // isChoiceKey reports the keys that change a worker's source.
 func isChoiceKey(key string) bool {
 	return key == "left" || key == "right" || key == "space" || key == " "
@@ -274,52 +284,56 @@ func (f formState) briefCursorOnLastRow() bool {
 }
 
 // verticalNeighbor returns the field one row up (step -1) or down (step 1). It keeps the
-// column, so a worker's source moves to the next worker's source; the lead row and the
+// column, so a worker's source moves to the next worker's source; the lead rows and the
 // Create button have one column.
 func (f formState) verticalNeighbor(step int) int {
 	kind, row := f.field(f.focus)
 	last := len(f.workers) - 1
 	create := f.fieldCount() - 1
+	if f.focus < leadFields {
+		return f.leadVerticalNeighbor(step, create)
+	}
+	if kind == fieldCreate {
+		return f.createVerticalNeighbor(step, last)
+	}
 	column := 0
 	if kind == fieldWorkerSource {
 		column = 1
 	}
-	switch kind {
-	case fieldBrief:
-		if step > 0 {
-			return int(fieldLeadName)
-		}
-		return f.focus
-	case fieldLeadName:
-		if step < 0 {
-			return int(fieldBrief)
-		}
-		return int(fieldOpenInvite)
-	case fieldOpenInvite:
-		if step < 0 {
-			return int(fieldLeadName)
-		}
-		if len(f.workers) == 0 {
-			return create
-		}
-		return leadFields
-	case fieldCreate:
-		if step < 0 {
-			if len(f.workers) == 0 {
-				return int(fieldOpenInvite)
-			}
-			return leadFields + 2*last
-		}
-		return f.focus
-	}
 	next := row + step
-	switch {
-	case next < 0:
-		return int(fieldOpenInvite)
-	case next > last:
+	if next < 0 {
+		return int(fieldIsolated)
+	}
+	if next > last {
 		return create
 	}
 	return leadFields + 2*next + column
+}
+
+// leadVerticalNeighbor handles vertical navigation among the top-level fields before workers.
+func (f formState) leadVerticalNeighbor(step int, create int) int {
+	next := f.focus + step
+	if next < 0 {
+		return f.focus
+	}
+	if next < leadFields {
+		return next
+	}
+	if len(f.workers) == 0 {
+		return create
+	}
+	return leadFields
+}
+
+// createVerticalNeighbor handles vertical navigation from the Create button.
+func (f formState) createVerticalNeighbor(step int, lastWorker int) int {
+	if step >= 0 {
+		return f.focus
+	}
+	if len(f.workers) == 0 {
+		return int(fieldIsolated)
+	}
+	return leadFields + 2*lastWorker
 }
 
 // addWorker appends a worker row with an unused default name and focuses it.
@@ -374,6 +388,7 @@ func (f formState) request(directory string, plugins []string) (CreateRequest, [
 		Lead:       lead,
 		Invitees:   []string{},
 		OpenInvite: f.openInvite,
+		Isolated:   f.isolated,
 	}
 	for _, row := range f.workers {
 		name := strings.TrimSpace(row.name.Value())
@@ -555,6 +570,11 @@ func (m model) formLayout() ([]string, []int, int) {
 	}
 	lines = append(lines, m.openInviteLine(width))
 	fieldOf = append(fieldOf, int(fieldOpenInvite))
+	if f.focus == int(fieldIsolated) {
+		focusLine = len(lines)
+	}
+	lines = append(lines, m.isolatedLine(width))
+	fieldOf = append(fieldOf, int(fieldIsolated))
 	for row := range f.workers {
 		if f.focus == leadFields+2*row || f.focus == leadFields+2*row+1 {
 			focusLine = len(lines)
@@ -632,6 +652,10 @@ func (m model) createSummary() []string {
 		lines = append(lines, bar+accentStyle.Render("Open invite on")+
 			textStyle.Render(": one shared prompt works for everyone who joins while the chat is open."))
 	}
+	if f.isolated {
+		lines = append(lines, bar+accentStyle.Render("Isolated tasks on")+
+			textStyle.Render(": workers see only their own tasks, leader updates, and claimable pool tasks."))
+	}
 	return append(lines, bar+dimStyle.Render("Named slot codes work once and expire in one hour."))
 }
 
@@ -659,6 +683,26 @@ func (m model) openInviteLine(width int) string {
 	line := marker + pad(textStyle.Render("Open invite"), nameFieldWidth) + "  " +
 		dimStyle.Render(fmt.Sprintf("%-8s", "anyone")) + "  " + choice(state, focused) + "  " +
 		dimStyle.Render("one code works for everyone")
+	if focused {
+		return fill(line, width, colorSelect)
+	}
+	return line
+}
+
+// isolatedLine draws the toggle for isolated task lanes and claimable pool tasks.
+func (m model) isolatedLine(width int) string {
+	focused := m.form.focus == int(fieldIsolated)
+	marker := "  "
+	if focused {
+		marker = accentStyle.Render("› ")
+	}
+	check, state := "[ ]", "off"
+	if m.form.isolated {
+		check, state = "[x]", "on"
+	}
+	line := marker + pad(textStyle.Render(check+" Isolated tasks"), nameFieldWidth) + "  " +
+		dimStyle.Render(fmt.Sprintf("%-8s", "mode")) + "  " + choice(state, focused) + "  " +
+		dimStyle.Render("workers see own tasks, claim pool tasks")
 	if focused {
 		return fill(line, width, colorSelect)
 	}

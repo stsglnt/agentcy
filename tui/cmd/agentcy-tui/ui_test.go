@@ -298,7 +298,7 @@ func TestNewChatCreatesThenLaunchesPluginSlots(t *testing.T) {
 	m, command := press(t, m, "n")
 	m = drive(t, m, command)
 	m = typeText(t, m, "Check retries")
-	for range 4 { // brief, lead name, open invite, worker name
+	for range 5 { // brief, lead name, open invite, isolated, worker name
 		m, _ = press(t, m, "tab")
 	}
 	m, _ = press(t, m, "right") // worker source: manual -> glm
@@ -857,7 +857,8 @@ func TestArrowsMoveBetweenFormRows(t *testing.T) {
 	m, _ = press(t, m, "up")
 	m, _ = press(t, m, "up")
 	m, _ = press(t, m, "up")
-	m, _ = press(t, m, "up") // worker 2 -> worker 1 -> open invite -> lead -> brief
+	m, _ = press(t, m, "up")
+	m, _ = press(t, m, "up") // worker 2 -> worker 1 -> isolated -> open invite -> lead -> brief
 	if kind, _ := m.form.field(m.form.focus); kind != fieldBrief {
 		t.Fatalf("focus %d, want the brief", m.form.focus)
 	}
@@ -868,6 +869,7 @@ func TestArrowsMoveBetweenFormRows(t *testing.T) {
 	}{
 		{"down", int(fieldLeadName)},
 		{"down", int(fieldOpenInvite)},
+		{"down", int(fieldIsolated)},
 		{"down", leadFields},     // worker 1 name
 		{"tab", leadFields + 1},  // worker 1 source
 		{"down", leadFields + 3}, // worker 2 source keeps the column
@@ -1316,6 +1318,7 @@ func TestNewChatWithOpenInviteAndZeroWorkersCopiesAndRotatesPrompt(t *testing.T)
 	m, _ = press(t, m, "tab")    // lead name
 	m, _ = press(t, m, "tab")    // open invite
 	m, _ = press(t, m, "space")  // turn open invite on
+	m, _ = press(t, m, "tab")    // isolated tasks
 	m, _ = press(t, m, "tab")    // default worker name
 	m, _ = press(t, m, "ctrl+d") // remove the only worker (allowed when open invite is on)
 	m, command = press(t, m, "ctrl+s")
@@ -2601,5 +2604,64 @@ func TestPingAndRelaunchCommandsAndPresenceState(t *testing.T) {
 	glyph, detail = memberState(MemberStatus{Role: "worker", State: "done", Listening: true})
 	if glyph != okStyle.Render("●") || detail != "done · listening" {
 		t.Fatalf("listening done state = (%q, %q)", glyph, detail)
+	}
+}
+
+func TestClientCreateOmitsIsolatedWhenFalseAndSendsWhenTrue(t *testing.T) {
+	core := startFakeCore(t, func(map[string]any) string {
+		return `{"result":{"conversation":"0123456789abcdef01234567","invitations":[],"roster":{}}}`
+	})
+	client := NewClient(core.home)
+
+	if _, err := client.Create(CreateRequest{
+		Directory: "/work", Brief: "Plain", Lead: "Lead", Invitees: []string{"W1"},
+	}); err != nil {
+		t.Fatalf("Create(plain) error = %v", err)
+	}
+	if _, err := client.Create(CreateRequest{
+		Directory: "/work", Brief: "Scoped", Lead: "Lead", Invitees: []string{"W1"}, Isolated: true,
+	}); err != nil {
+		t.Fatalf("Create(isolated) error = %v", err)
+	}
+	recorded := core.recorded()
+	if len(recorded) != 2 {
+		t.Fatalf("recorded %d requests, want 2", len(recorded))
+	}
+	if _, hasIsolated := recorded[0]["isolated"]; hasIsolated {
+		t.Fatalf("plain create unexpectedly sent isolated field: %#v", recorded[0])
+	}
+	if recorded[1]["isolated"] != true {
+		t.Fatalf("isolated create did not send isolated=true: %#v", recorded[1])
+	}
+}
+
+func TestNewChatIsolatedTasksToggleSendsIsolatedFlag(t *testing.T) {
+	fake := &fakeOperator{}
+	m := sized(newModel(fake, "/work"), 120, 40)
+	m, cmd := press(t, m, "n")
+	m = drive(t, m, cmd)
+	m = typeText(t, m, "Run isolated analysis")
+
+	m, _ = press(t, m, "tab") // lead name
+	m, _ = press(t, m, "tab") // open invite
+	m, _ = press(t, m, "tab") // isolated tasks
+	if kind, _ := m.form.field(m.form.focus); kind != fieldIsolated {
+		t.Fatalf("focus = %d, want fieldIsolated (%d)", m.form.focus, fieldIsolated)
+	}
+	if !strings.Contains(ansi.Strip(m.View().Content), "[ ] Isolated tasks") {
+		t.Fatalf("expected unchecked Isolated tasks toggle in form")
+	}
+	m, _ = press(t, m, "space")
+	if !m.form.isolated {
+		t.Fatal("space did not toggle isolated on")
+	}
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "[x] Isolated tasks") || !strings.Contains(view, "Isolated tasks on") {
+		t.Fatalf("expected checked Isolated tasks toggle and summary in form:\n%s", view)
+	}
+	m, cmd = press(t, m, "ctrl+s")
+	m = drive(t, m, cmd)
+	if len(fake.creates) != 1 || !fake.creates[0].Isolated {
+		t.Fatalf("creates = %+v, want Isolated=true", fake.creates)
 	}
 }

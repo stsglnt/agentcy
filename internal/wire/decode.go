@@ -67,4 +67,5 @@ var memberRequests = map[string]func() Request{
 	"read_closed":     func() Request { return &ReadClosed{} },
 	"mcp_task_status": func() Request { return &McpTaskStatus{} },
 	"mcp_task_cancel": func() Request { return &McpTaskCancel{} },
+	"claim_task":      func() Request { return &ClaimTask{} },
 }

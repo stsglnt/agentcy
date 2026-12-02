@@ -37,16 +37,25 @@ func (registry *Registry) DataDir() string {
 	return registry.dataDir
 }
 
+// workspaceSpec is the schema of a workspace store.
+var workspaceSpec = schemaSpec{
+	version:     SchemaVersion,
+	ddl:         workspaceSchema,
+	unsupported: ErrUnsupportedVersion,
+	upgrade:     upgradeWorkspace,
+	oldest:      pythonSchemaVersion,
+}
+
 // Open returns the store of a workspace key. The first call opens the file
-// <dataDir>/<key>.sqlite3, creating it at SchemaVersion when it is missing or empty; later
-// calls return the same *Store. A store at any other version is refused with
-// ErrUnsupportedVersion.
+// <dataDir>/<key>.sqlite3, creating it at SchemaVersion when it is missing or empty and
+// migrating it when it is at version 15 or 16; later calls return the same *Store. A store at
+// any other version is refused with ErrUnsupportedVersion.
 func (registry *Registry) Open(ctx context.Context, key string) (*Store, error) {
 	if !workspaceKeyPattern.MatchString(key) {
 		return nil, ErrInvalidWorkspaceKey
 	}
 	path := filepath.Join(registry.dataDir, key+storeSuffix)
-	return registry.cachedOpen(ctx, path, SchemaVersion, workspaceSchema, ErrUnsupportedVersion)
+	return registry.cachedOpenSpec(ctx, path, workspaceSpec)
 }
 
 // OpenLedger returns the user-level token ledger, creating it at LedgerSchemaVersion
@@ -64,10 +73,16 @@ func (registry *Registry) cached(path string) (*Store, bool) {
 	return store, found
 }
 
-// cachedOpen returns the cached store of path or opens it. Concurrent first opens for
-// the same path share one open via singleflight without holding the registry lock
-// across disk I/O or SQLite busy retries. A failed open is not cached.
+// cachedOpen returns the cached store of path or opens it with a schema that has no
+// migrations.
 func (registry *Registry) cachedOpen(ctx context.Context, path string, version int, schema string, unsupported error) (*Store, error) {
+	return registry.cachedOpenSpec(ctx, path, schemaSpec{version: version, ddl: schema, unsupported: unsupported})
+}
+
+// cachedOpenSpec returns the cached store of path or opens it. Concurrent first opens
+// for the same path share one open via singleflight without holding the registry lock
+// across disk I/O or SQLite busy retries. A failed open is not cached.
+func (registry *Registry) cachedOpenSpec(ctx context.Context, path string, spec schemaSpec) (*Store, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -78,7 +93,7 @@ func (registry *Registry) cachedOpen(ctx context.Context, path string, version i
 		if store, found := registry.cached(path); found {
 			return store, nil
 		}
-		opened, err := openDatabase(ctx, path, version, schema, unsupported)
+		opened, err := openDatabase(ctx, path, spec)
 		if err != nil {
 			return nil, err
 		}

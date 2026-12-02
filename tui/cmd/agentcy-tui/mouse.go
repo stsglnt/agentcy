@@ -230,6 +230,11 @@ func (m model) clickForm(x int, row int, height int) (tea.Model, tea.Cmd) {
 		m.form.toggleOpenInvite(m.width, m.height)
 		return m, command
 	}
+	if kind == fieldIsolated {
+		command := m.form.setFocus(field)
+		m.form.toggleIsolated()
+		return m, command
+	}
 	if kind == fieldWorkerName && x-formLeft(m.width) >= sourceColumn {
 		command := m.form.setFocus(field + 1)
 		m.form.changeSource(workerRow, "right", len(m.plugins))

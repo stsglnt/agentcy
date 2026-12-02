@@ -36,11 +36,12 @@ func roster(ctx context.Context, tx *sql.Tx, room string) (wire.Value, error) {
 // eventKind is the kind of a lifecycle event, which every member sees.
 const eventKind = "event"
 
-const insertEvent = `INSERT INTO message (room, author, body, created, kind) VALUES (?, ?, ?, ?, ?)`
+const insertEvent = `INSERT INTO message (room, author, body, created, kind, isolated_broadcast)
+VALUES (?, ?, ?, ?, ?, (SELECT role IN (?, ?, ?) FROM participant WHERE id = ?))`
 
 // recordEvent appends a lifecycle event to a conversation, authored by actor.
 func recordEvent(ctx context.Context, tx *sql.Tx, room string, actor int64, body string, now int64) error {
-	_, err := tx.ExecContext(ctx, insertEvent, room, actor, body, now, eventKind)
+	_, err := tx.ExecContext(ctx, insertEvent, room, actor, body, now, eventKind, roleLead, roleCoLead, roleHuman, actor)
 	return err
 }
 

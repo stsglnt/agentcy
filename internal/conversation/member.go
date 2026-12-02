@@ -113,6 +113,8 @@ func describeParticipantRequest(request wire.Request) participantMeta {
 		return participantMeta{token: typed.Token, workspace: typed.Workspace, releasesRound: true, noWakeOnRead: true}
 	case *wire.Post:
 		return participantMeta{token: typed.Token, workspace: typed.Workspace, releasesRound: true, addsOnlyMessages: typed.Kind != kindProposal}
+	case *wire.ClaimTask:
+		return participantMeta{token: typed.Token, workspace: typed.Workspace, releasesRound: true, addsOnlyMessages: true}
 	case *wire.Invite:
 		return participantMeta{token: typed.Token, workspace: typed.Workspace}
 	case *wire.Retire:
@@ -222,8 +224,12 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		scope := writeScope{tx: tx, book: handler.book, workspace: typed.Workspace, now: now}
 		res, err := postInRound(ctx, scope, member, submissionRequest{
 			submissionID: typed.SubmissionID, body: typed.Body, kind: typed.Kind, to: typed.To,
-			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes,
+			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes, supersedes: typed.Supersedes,
 		})
+		return res, nil, err
+	case *wire.ClaimTask:
+		scope := writeScope{tx: tx, book: handler.book, workspace: typed.Workspace, now: now}
+		res, err := claimTask(ctx, scope, member, typed)
 		return res, nil, err
 	case *wire.Read:
 		res, err := read(ctx, tx, handler.book, member, typed, now)

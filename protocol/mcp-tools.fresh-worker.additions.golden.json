@@ -1,0 +1,58 @@
+{
+  "addedProperties": {
+    "post_message": {
+      "supersedes": {
+        "anyOf": [
+          {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional ID of a note, question, or finding you authored with the same recipient. Only these message kinds can replace one another. Catch-up and isolated reads omit messages with valid replacements.",
+        "title": "Supersedes"
+      }
+    }
+  },
+  "tools": [
+    {
+      "description": "Atomically claim an unassigned pool task in an isolated conversation.\n\nPass task_id to claim a specific open pool task, or omit task_id to take the earliest available task. Use a unique submission_id for each claim and reuse it on a retry. Once claimed, reply to the task ID with kind='done' or kind='blocker' as usual.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "maximum": 9223372036854775807,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional specific unassigned task message ID to claim; omit to atomically claim the earliest open pool task.",
+            "title": "Task Id"
+          },
+          "submission_id": {
+            "description": "Unique claim ID for this participant. Reuse it with the same arguments on a retry.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Submission Id",
+            "type": "string"
+          }
+        },
+        "title": "claim_taskArguments",
+        "required": [
+          "submission_id"
+        ]
+      },
+      "name": "claim_task"
+    }
+  ]
+}

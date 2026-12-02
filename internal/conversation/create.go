@@ -68,6 +68,7 @@ type newRoom struct {
 	openInvite      bool
 	sealed          bool
 	deadlineMinutes *int64
+	isolated        bool
 }
 
 // insertedRoom is a stored conversation with its round fields and open-invite code.
@@ -81,7 +82,7 @@ type insertedRoom struct {
 // defaultDeadlineMinutes is the sealed round deadline when the creator sets none.
 const defaultDeadlineMinutes = 10
 
-const insertConversation = `INSERT INTO conversation (id, brief, open, round, round_deadline, created, open_invite_hash) VALUES (?, ?, ?, ?, ?, ?, ?)`
+const insertConversation = `INSERT INTO conversation (id, brief, open, round, round_deadline, created, open_invite_hash, isolated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 
 // insertRoom stores an open conversation (insert_room in repository.py).
 func insertRoom(ctx context.Context, tx *sql.Tx, settings newRoom, now int64) (insertedRoom, error) {
@@ -101,7 +102,7 @@ func insertRoom(ctx context.Context, tx *sql.Tx, settings newRoom, now int64) (i
 		openHash = sql.NullString{String: hash, Valid: true}
 	}
 	_, err := tx.ExecContext(ctx, insertConversation, room.id, settings.brief, 1, room.round,
-		room.roundDeadline, now, openHash)
+		room.roundDeadline, now, openHash, boolInteger(settings.isolated))
 	return room, err
 }
 
@@ -148,7 +149,7 @@ func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (w
 	}
 	room, err := insertRoom(ctx, tx, newRoom{
 		workspace: request.Workspace, brief: request.Brief, openInvite: request.OpenInvite,
-		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes,
+		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes, isolated: request.Isolated,
 	}, now)
 	if err != nil {
 		return wire.Value{}, err
@@ -185,6 +186,9 @@ func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (w
 		openInvite.Set("code", wire.TextValue(room.openCode))
 		openInvite.Set("join_prompt", wire.TextValue(formatOpenJoinPrompt(request.Brief, "", false)))
 		result.Set("open_invite", openInvite)
+	}
+	if request.Isolated {
+		result.Set("isolated", wire.BoolValue(true))
 	}
 	return result, nil
 }

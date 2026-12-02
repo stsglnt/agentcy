@@ -110,6 +110,7 @@ func (request *OperatorCreate) schema() requestSchema {
 		&boolField{key: "open_invite", target: &request.OpenInvite},
 		&boolField{key: "sealed", target: &request.Sealed},
 		&optionalIntField{"deadline_minutes", &request.DeadlineMinutes, DeadlineRange},
+		&boolField{key: "isolated", target: &request.Isolated, omitFalse: true},
 	)
 	rule := func() string {
 		return createRule(request.Invitees, request.OpenInvite, request.Sealed, request.DeadlineMinutes)

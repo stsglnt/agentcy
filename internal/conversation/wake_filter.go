@@ -13,14 +13,15 @@ import (
 // unread for the reader (unreadFilter) and wake it (wakeColumn). A close, a retirement
 // or a released round are structural writes, which wake every reader without asking.
 type readerFilter struct {
-	member int64
-	leader bool
-	after  int64
+	member   int64
+	leader   bool
+	isolated bool
+	after    int64
 }
 
-// newReaderFilter returns the filter of a member reading after a cursor.
-func newReaderFilter(member *participant, after int64) readerFilter {
-	return readerFilter{member: member.ID, leader: isLeader(member.Role), after: after}
+// newReaderFilter returns the comparable wake filter of a member reading after a cursor.
+func newReaderFilter(member *participant, after int64, isolated bool) readerFilter {
+	return readerFilter{member: member.ID, leader: isLeader(member.Role), after: after, isolated: isolated}
 }
 
 // Wakes reports whether message is unread for the reader and wakes it.
@@ -38,9 +39,10 @@ func (filter readerFilter) unread(message core.Message) bool {
 		message.Kind == eventKind || message.Kind == kindProposal
 }
 
-// wakes mirrors wakeColumn: a lead or co-lead wakes for every message, anyone else for a
-// message addressed to them or an unaddressed message that is neither a blocker nor an
-// event.
+// wakes mirrors wakeColumn: a lead or co-lead wakes for every message; in isolated mode
+// a worker wakes only for messages addressed to it or unaddressed leader/human tasks and
+// events; otherwise a worker wakes for addressed messages and unaddressed non-blocker,
+// non-event messages.
 func (filter readerFilter) wakes(message core.Message) bool {
 	if filter.leader {
 		return true
@@ -48,10 +50,13 @@ func (filter readerFilter) wakes(message core.Message) bool {
 	if message.HasRecipient {
 		return message.Recipient == filter.member
 	}
+	if filter.isolated {
+		return message.IsolatedBroadcast
+	}
 	return message.Kind != kindBlocker && message.Kind != eventKind
 }
 
-const selectAddedMessages = `SELECT message.id, message.author, message.recipient, message.kind 
+const selectAddedMessages = `SELECT message.id, message.author, message.recipient, message.kind, message.isolated_broadcast
 FROM message 
 WHERE message.room = ? AND message.id > ? ORDER BY message.id`
 
@@ -68,7 +73,7 @@ func addedMessages(ctx context.Context, tx *sql.Tx, room string, after int64) ([
 		var message core.Message
 		var recipient sql.NullInt64
 		var kind sql.NullString
-		if err := rows.Scan(&message.ID, &message.Author, &recipient, &kind); err != nil {
+		if err := rows.Scan(&message.ID, &message.Author, &recipient, &kind, &message.IsolatedBroadcast); err != nil {
 			return nil, err
 		}
 		message.Recipient, message.HasRecipient = recipient.Int64, recipient.Valid

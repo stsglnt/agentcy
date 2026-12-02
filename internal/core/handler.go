@@ -126,6 +126,8 @@ type Message struct {
 	Author       int64
 	Recipient    int64
 	HasRecipient bool
+	// IsolatedBroadcast is a stored audience flag for a pool task or lifecycle event.
+	IsolatedBroadcast bool
 	// Kind is "" for a message without a kind.
 	Kind string
 }

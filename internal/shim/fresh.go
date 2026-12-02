@@ -48,8 +48,9 @@ func NewFreshWorkerServer(workspace, code string, core Exchanger, dialSession Se
 		"post_message":        worker.post,
 		"read_messages":       worker.read,
 		"conversation_status": worker.status,
+		"claim_task":          worker.claimTask,
 	}
-	return shim.build(&mcp.Implementation{Name: "agentcy-fresh-worker"}, protocol.FreshWorkerTools, protocol.FreshWorkerToolsLegacy)
+	return shim.build(&mcp.Implementation{Name: "agentcy-fresh-worker"}, protocol.FreshWorkerTools, protocol.FreshWorkerToolsLegacy, protocol.FreshWorkerToolsAdditions)
 }
 
 // credential returns the member token, or an error before the join.
@@ -91,17 +92,14 @@ func (worker *freshWorker) join(call toolCall) (wire.Value, error) {
 
 // post posts a finding, blocker, or completion and forgets every quiet wait.
 func (worker *freshWorker) post(call toolCall) (wire.Value, error) {
-	token, err := worker.credential()
-	if err != nil {
-		return wire.Value{}, err
-	}
-	result, err := worker.shim.send(call, &wire.Post{Workspace: worker.shim.workspace, Token: token}, freshPostArguments)
-	if err != nil {
-		return wire.Value{}, err
-	}
-	worker.shim.state.clearWaits()
-	worker.shim.presence.touch(call.request, token)
-	return result, nil
+	return worker.asMember(call, func(token string) (wire.Value, error) {
+		result, err := worker.shim.send(call, &wire.Post{Workspace: worker.shim.workspace, Token: token}, freshPostArguments)
+		if err != nil {
+			return wire.Value{}, err
+		}
+		worker.shim.state.clearWaits()
+		return result, nil
+	})
 }
 
 // read reads after the cursor and optionally waits for activity or close guidance.

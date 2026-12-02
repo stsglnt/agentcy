@@ -388,6 +388,14 @@ func (field *optionalIntField) encode() Value {
 	return IntValue(**field.target)
 }
 
+// omittedNullIntField is an optionalIntField that encoding leaves out while it is null,
+// so an additive field keeps the encoding of older requests.
+type omittedNullIntField struct {
+	optionalIntField
+}
+
+func (field *omittedNullIntField) omit() bool { return *field.target == nil }
+
 // slotsField is the invitees list of a create request: each item is a name or an
 // invitation object. An absent list is empty.
 type slotsField struct {

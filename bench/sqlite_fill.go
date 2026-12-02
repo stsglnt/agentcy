@@ -16,10 +16,13 @@ import (
 
 const (
 	// schemaVersion is the store version whose message shape this file writes.
-	schemaVersion = "15"
+	schemaVersion = "16"
 	// messageColumns is the message table of schema version 15, in declaration order
-	// (the former Python core's conversations/tables.py).
+	// (the former Python core's conversations/tables.py). The fill leaves the version 16
+	// supersedes column NULL.
 	messageColumns = "id,room,author,body,created,kind,recipient,reply_to,due_minutes"
+	// storedMessageColumns is the message table of schema version 16.
+	storedMessageColumns = messageColumns + ",supersedes"
 	// roleLead is the stored value of the lead role (the former Python core's conversations/roles.py).
 	roleLead = 1
 	// fillSpacingSeconds spaces the created times of direct rows, ending just before now.
@@ -127,8 +130,8 @@ func checkStoreShape(database string) error {
 	if err != nil {
 		return err
 	}
-	if len(rows) != 1 || rows[0] != messageColumns {
-		return fmt.Errorf("message columns are %v, the benchmark writes %s", rows, messageColumns)
+	if len(rows) != 1 || rows[0] != storedMessageColumns {
+		return fmt.Errorf("message columns are %v, the benchmark writes %s", rows, storedMessageColumns)
 	}
 	return nil
 }

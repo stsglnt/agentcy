@@ -70,11 +70,25 @@ func (store *Store) close() error {
 	return errors.Join(store.write.Close(), store.read.Close())
 }
 
-// openDatabase opens the database at path and makes sure it has the given schema
-// version. A missing file is created with mode 0600; a file at version 0 gets schema
-// replayed inside one immediate transaction, so two processes opening a new store at
-// once create it only once. Any other version returns unsupported.
-func openDatabase(ctx context.Context, path string, version int, schema string, unsupported error) (*Store, error) {
+// schemaSpec describes the schema of one kind of database.
+type schemaSpec struct {
+	// version is the only PRAGMA user_version this package opens.
+	version int
+	// ddl creates a new database at version, or at oldest when upgrade is set.
+	ddl string
+	// unsupported is returned for a database at any other version.
+	unsupported error
+	// upgrade migrates any supported previous version directly to version.
+	upgrade func(context.Context, *sql.Tx, int) error
+	oldest  int
+}
+
+// openDatabase opens the database at path and makes sure it has the schema of spec. A
+// missing file is created with mode 0600; a file at version 0 gets the schema replayed
+// inside one immediate transaction, so two processes opening a new store at once create
+// it only once. A file at a supported older version is migrated in the same way. Any other version
+// returns spec.unsupported.
+func openDatabase(ctx context.Context, path string, spec schemaSpec) (*Store, error) {
 	if err := createPrivateFile(path); err != nil {
 		return nil, err
 	}
@@ -90,7 +104,7 @@ func openDatabase(ctx context.Context, path string, version int, schema string, 
 	read.SetMaxOpenConns(8)
 	read.SetMaxIdleConns(4)
 	store := &Store{path: path, write: write, read: read}
-	if err := store.initialise(ctx, version, schema, unsupported); err != nil {
+	if err := store.initialise(ctx, spec); err != nil {
 		return nil, errors.Join(err, store.close())
 	}
 	return store, nil
@@ -106,11 +120,11 @@ const (
 // open a new file at once, SQLite can fail one of them with SQLITE_BUSY at once instead
 // of waiting (seen while the connections switch the file to WAL), so a busy failure here
 // is retried for about 5 seconds.
-func (store *Store) initialise(ctx context.Context, version int, schema string, unsupported error) error {
+func (store *Store) initialise(ctx context.Context, spec schemaSpec) error {
 	var err error
 	for range openAttempts {
 		err = store.Write(ctx, func(tx *sql.Tx) error {
-			return ensureSchema(ctx, tx, version, schema, unsupported)
+			return ensureSchema(ctx, tx, spec)
 		})
 		if !isBusy(err) {
 			return err
@@ -158,23 +172,34 @@ func createPrivateFile(path string) error {
 	return errors.Join(file.Chmod(0o600), file.Close())
 }
 
-// ensureSchema reads the version inside the open immediate transaction and creates the
-// schema when the database is new.
-func ensureSchema(ctx context.Context, tx *sql.Tx, version int, schema string, unsupported error) error {
+// ensureSchema reads the version inside the open immediate transaction, creates the
+// schema when the database is new, and migrates it when its version is supported.
+func ensureSchema(ctx context.Context, tx *sql.Tx, spec schemaSpec) error {
 	var current int
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&current); err != nil {
 		return err
 	}
-	if current == version {
+	if current == spec.version {
 		return nil
 	}
-	if current != 0 {
-		return unsupported
+	upgradable := spec.upgrade != nil && current >= spec.oldest && current < spec.version
+	if current != 0 && !upgradable {
+		return spec.unsupported
 	}
-	if _, err := tx.ExecContext(ctx, schema); err != nil {
-		return err
+	if current == 0 {
+		if _, err := tx.ExecContext(ctx, spec.ddl); err != nil {
+			return err
+		}
+	}
+	if spec.upgrade != nil {
+		if current == 0 {
+			current = spec.oldest
+		}
+		if err := spec.upgrade(ctx, tx, current); err != nil {
+			return err
+		}
 	}
 	// PRAGMA takes no bound parameters; version is a constant of this package.
-	_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version=%d", version))
+	_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version=%d", spec.version))
 	return err
 }

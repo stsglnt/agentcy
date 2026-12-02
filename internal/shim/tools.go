@@ -52,6 +52,7 @@ var (
 		{Name: "deadline_minutes", Field: "deadline_minutes"},
 		{Name: "your_model", Field: "initiator_model"},
 		{Name: "your_token_budget", Field: "initiator_token_budget"},
+		{Name: "isolated", Field: "isolated"},
 	}
 	inviteArguments     = sameNames("token", "name", "role", "model", "token_budget", "reinvite")
 	openInviteArguments = sameNames("token", "enabled")
@@ -60,8 +61,8 @@ var (
 	tokenArguments      = sameNames("token")
 	joinArguments       = sameNames("code", "name", "model", "token_budget")
 	usageArguments      = sameNames("token", "input_tokens", "output_tokens", "model")
-	postArguments       = sameNames("token", "submission_id", "body", "kind", "to", "reply_to", "due_minutes")
-	freshPostArguments  = sameNames("submission_id", "body", "kind", "to", "reply_to")
+	postArguments       = sameNames("token", "submission_id", "body", "kind", "to", "reply_to", "due_minutes", "supersedes")
+	freshPostArguments  = sameNames("submission_id", "body", "kind", "to", "reply_to", "supersedes")
 	readArguments       = sameNames("token", "after", "wait_seconds")
 	freshReadArguments  = sameNames("after", "wait_seconds")
 	launchArguments     = []wire.Argument{
@@ -98,6 +99,7 @@ func (shim *shimServer) memberTools() map[string]toolFunction {
 		"reopen_conversation":       shim.sender(func() wire.Request { return &wire.Reopen{Workspace: shim.workspace} }, reopenArguments),
 		"list_closed_conversations": shim.sender(func() wire.Request { return &wire.ListClosed{Workspace: shim.workspace} }, listClosedArguments),
 		"read_closed_conversation":  shim.sender(func() wire.Request { return &wire.ReadClosed{Workspace: shim.workspace} }, readClosedArguments),
+		"claim_task":                shim.claimTask,
 	}
 }
 

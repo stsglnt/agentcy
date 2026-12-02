@@ -38,6 +38,7 @@ func (request *Create) schema() requestSchema {
 		&boolField{key: "open_invite", target: &request.OpenInvite},
 		&boolField{key: "sealed", target: &request.Sealed},
 		&optionalIntField{"deadline_minutes", &request.DeadlineMinutes, DeadlineRange},
+		&boolField{key: "isolated", target: &request.Isolated, omitFalse: true},
 	)
 	rule := func() string {
 		return createRule(request.Invitees, request.OpenInvite, request.Sealed, request.DeadlineMinutes)
@@ -64,6 +65,7 @@ func (request *Post) schema() requestSchema {
 		&optionalTextField{key: "to", target: &request.To, rule: checkLabel},
 		&optionalIntField{"reply_to", &request.ReplyTo, MessageRange},
 		&optionalIntField{"due_minutes", &request.DueMinutes, DueRange},
+		&omittedNullIntField{optionalIntField{"supersedes", &request.Supersedes, MessageRange}},
 	}, memberFields(&request.Workspace, &request.Token, request.Action())...)}
 }
 
@@ -185,4 +187,12 @@ func (request *McpTaskCancel) schema() requestSchema {
 	return requestSchema{title: "McpTaskCancel", fields: append(workspaceFields(&request.Workspace, request.Action()),
 		&textField{"task_id", &request.TaskID, checkMcpTask},
 	)}
+}
+
+func (request *ClaimTask) schema() requestSchema {
+	fields := append(memberFields(&request.Workspace, &request.Token, request.Action()),
+		&textField{"submission_id", &request.SubmissionID, checkKey},
+		&omittedNullIntField{optionalIntField{"task_id", &request.TaskID, MessageRange}},
+	)
+	return requestSchema{title: "ClaimTask", fields: fields}
 }
