@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -84,8 +86,50 @@ func TestDecodeIncomingAcceptsEveryOperatorExample(t *testing.T) {
 		}
 		actions[example.Action] = true
 	}
-	if len(actions) != len(operatorRequests) {
-		t.Errorf("examples cover %d actions, decoders know %d", len(actions), len(operatorRequests))
+	for action := range operatorRequests {
+		if !actions[action] && !slices.Contains(additiveOperatorActions, action) {
+			t.Errorf("no v1 example covers %s", action)
+		}
+	}
+	for _, action := range additiveOperatorActions {
+		if actions[action] {
+			t.Errorf("the v1 examples cover the additive action %s", action)
+		}
+	}
+}
+
+// additiveOperatorActions are the operator actions that only the Go core knows. The v1
+// examples leave them out; protocol/README.md describes them.
+var additiveOperatorActions = []string{"operator_info"}
+
+func TestOperatorInfoValidationAndCheckOrder(t *testing.T) {
+	raw := `{"version":1,"key":"` + operatorCaseKey + `","action":"operator_info"}`
+	incoming, err := DecodeIncoming([]byte(raw))
+	if err != nil {
+		t.Fatalf("operator_info valid payload failed: %v", err)
+	}
+	if incoming.Operator == nil || incoming.Operator.Action() != "operator_info" || incoming.Operator.OperatorKey() != operatorCaseKey {
+		t.Fatalf("operator_info unexpected decode: %+v", incoming)
+	}
+	encoded := Encode(incoming.Operator).Compact()
+	round, err := DecodeIncoming([]byte(encoded))
+	if err != nil || Encode(round.Operator).Compact() != encoded {
+		t.Fatalf("operator_info round-trip mismatch: encoded=%s err=%v", encoded, err)
+	}
+
+	for _, badKey := range []string{
+		`{"version":99,"action":"operator_info","extra":1}`,
+		`{"version":99,"key":"","action":"operator_info"}`,
+		`{"version":99,"key":123,"action":"operator_info"}`,
+		`{"version":99,"key":"` + strings.Repeat("k", 129) + `","action":"operator_info"}`,
+	} {
+		if _, err := DecodeIncoming([]byte(badKey)); !errors.Is(err, ErrOperatorKeyRejected) {
+			t.Errorf("step 2 (%s): got %v, want ErrOperatorKeyRejected", badKey, err)
+		}
+	}
+	badArg := `{"version":2,"key":"wrong-but-well-formed","action":"operator_info","extra":1}`
+	if _, err := DecodeIncoming([]byte(badArg)); err == nil || errors.Is(err, ErrOperatorKeyRejected) {
+		t.Errorf("step 3: got %v, want non-key validation error", err)
 	}
 }
 

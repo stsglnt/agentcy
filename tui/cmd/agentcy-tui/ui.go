@@ -60,7 +60,11 @@ const (
 
 // Messages that commands send back to Update.
 type (
-	tickMsg    time.Time
+	tickMsg time.Time
+	infoMsg struct {
+		info CoreInfo
+		err  error
+	}
 	pluginsMsg struct {
 		plugins PluginList
 		err     error
@@ -143,6 +147,10 @@ type (
 type model struct {
 	client       Operator
 	directory    string
+	version      string
+	coreVersion  string
+	coreLegacy   bool
+	infoLoaded   bool
 	clipboard    func(string) error
 	paste        func() (string, error)
 	now          func() time.Time
@@ -193,6 +201,7 @@ func newModel(client Operator, directory string) model {
 	return model{
 		client:            client,
 		directory:         directory,
+		version:           version,
 		clipboard:         systemClipboard(),
 		paste:             systemPaste(),
 		now:               time.Now,
@@ -208,9 +217,9 @@ func newModel(client Operator, directory string) model {
 	}
 }
 
-// Init loads plugins and the chat list and starts the poll clock.
+// Init loads core info, plugins, and the chat list and starts the poll clock.
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.loadPlugins(), m.loadList(), tick())
+	return tea.Batch(m.loadInfo(), m.loadPlugins(), m.loadList(), tick())
 }
 
 // Update routes one message to the handler for its type.
@@ -250,6 +259,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onWheel(msg.Mouse())
 	case tickMsg:
 		return m.onTick()
+	case infoMsg:
+		return m.onInfo(msg), nil
 	case pluginsMsg:
 		return m.onPlugins(msg), nil
 	case listMsg:
@@ -388,8 +399,30 @@ func (m model) onTick() (tea.Model, tea.Cmd) {
 	}
 	if m.ticks%listRefreshTicks == 0 {
 		commands = append(commands, m.loadList())
+		if !m.offline && (!m.infoLoaded || m.ticks%(listRefreshTicks*5) == 0) {
+			commands = append(commands, m.loadInfo())
+		}
 	}
 	return m, tea.Batch(commands...)
+}
+
+// onInfo stores the running core's version, or marks an older core that rejects
+// operator_info without showing an error popup.
+func (m model) onInfo(msg infoMsg) model {
+	if msg.err != nil {
+		var coreErr *CoreError
+		if errors.As(msg.err, &coreErr) && coreErr.Message == invalidArgumentsError {
+			m.coreVersion = ""
+			m.coreLegacy = true
+			m.infoLoaded = true
+			return m.succeed()
+		}
+		return m.fail(msg.err)
+	}
+	m.coreVersion = msg.info.Version
+	m.coreLegacy = false
+	m.infoLoaded = true
+	return m.succeed()
 }
 
 // onPlugins stores the configured plugin names for the source pickers.
@@ -409,6 +442,9 @@ func (m model) onPlugins(msg pluginsMsg) model {
 func (m model) fail(err error) model {
 	if errors.Is(err, errCoreUnreachable) {
 		m.offline = true
+		m.coreVersion = ""
+		m.coreLegacy = false
+		m.infoLoaded = false
 		m.status = offlineStatus
 		m.statusTicks = 0
 		return m
@@ -576,11 +612,10 @@ func (m model) topBar() string {
 	return line
 }
 
-// topBarLayout names the app and checkout on the left and shows the status and the Cores
-// button on the right. The active view counts only open chats. It returns the line and the
-// button's zone on row 0.
+// topBarLayout names the app, TUI version, and checkout on the left and shows the core
+// status, core version, and Cores button on the right. The active view counts only open
+// chats. It returns the line and the button's zone on row 0.
 func (m model) topBarLayout() (string, []zone) {
-	left := " " + brightStyle.Render("agentcy") + "  " + dimStyle.Render(cleanLine(m.directory))
 	kind, count := "chats", 0
 	for _, item := range m.list.items {
 		if item.Open {
@@ -590,7 +625,7 @@ func (m model) topBarLayout() (string, []zone) {
 	if m.list.archived {
 		kind, count = "archived chats", len(m.list.items)
 	}
-	right := okStyle.Render("●") + dimStyle.Render(fmt.Sprintf(" core running · %d %s ", count, kind))
+	right := m.topBarCoreStatus(count, kind)
 	switch {
 	case m.offline:
 		right = warnStyle.Render("▲ core not reachable, retrying ")
@@ -600,17 +635,106 @@ func (m model) topBarLayout() (string, []zone) {
 	coresButton, spans := m.buttons(button{id: "cores", label: "Cores"})
 	buttonStart := ansi.StringWidth(right)
 	right += coresButton + " "
-	gap := m.width - ansi.StringWidth(left) - ansi.StringWidth(right)
-	if gap < 1 {
+	left := m.topBarLeft(m.width - ansi.StringWidth(right) - 1)
+	if left == "" {
 		return fill(right, m.width, colorBar), place(visibleSpans(spans, m.width-buttonStart), buttonStart, 0)
 	}
+	gap := m.width - ansi.StringWidth(left) - ansi.StringWidth(right)
 	buttonStart += ansi.StringWidth(left) + gap
 	return fill(left+strings.Repeat(" ", gap)+right, m.width, colorBar), place(spans, buttonStart, 0)
+}
+
+// topBarCoreStatus renders the live core status, core version, and chat counter on the
+// right of the top bar.
+func (m model) topBarCoreStatus(count int, kind string) string {
+	chats := dimStyle.Render(fmt.Sprintf(" · %d %s ", count, kind))
+	coreLabel := m.connectedCoreLabel()
+	if coreLabel == "" {
+		return okStyle.Render("●") + dimStyle.Render(" core running") + chats
+	}
+	if m.coreMismatch() {
+		return warnStyle.Render("▲ "+coreLabel) + chats
+	}
+	return okStyle.Render("●") + dimStyle.Render(" "+coreLabel) + chats
+}
+
+// connectedCoreLabel formats the connected core's version for status displays, or "" when
+// unknown.
+func (m model) connectedCoreLabel() string {
+	if m.coreLegacy {
+		return "core older"
+	}
+	if coreVer := formatVersion(m.coreVersion); coreVer != "" {
+		return "core " + coreVer
+	}
+	return ""
+}
+
+// coreMismatch reports whether the connected core predates operator_info or differs from
+// the TUI's non-empty version.
+func (m model) coreMismatch() bool {
+	if m.coreLegacy {
+		return true
+	}
+	tuiVer, coreVer := formatVersion(m.version), formatVersion(m.coreVersion)
+	return tuiVer != "" && coreVer != "" && tuiVer != coreVer
+}
+
+// topBarLeft renders the brand, TUI version, and checkout path within maxWidth columns,
+// truncating a long checkout path from the left before dropping it.
+func (m model) topBarLeft(maxWidth int) string {
+	brand := " " + brightStyle.Render("agentcy")
+	if formatted := formatVersion(m.version); formatted != "" {
+		brand += " " + dimStyle.Render("tui "+formatted)
+	}
+	brandWidth := ansi.StringWidth(brand)
+	if brandWidth > maxWidth {
+		return ""
+	}
+	dir := cleanLine(m.directory)
+	dirBudget := maxWidth - brandWidth - 2
+	if dir == "" || dirBudget < 4 {
+		return brand
+	}
+	if dirWidth := ansi.StringWidth(dir); dirWidth > dirBudget {
+		dir = truncateLeft(dir, dirWidth, dirBudget)
+	}
+	return brand + "  " + dimStyle.Render(dir)
+}
+
+// formatVersion formats a build version for display, prefixing numeric versions with "v".
+func formatVersion(raw string) string {
+	cleaned := cleanLine(strings.TrimSpace(raw))
+	if cleaned == "" {
+		return ""
+	}
+	if cleaned[0] >= '0' && cleaned[0] <= '9' {
+		return "v" + cleaned
+	}
+	return cleaned
+}
+
+// truncateLeft keeps the rightmost budget columns of line, prefixed with an ellipsis.
+func truncateLeft(line string, lineWidth int, budget int) string {
+	tail := ansi.Cut(line, lineWidth-(budget-1), lineWidth)
+	if ansi.StringWidth(tail) > budget-1 {
+		tail = ansi.Cut(line, lineWidth-(budget-2), lineWidth)
+	}
+	return "…" + tail
 }
 
 // tick schedules the next poll.
 func tick() tea.Cmd {
 	return tea.Tick(pollInterval, func(now time.Time) tea.Msg { return tickMsg(now) })
+}
+
+// loadInfo asks the running core daemon for its version.
+func (m model) loadInfo() tea.Cmd {
+	client := m.client
+	return func() tea.Msg {
+		info, err := client.Info()
+		return infoMsg{info: info, err: err}
+	}
 }
 
 // loadPlugins asks the core for the configured plugins.

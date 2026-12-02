@@ -38,6 +38,7 @@ func (e *CoreError) Error() string {
 
 // Operator is the set of operator protocol actions that the UI uses.
 type Operator interface {
+	Info() (CoreInfo, error)
 	Plugins() (PluginList, error)
 	List(request ListRequest) (ConversationList, error)
 	Show(request ShowRequest) (ConversationView, error)
@@ -56,6 +57,15 @@ type Operator interface {
 	Archive(request ArchiveRequest) (ArchivedConversation, error)
 	Rename(request RenameRequest) (RenamedConversation, error)
 	Search(request SearchRequest) (SearchResults, error)
+}
+
+// InfoRequest asks the running core daemon for its version. It takes no fields besides
+// the envelope.
+type InfoRequest struct{}
+
+// CoreInfo holds the version reported by the running core daemon.
+type CoreInfo struct {
+	Version string `json:"version"`
 }
 
 // PluginsRequest lists configured plugins. It takes no fields besides the envelope.
@@ -472,6 +482,13 @@ func NewClient(home string) *Client {
 func bridgeHome() (string, error) {
 	home, set := os.LookupEnv(paths.HomeVariable)
 	return paths.DataDir(home, set)
+}
+
+// Info returns the running core daemon's version.
+func (c *Client) Info() (CoreInfo, error) {
+	var result CoreInfo
+	err := c.call("operator_info", InfoRequest{}, &result)
+	return result, err
 }
 
 // Plugins lists the configured plugin names and models.

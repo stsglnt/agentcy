@@ -34,7 +34,7 @@ func runCore(arguments []string) int {
 	})
 	handler := conversation.NewHandler(shared, os.Environ(), worker)
 	runErr := core.Run(context.Background(), handler, core.Options{
-		DataDir: dataDir, Log: os.Stderr, Background: freshRunsInBackground(worker),
+		DataDir: dataDir, Version: version, Log: os.Stderr, Background: freshRunsInBackground(worker),
 	})
 	if err := errors.Join(runErr, shared.Stores.Close()); err != nil {
 		return fail(err)

@@ -29,6 +29,8 @@ type fakeOperator struct {
 	tasks       TaskList
 	tasksErr    error
 	taskCalls   []TasksRequest
+	info        CoreInfo
+	infoErr     error
 	plugins     PluginList
 	creates     []CreateRequest
 	launches    []LaunchRequest
@@ -44,6 +46,8 @@ type fakeOperator struct {
 	openInvites []OpenInviteRequest
 	shows       []ShowRequest
 }
+
+func (f *fakeOperator) Info() (CoreInfo, error) { return f.info, f.infoErr }
 
 func (f *fakeOperator) Plugins() (PluginList, error) { return f.plugins, nil }
 
@@ -2663,5 +2667,92 @@ func TestNewChatIsolatedTasksToggleSendsIsolatedFlag(t *testing.T) {
 	m = drive(t, m, cmd)
 	if len(fake.creates) != 1 || !fake.creates[0].Isolated {
 		t.Fatalf("creates = %+v, want Isolated=true", fake.creates)
+	}
+}
+
+func TestTopBarDisplaysVersionAndFitsNarrowTerminals(t *testing.T) {
+	cases := []struct {
+		version     string
+		coreVersion string
+		coreLegacy  bool
+		wantLeft    string
+		wantRight   string
+	}{
+		{version: "0.8.0", coreVersion: "0.8.0", wantLeft: " agentcy tui v0.8.0  /work", wantRight: "● core v0.8.0 · 0 chats"},
+		{version: "v0.8.0", coreVersion: "0.7.1", wantLeft: " agentcy tui v0.8.0  /work", wantRight: "▲ core v0.7.1 · 0 chats"},
+		{version: "0.8.0", coreLegacy: true, wantLeft: " agentcy tui v0.8.0  /work", wantRight: "▲ core older · 0 chats"},
+		{version: "dev", wantLeft: " agentcy tui dev  /work", wantRight: "● core running · 0 chats"},
+		{version: "", wantLeft: " agentcy  /work", wantRight: "● core running · 0 chats"},
+	}
+	for _, tc := range cases {
+		m := sized(newModel(&fakeOperator{}, "/work"), 120, 30)
+		m.version = tc.version
+		m.coreVersion = tc.coreVersion
+		m.coreLegacy = tc.coreLegacy
+		bar := ansi.Strip(m.topBar())
+		if !strings.HasPrefix(bar, tc.wantLeft+" ") || !strings.Contains(bar, tc.wantRight) {
+			t.Fatalf("case %+v: topBar = %q", tc, bar)
+		}
+	}
+
+	// Init fetches operator_info and handles both modern and older cores without popups.
+	modernFake := &fakeOperator{info: CoreInfo{Version: "0.8.0"}}
+	modern := sized(newModel(modernFake, "/work"), 120, 30)
+	modern.version = "0.8.0"
+	modern = drive(t, modern, modern.Init())
+	if got := ansi.Strip(modern.topBar()); !strings.Contains(got, "● core v0.8.0 · 0 chats") || modern.popup.kind != popupNone {
+		t.Fatalf("modern Init topBar = %q, popup = %+v", got, modern.popup)
+	}
+
+	legacyFake := &fakeOperator{infoErr: &CoreError{Message: invalidArgumentsError}}
+	legacy := sized(newModel(legacyFake, "/work"), 120, 30)
+	legacy.version = "0.8.0"
+	legacy = drive(t, legacy, legacy.Init())
+	if got := ansi.Strip(legacy.topBar()); !strings.Contains(got, "▲ core older · 0 chats") || legacy.popup.kind != popupNone {
+		t.Fatalf("legacy Init topBar = %q, popup = %+v", got, legacy.popup)
+	}
+
+	// Long checkout paths truncate from the left while preserving the version and repo tail.
+	longDir := "/Users/vitalii/dev/personal/some-long-folder/日本語-agentcy"
+	m := sized(newModel(&fakeOperator{}, longDir), 80, 24)
+	m.version = "0.8.0"
+	m.coreVersion = "0.8.0"
+	rawBar, zones := m.topBarLayout()
+	if width := ansi.StringWidth(rawBar); width != 80 {
+		t.Fatalf("80-col topBar width = %d, want 80", width)
+	}
+	stripped := ansi.Strip(rawBar)
+	if !strings.HasPrefix(stripped, " agentcy tui v0.8.0  …") || !strings.Contains(stripped, "core v0.8.0") {
+		t.Fatalf("expected left-truncated path with TUI and core versions in 80 cols, got %q", stripped)
+	}
+	if len(zones) != 1 || zones[0].id != "cores" || zones[0].x1 > 80 {
+		t.Fatalf("80-col zones = %+v", zones)
+	}
+
+	// Tighter widths drop the path before dropping the app name and version.
+	narrow := sized(newModel(&fakeOperator{}, longDir), 54, 24)
+	narrow.version = "0.8.0"
+	narrow.coreVersion = "0.8.0"
+	narrowBar := ansi.Strip(narrow.topBar())
+	if !strings.HasPrefix(narrowBar, " agentcy tui v0.8.0 ") || strings.Contains(narrowBar, "…") || strings.Contains(narrowBar, "/Users") {
+		t.Fatalf("54-col topBar = %q, want brand + version without directory", narrowBar)
+	}
+
+	// Very narrow widths fall back to the status side without overflowing.
+	tiny := sized(newModel(&fakeOperator{}, longDir), 35, 24)
+	tiny.version = "0.8.0"
+	if width := ansi.StringWidth(tiny.topBar()); width != 35 {
+		t.Fatalf("35-col topBar width = %d, want 35", width)
+	}
+
+	// Control characters in version text are sanitized before reaching the terminal.
+	hostile := sized(newModel(&fakeOperator{}, "/work"), 120, 30)
+	hostile.version = "0.8.0\x1b[2J\x07"
+	hostile.coreVersion = "0.8.0\x1b]0;owned\x07"
+	rendered := hostile.topBar()
+	for _, forbidden := range []string{"\x1b[2J", "\x1b]0;", "\x07"} {
+		if strings.Contains(rendered, forbidden) {
+			t.Fatalf("topBar leaked control sequence %q", forbidden)
+		}
 	}
 }
