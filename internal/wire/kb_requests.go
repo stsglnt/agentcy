@@ -269,7 +269,7 @@ func (field *evidenceField) check(errors *fieldErrors, location string) {
 		return
 	}
 	if len(items) > MaxEvidenceItems {
-		errors.add(location, problem("List should have at most 8 items after validation, not more", "too_long"))
+		errors.add(location, problem("List should have at most "+strconv.Itoa(MaxEvidenceItems)+" items after validation, not more", "too_long"))
 		return
 	}
 	for index := range items {
