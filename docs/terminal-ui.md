@@ -30,6 +30,20 @@ Or run the bridge directly in your project directory, with `--workspace DIR` to 
 
 The command starts the core when it is not running, then opens the UI.
 
+### Pin it to the GNOME dock (Linux)
+
+On Linux with GNOME, run this in the clone to add a launcher and pin it to the dock:
+
+```bash
+make desktop-entry WORKSPACE=/absolute/path/to/your/project
+```
+
+The launcher is `~/.local/share/applications/io.github.witseko.agentcy.desktop`. It opens the UI in its own window ([agentcy-window.py](../packaging/linux/agentcy-window.py)), not in the default terminal. That window needs the system GTK 3 and VTE bindings, the Ubuntu packages `python3-gi` and `gir1.2-vte-2.91`. Ubuntu GNOME includes them.
+
+The dock shows the agentcy icon with the running dot under it. A click on the icon brings the open window to the front instead of opening a second one. In the window, `ctrl+shift+c` copies and `ctrl+shift+v` pastes.
+
+Without the bindings, the launcher runs the UI in the default terminal, and every click opens a new window. To point the launcher at another project, run the command again with another `WORKSPACE`.
+
 The screen has three columns: the workspace's chats on the left, the open chat in the middle, and its team on the right.
 
 ## Start a chat
