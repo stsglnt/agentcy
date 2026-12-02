@@ -206,6 +206,10 @@ func (request *OperatorSearch) schema() requestSchema {
 	)}
 }
 
+func (request *OperatorInfo) schema() requestSchema {
+	return requestSchema{title: "CoreInfo", fields: withAction(operatorFields(&request.OperatorHeader), request.Action())}
+}
+
 func (request *OperatorPlugins) schema() requestSchema {
 	return requestSchema{title: "ListPlugins", fields: withAction(operatorFields(&request.OperatorHeader), request.Action())}
 }

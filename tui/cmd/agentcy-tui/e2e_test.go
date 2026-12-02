@@ -107,6 +107,10 @@ func TestClientDrivesARealCore(t *testing.T) {
 	}
 	client := NewClient(home)
 
+	info, err := client.Info()
+	if err != nil || info.Version == "" {
+		t.Fatalf("Info() = %+v, %v", info, err)
+	}
 	plugins, err := client.Plugins()
 	if err != nil || len(plugins.Plugins) != 1 || plugins.Plugins[0].Name != "fixture" {
 		t.Fatalf("Plugins() = %+v, %v", plugins, err)

@@ -36,7 +36,7 @@ func (m model) openCores() (tea.Model, tea.Cmd) {
 	if m.chat.id != "" {
 		m.chat.input.Blur()
 	}
-	return m, m.loadCores()
+	return m, tea.Batch(m.loadCores(), m.loadInfo())
 }
 
 // closeCores dismisses the cores window and returns keys to the screen under it.
@@ -90,9 +90,9 @@ func (m model) onCoreStopped(msg coreStoppedMsg) (tea.Model, tea.Cmd) {
 	}
 	m = m.showSuccess(fmt.Sprintf("Core stopped (process %d).", msg.pid))
 	if !m.cores.open {
-		return m, nil
+		return m, m.loadInfo()
 	}
-	return m, m.loadCores()
+	return m, tea.Batch(m.loadCores(), m.loadInfo())
 }
 
 // coresKey handles a key while the cores window shows.
@@ -112,7 +112,7 @@ func (m model) coresKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.cores.confirming = false
 	case "r":
 		m.cores.confirming = false
-		return m, m.loadCores()
+		return m, tea.Batch(m.loadCores(), m.loadInfo())
 	case "s":
 		if len(m.cores.items) > 0 && m.cores.stopping == 0 {
 			m.cores.confirming = true
@@ -163,7 +163,44 @@ func (m model) coresLines(width int) []string {
 			lines = append(lines, textStyle.Render(line))
 		}
 	}
+	if versionLine := m.coresVersionLine(); versionLine != "" {
+		lines = append(lines, "", versionLine)
+	}
 	return append(lines, "", keyHints(hintPairs(m.coresHelp())...))
+}
+
+// coresVersionLine summarizes the TUI version and the connected core version for the cores
+// window.
+func (m model) coresVersionLine() string {
+	tuiVer := formatVersion(m.version)
+	var line string
+	if tuiVer != "" {
+		line = dimStyle.Render("TUI " + tuiVer)
+	}
+	corePart := m.coresConnectedStatus()
+	if corePart == "" {
+		return line
+	}
+	if line == "" {
+		return corePart
+	}
+	return line + dimStyle.Render(" · ") + corePart
+}
+
+// coresConnectedStatus renders the connected core's version or offline state for the cores
+// window.
+func (m model) coresConnectedStatus() string {
+	if m.offline {
+		return warnStyle.Render("core not reachable")
+	}
+	coreLabel := m.connectedCoreLabel()
+	if coreLabel == "" {
+		return ""
+	}
+	if m.coreMismatch() {
+		return warnStyle.Render(coreLabel + " (stop to upgrade)")
+	}
+	return dimStyle.Render(coreLabel)
 }
 
 // coreRow draws one core: its process ID, uptime and data directory.

@@ -200,3 +200,30 @@ func TestDaemonAnswersEveryOperatorCaseAsThePythonCore(t *testing.T) {
 		t.Error("the operator key appears in the log")
 	}
 }
+
+func TestOperatorInfoReportsCoreVersionAndEnforcesAuth(t *testing.T) {
+	daemon := startDaemon(t, &fakeHandler{}, Options{Version: "0.7.1"})
+	key := daemon.operatorKeyText()
+
+	valid := line("version", 1, "key", key, "action", "operator_info")
+	versionField, found := resultOf(t, daemon.send(valid, false)).Get("version")
+	if !found || versionField.StringOf() != "0.7.1" {
+		t.Fatalf("operator_info version = %v (found=%v), want 0.7.1", versionField, found)
+	}
+
+	rejections := []struct {
+		name    string
+		payload string
+		want    string
+	}{
+		{"missing key", line("version", 1, "action", "operator_info"), wire.OperatorKeyRejected},
+		{"wrong key", line("version", 1, "key", "wrong", "action", "operator_info"), wire.OperatorKeyRejected},
+		{"wrong key with extra field", line("version", 1, "key", "wrong", "action", "operator_info", "extra", 1), wire.InvalidArguments},
+		{"right key with extra field", line("version", 1, "key", key, "action", "operator_info", "directory", "/tmp"), wire.InvalidArguments},
+	}
+	for _, tc := range rejections {
+		if got := errorOf(t, daemon.send(tc.payload, false)); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

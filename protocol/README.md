@@ -71,6 +71,13 @@ was generated from the models of the former Python core. Change it by hand toget
 validator. `go test ./internal/wire` checks that the Go validator accepts every example and gives
 every case its recorded decision.
 
+### Go core only: `operator_info`
+
+`operator_info` exists only in the Go core (`agentcy core`). It carries `version: 1` and `key`,
+takes no `directory` or extra fields, follows the same four-step key and argument check order as
+the 17 v1 actions, and returns `{"version": "<release-version>"}`. An older core rejects it with
+`Invalid bridge arguments`; the terminal UI falls back cleanly when talking to an older core.
+
 # Member protocol
 
 The stdio shim of each chat (`agentcy --workspace DIR`) sends member requests to the core

@@ -16,6 +16,11 @@ func (server *server) dispatch(ctx context.Context, incoming wire.Incoming) (wir
 		if !server.key.matches(incoming.Operator.OperatorKey()) {
 			return wire.Value{}, Reject(wire.OperatorKeyRejected)
 		}
+		if _, isInfo := incoming.Operator.(*wire.OperatorInfo); isInfo {
+			result := wire.NewObject()
+			result.Set("version", wire.TextValue(server.settings.version))
+			return result, nil
+		}
 		if operatorPing, isPing := incoming.Operator.(*wire.OperatorPing); isPing {
 			return server.pingOperator(ctx, operatorPing, now)
 		}

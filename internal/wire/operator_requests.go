@@ -153,6 +153,11 @@ type OperatorSearch struct {
 	Query string
 }
 
+// OperatorInfo reports the running core daemon's release version.
+type OperatorInfo struct {
+	OperatorHeader
+}
+
 // OperatorPlugins lists the configured fresh-run plugins by name and model.
 type OperatorPlugins struct {
 	OperatorHeader
@@ -214,6 +219,9 @@ func (*OperatorRename) Action() string { return "operator_rename" }
 
 // Action returns "operator_search".
 func (*OperatorSearch) Action() string { return "operator_search" }
+
+// Action returns "operator_info".
+func (*OperatorInfo) Action() string { return "operator_info" }
 
 // Action returns "operator_plugins".
 func (*OperatorPlugins) Action() string { return "operator_plugins" }

@@ -36,6 +36,8 @@ type Options struct {
 	// DataDir is the bridge data directory, usually from paths.DataDir. Run checks it
 	// again with paths.DataDir after setting the umask.
 	DataDir string
+	// Version is the release version reported by operator_info.
+	Version string
 	// IdleInterval replaces DefaultIdleInterval, for tests.
 	IdleInterval time.Duration
 	// SettleWindow replaces DefaultSettleWindow, for tests.
@@ -58,6 +60,7 @@ type Options struct {
 // settings is Options with every default filled in.
 type settings struct {
 	dataDir       string
+	version       string
 	idleInterval  time.Duration
 	settleWindow  time.Duration
 	shutdownGrace time.Duration
@@ -70,6 +73,7 @@ type settings struct {
 func withDefaults(options Options) settings {
 	result := settings{
 		dataDir:       options.DataDir,
+		version:       options.Version,
 		idleInterval:  options.IdleInterval,
 		settleWindow:  options.SettleWindow,
 		shutdownGrace: options.ShutdownGrace,

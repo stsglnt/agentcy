@@ -169,3 +169,29 @@ func TestTopBarCoresButtonOpensTheWindow(t *testing.T) {
 		t.Fatalf("cores window = %+v, want open with one core", m.cores)
 	}
 }
+
+func TestCoresWindowShowsTUIAndConnectedCoreVersions(t *testing.T) {
+	cores := &fakeCores{items: []RunningCore{
+		{PID: 111, Uptime: "01:02:03", DataDir: "/home/me/.agentcy"},
+	}}
+	fake := &fakeOperator{info: CoreInfo{Version: "0.7.0"}}
+	m := newModel(fake, "/work")
+	m.version = "0.7.1"
+	m.processes = cores
+	m.dataDir = "/home/me/.agentcy"
+	m.width, m.height = 100, 30
+
+	m, command := press(t, m, "c")
+	m = drive(t, m, command)
+
+	view := ansi.Strip(m.View().Content)
+	for _, want := range []string{
+		"/home/me/.agentcy (this UI)",
+		"▲ core v0.7.0 · 0 chats",
+		"TUI v0.7.1 · core v0.7.0 (stop to upgrade)",
+	} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("cores view lacks %q:\n%s", want, view)
+		}
+	}
+}

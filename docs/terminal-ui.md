@@ -44,7 +44,7 @@ The dock shows the agentcy icon with the running dot under it. A click on the ic
 
 Without the bindings, the launcher runs the UI in the default terminal, and every click opens a new window. To point the launcher at another project, run the command again with another `WORKSPACE`.
 
-The screen has three columns: the workspace's chats on the left, the open chat in the middle, and its team on the right.
+The top bar shows the TUI version (`tui vX.Y.Z`) and workspace directory on the left, and the connected core daemon's version (`core vX.Y.Z`, highlighted when mismatched or older), chat count, and **Cores** button on the right. Below it, the screen has three columns: the workspace's chats on the left, the open chat in the middle, and its team on the right.
 
 ## Start a chat
 
