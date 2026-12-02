@@ -123,7 +123,7 @@ func NewServer(config Config) (*mcp.Server, error) {
 	shim.tools = shim.memberTools()
 	icon := mcp.Icon{Source: "data:image/png;base64," + base64.StdEncoding.EncodeToString(serverIcon), MIMEType: "image/png", Sizes: []string{"64x64"}}
 	implementation := &mcp.Implementation{Name: "agentcy", Version: config.Version, Icons: []mcp.Icon{icon}}
-	server, err := shim.build(implementation, protocol.MCPTools, protocol.MCPToolsLegacy, mainKBToolOverlay())
+	server, err := shim.build(implementation, protocol.MCPTools, protocol.MCPToolsLegacy, protocol.MCPToolsAdditions)
 	if err != nil {
 		return nil, err
 	}
@@ -133,19 +133,18 @@ func NewServer(config Config) (*mcp.Server, error) {
 	return server, nil
 }
 
-// build creates the SDK server, registers the golden and additive tools in order, and
-// installs the result shaping.
-func (shim *shimServer) build(implementation *mcp.Implementation, golden, legacyGolden []byte, overlay toolSpecOverlay) (*mcp.Server, error) {
+// build creates the SDK server, registers the golden tools of each era plus the additive
+// golden tools in order, and installs the result shaping.
+func (shim *shimServer) build(implementation *mcp.Implementation, golden, legacyGolden, additive []byte) (*mcp.Server, error) {
 	shim.serverInfo = serverInfoValue(implementation)
 	server := mcp.NewServer(implementation, &mcp.ServerOptions{
 		Instructions: shim.instructions,
 		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 	})
-	entries, err := goldenTools(golden)
+	entries, err := eraTools(golden, additive)
 	if err != nil {
 		return nil, err
 	}
-	entries = applyToolOverlay(entries, overlay)
 	for _, entry := range entries {
 		name := textField(entry, "name")
 		function, found := shim.tools[name]
@@ -159,11 +158,10 @@ func (shim *shimServer) build(implementation *mcp.Implementation, golden, legacy
 	if len(entries) != len(shim.tools) {
 		return nil, fmt.Errorf("golden tool list has %d tools, the shim has %d", len(entries), len(shim.tools))
 	}
-	legacyEntries, err := goldenTools(legacyGolden)
+	legacyEntries, err := eraTools(legacyGolden, additive)
 	if err != nil {
 		return nil, err
 	}
-	legacyEntries = applyToolOverlay(legacyEntries, overlay)
 	if len(legacyEntries) != len(entries) {
 		return nil, fmt.Errorf("the two golden tool lists differ in length")
 	}
@@ -180,6 +178,16 @@ func goldenTools(golden []byte) ([]wire.Value, error) {
 	}
 	tools, _ := listing.Get("tools")
 	return tools.Items, nil
+}
+
+// eraTools reads the tool entries of one era's recorded tools/list result and adds the
+// additive golden tools.
+func eraTools(golden, additive []byte) ([]wire.Value, error) {
+	entries, err := goldenTools(golden)
+	if err != nil {
+		return nil, err
+	}
+	return addGoldenTools(entries, additive)
 }
 
 // serverInfoValue returns the server identity in the member order of the Python shim's

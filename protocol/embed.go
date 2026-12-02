@@ -23,3 +23,15 @@ var (
 	//go:embed mcp-tools.fresh-worker.legacy.golden.json
 	FreshWorkerToolsLegacy []byte
 )
+
+// The tools and tool arguments that the Go core adds to the recorded tool lists, the same
+// in both eras: the knowledge-base and pool-task tools, and new optional arguments of
+// recorded tools. Each file's "addedProperties" maps a recorded tool to the input schema
+// properties appended to it, and its "tools" are appended to the list.
+var (
+	//go:embed mcp-tools.additions.golden.json
+	MCPToolsAdditions []byte
+
+	//go:embed mcp-tools.fresh-worker.additions.golden.json
+	FreshWorkerToolsAdditions []byte
+)

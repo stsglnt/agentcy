@@ -182,13 +182,13 @@ func TestServedToolListEqualsTheGolden(t *testing.T) {
 		if modern {
 			golden = protocol.MCPTools
 		}
-		goldenList, err := goldenTools(golden)
+		goldenList, err := eraTools(golden, protocol.MCPToolsAdditions)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := wire.ListValue(applyToolOverlay(goldenList, mainKBToolOverlay()))
+		want := wire.ListValue(goldenList)
 		if got := resultMember(t, result, "tools"); got.Compact() != want.Compact() {
-			t.Errorf("modern=%v: served tools differ from the golden file plus KB overlay", modern)
+			t.Errorf("modern=%v: served tools differ from the golden file plus its additions", modern)
 		}
 		if modern && !strings.Contains(result, `"cacheScope":"private"`) {
 			t.Errorf("modern tools/list lacks the private cache scope: %.200s", result)
@@ -419,13 +419,12 @@ func TestFreshWorkerRequiresAJoinAndHidesTheToken(t *testing.T) {
 		t.Errorf("post used token %q", post.Token)
 	}
 	tools, _ := client.call("tools/list", `{}`)
-	goldenList, err := goldenTools(protocol.FreshWorkerToolsLegacy)
+	goldenList, err := eraTools(protocol.FreshWorkerToolsLegacy, protocol.FreshWorkerToolsAdditions)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := wire.ListValue(applyToolOverlay(goldenList, freshKBToolOverlay()))
-	if got := resultMember(t, tools, "tools"); got.Compact() != want.Compact() {
-		t.Error("fresh worker tools differ from the golden file plus KB overlay")
+	if got := resultMember(t, tools, "tools"); got.Compact() != wire.ListValue(goldenList).Compact() {
+		t.Error("fresh worker tools differ from the golden file plus its additions")
 	}
 }
 

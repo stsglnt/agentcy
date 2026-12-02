@@ -1,10 +1,13 @@
 package shim
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/witseko/agentcy/internal/wire"
+	"github.com/witseko/agentcy/protocol"
 )
 
 func TestMainShimKBToolsForwardWorkspaceAndDirectory(t *testing.T) {
@@ -227,4 +230,88 @@ func TestBothErasServeIdenticalKBToolsAndAdditiveProperties(t *testing.T) {
 			t.Errorf("KB tool %s missing from tools/list", name)
 		}
 	}
+}
+
+// The limits in the additions golden files are the limits that wire enforces.
+func TestAdditionsGoldenLimitsMatchWire(t *testing.T) {
+	limits := []struct {
+		tool, path string
+		want       int64
+	}{
+		{"record_finding", "submission_id.maxLength", wire.MaxKeyLength},
+		{"record_finding", "scope.maxLength", wire.MaxScopeLength},
+		{"record_finding", "claim.maxLength", wire.MaxClaimLength},
+		{"record_finding", "evidence.maxItems", wire.MaxEvidenceItems},
+		{"record_finding", "evidence.items.properties.path.maxLength", wire.MaxEvidencePathLen},
+		{"record_finding", "evidence.items.properties.start_line.maximum", wire.MaxCursor},
+		{"record_finding", "evidence.items.properties.end_line.maximum", wire.MaxCursor},
+		{"record_finding", "evidence.items.properties.excerpt.maxLength", wire.MaxEvidenceExcerpt},
+		{"record_finding", "evidence.items.properties.commit.anyOf.0.maxLength", wire.MaxEvidenceCommit},
+		{"record_finding", "repo.anyOf.0.maxLength", wire.MaxLabelLength},
+		{"record_finding", "group.anyOf.0.maxLength", wire.MaxRepoGroupLength},
+		{"record_finding", "supersedes.anyOf.0.maxLength", wire.MaxKBIDLength},
+		{"record_finding", "contradicts.anyOf.0.maxLength", wire.MaxKBIDLength},
+		{"record_finding", "resolves_gap.anyOf.0.maxLength", wire.MaxKBIDLength},
+		{"search_kb", "query.maxLength", wire.MaxKBQueryLength},
+		{"search_kb", "repo.anyOf.0.maxLength", wire.MaxLabelLength},
+		{"search_kb", "group.anyOf.0.maxLength", wire.MaxRepoGroupLength},
+		{"search_kb", "scope.anyOf.0.maxLength", wire.MaxScopeLength},
+		{"search_kb", "after_seq.anyOf.0.maximum", wire.MaxCursor},
+		{"request_kb", "submission_id.maxLength", wire.MaxKeyLength},
+		{"request_kb", "target_repo.maxLength", wire.MaxScopeLength},
+		{"request_kb", "question.maxLength", wire.MaxQuestionLength},
+		{"request_kb", "scope.anyOf.0.maxLength", wire.MaxScopeLength},
+		{"claim_task", "task_id.anyOf.0.maximum", wire.MaxCursor},
+	}
+	for _, additions := range [][]byte{protocol.MCPToolsAdditions, protocol.FreshWorkerToolsAdditions} {
+		tools := additionTools(t, additions)
+		for _, limit := range limits {
+			got, ok := schemaMember(tools[limit.tool], limit.path).IntOf()
+			if !ok || got != limit.want {
+				t.Errorf("%s %s is %d, wire allows %d", limit.tool, limit.path, got, limit.want)
+			}
+		}
+		evidence := schemaMember(tools["record_finding"], "evidence.description").StringOf()
+		if !strings.HasPrefix(evidence, "1 to "+strconv.Itoa(wire.MaxEvidenceItems)+" ") {
+			t.Errorf("evidence description %q names another item limit", evidence)
+		}
+		kinds := []wire.Value{
+			schemaMember(tools["record_finding"], "kind.enum"),
+			schemaMember(tools["search_kb"], "kind.anyOf.0.enum"),
+		}
+		for _, kind := range kinds {
+			var allowed []string
+			for _, item := range kind.Items {
+				allowed = append(allowed, item.StringOf())
+			}
+			if !slices.Equal(allowed, wire.FindingKinds) {
+				t.Errorf("kind enum %v, wire allows %v", allowed, wire.FindingKinds)
+			}
+		}
+	}
+}
+
+// additionTools maps each tool name of an additions golden file to its input schema
+// properties.
+func additionTools(t *testing.T, additions []byte) map[string]wire.Value {
+	t.Helper()
+	tools := map[string]wire.Value{}
+	for _, entry := range resultMember(t, string(additions), "tools").Items {
+		schema, _ := entry.Get("inputSchema")
+		properties, _ := schema.Get("properties")
+		tools[textField(entry, "name")] = properties
+	}
+	return tools
+}
+
+// schemaMember follows a dotted path of object keys and list indexes from value.
+func schemaMember(value wire.Value, path string) wire.Value {
+	for _, step := range strings.Split(path, ".") {
+		if index, err := strconv.Atoi(step); err == nil && index < len(value.Items) {
+			value = value.Items[index]
+			continue
+		}
+		value, _ = value.Get(step)
+	}
+	return value
 }

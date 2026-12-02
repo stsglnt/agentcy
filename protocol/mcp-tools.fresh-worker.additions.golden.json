@@ -1,0 +1,390 @@
+{
+  "addedProperties": {
+    "post_message": {
+      "supersedes": {
+        "anyOf": [
+          {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional ID of an earlier message you authored that this message replaces; superseded messages are omitted from catch-up and isolated reads.",
+        "title": "Supersedes"
+      }
+    }
+  },
+  "tools": [
+    {
+      "description": "Record a code-verified finding, cross-repo contract, or decision in the shared knowledge base.\n\nEvery evidence item is verified against disk before indexing: cite exact 1-based line ranges (start_line..end_line) and verbatim excerpts from files inside this repository checkout. Verified claims become immediately searchable across repositories in the same group. Set propose_markdown=true only for durable facts that should be approved into repository Markdown docs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "submission_id": {
+            "description": "Unique client-chosen ID for retry idempotency.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Submission Id",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Module, area, or subsystem this finding covers (e.g. 'auth/jwt' or 'http/v2').",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Scope",
+            "type": "string"
+          },
+          "claim": {
+            "description": "Concise, falsifiable statement of the verified finding, cross-repo contract, or decision.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Claim",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "1 to 8 verbatim file:line citations verified against disk.",
+            "items": {
+              "additionalProperties": false,
+              "description": "One file citation verified against disk.",
+              "properties": {
+                "path": {
+                  "description": "Repository-relative file path (must stay inside the repository root).",
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "title": "Path",
+                  "type": "string"
+                },
+                "start_line": {
+                  "description": "1-based inclusive starting line number.",
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "title": "Start Line",
+                  "type": "integer"
+                },
+                "end_line": {
+                  "description": "1-based inclusive ending line number (>= start_line).",
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "title": "End Line",
+                  "type": "integer"
+                },
+                "excerpt": {
+                  "description": "Exact verbatim text of lines start_line..end_line from disk.",
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "title": "Excerpt",
+                  "type": "string"
+                },
+                "commit": {
+                  "anyOf": [
+                    {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Optional Git commit SHA where the excerpt was read.",
+                  "title": "Commit"
+                }
+              },
+              "required": [
+                "path",
+                "start_line",
+                "end_line",
+                "excerpt"
+              ],
+              "title": "FindingEvidence",
+              "type": "object"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          },
+          "kind": {
+            "default": "fact",
+            "description": "Finding category: 'fact' (code behavior), 'contract' (cross-repo interface), or 'decision'.",
+            "enum": [
+              "fact",
+              "contract",
+              "decision"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional repository name override (defaults to this checkout's repository name).",
+            "title": "Repo"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional repository federation group override.",
+            "title": "Group"
+          },
+          "propose_markdown": {
+            "default": false,
+            "description": "Set true to queue this verified claim for human approval into the repository's Markdown docs.",
+            "title": "Propose Markdown",
+            "type": "boolean"
+          },
+          "supersedes": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional claim ID that this finding replaces.",
+            "title": "Supersedes"
+          },
+          "contradicts": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional claim ID that this finding contradicts, marking it contested.",
+            "title": "Contradicts"
+          },
+          "resolves_gap": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional knowledge gap ID (g_...) that this finding answers.",
+            "title": "Resolves Gap"
+          }
+        },
+        "required": [
+          "submission_id",
+          "scope",
+          "claim",
+          "evidence"
+        ],
+        "title": "record_findingArguments"
+      },
+      "name": "record_finding"
+    },
+    {
+      "description": "Search live verified findings, cross-repo contracts, and enrolled Markdown notes across this repository and its federation group.\n\nCall search_kb before re-exploring code or asking another repo's agent; stale claims are automatically detected when cited files change.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "description": "Search keywords matched against verified claims, scopes, and enrolled Markdown sections.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional repository name filter.",
+            "title": "Repo"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional repository group filter (defaults to this checkout's configured group).",
+            "title": "Group"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional scope filter.",
+            "title": "Scope"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fact",
+                  "contract",
+                  "decision"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional kind filter: 'fact', 'contract', or 'decision'.",
+            "title": "Kind"
+          },
+          "after_seq": {
+            "anyOf": [
+              {
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional sequence cursor to return only claims recorded after this sequence number.",
+            "title": "After Seq"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "search_kbArguments"
+      },
+      "name": "search_kb"
+    },
+    {
+      "description": "Query another repository's knowledge base and open a trackable cross-repo knowledge gap (g_...) if no verified claim answers the question.\n\nAgents working in the target repository see open gaps and resolve them via record_finding(..., resolves_gap=gap_id).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "submission_id": {
+            "description": "Unique client-chosen ID for retry idempotency.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Submission Id",
+            "type": "string"
+          },
+          "target_repo": {
+            "description": "Name of the repository that owns the answer (e.g. 'repo-api').",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Target Repo",
+            "type": "string"
+          },
+          "question": {
+            "description": "Specific question to answer from the target repository's code or contracts.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional module or subsystem scope in the target repository.",
+            "title": "Scope"
+          }
+        },
+        "required": [
+          "submission_id",
+          "target_repo",
+          "question"
+        ],
+        "title": "request_kbArguments"
+      },
+      "name": "request_kb"
+    },
+    {
+      "description": "Atomically claim an unassigned pool task in an isolated conversation.\n\nPass task_id to claim a specific open pool task, or omit task_id to take the earliest available task. Once claimed, reply to the task ID with kind='done' or kind='blocker' as usual.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "maximum": 9223372036854775807,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional specific unassigned task message ID to claim; omit to atomically claim the earliest open pool task.",
+            "title": "Task Id"
+          }
+        },
+        "title": "claim_taskArguments"
+      },
+      "name": "claim_task"
+    }
+  ]
+}

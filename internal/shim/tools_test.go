@@ -51,19 +51,18 @@ func TestToolArgumentsFollowTheGoldenSignatures(t *testing.T) {
 		"request_kb":          {&wire.RequestKB{}, freshRequestKBArguments},
 		"claim_task":          {&wire.ClaimTask{}, freshClaimTaskArguments},
 	}
-	checkBindings(t, protocol.MCPTools, mainKBToolOverlay(), main)
-	checkBindings(t, protocol.FreshWorkerTools, freshKBToolOverlay(), fresh)
+	checkBindings(t, protocol.MCPTools, protocol.MCPToolsAdditions, main)
+	checkBindings(t, protocol.FreshWorkerTools, protocol.FreshWorkerToolsAdditions, fresh)
 }
 
 // checkBindings compares the bindings with the argument names of a golden tool list plus
-// its additive overlay.
-func checkBindings(t *testing.T, golden []byte, overlay toolSpecOverlay, tools map[string]toolBinding) {
+// its additions.
+func checkBindings(t *testing.T, golden, additions []byte, tools map[string]toolBinding) {
 	t.Helper()
-	entries, err := goldenTools(golden)
+	entries, err := eraTools(golden, additions)
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries = applyToolOverlay(entries, overlay)
 	if len(entries) != len(tools) {
 		t.Errorf("golden list has %d tools, the test knows %d", len(entries), len(tools))
 	}
