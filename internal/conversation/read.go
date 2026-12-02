@@ -15,14 +15,19 @@ const (
 	readColumnsStart = `SELECT message.id, participant.label, message.body, message.kind, recipient.label AS "to", message.reply_to, message.due_minutes, participant.role AS author_role, `
 	leaderWake       = `?`
 	memberWake       = `message.recipient = ? OR message.recipient IS NULL AND message.kind IS NOT ? AND message.kind IS NOT ?`
-	isolatedWake     = `(message.recipient = ? OR (message.recipient IS NULL AND participant.role IN (?, ?, ?) AND message.kind IN (?, ?)))`
-	readColumnsEnd   = ` AS wake, blocker_task.id IS NOT NULL AS task_blocker 
+	// isolatedWake wakes a non-leader worker in an isolated room for a message addressed
+	// to it, or an unaddressed task or event from a leader or the human. Its arguments
+	// come from isolatedWakeArguments.
+	isolatedWake   = `(message.recipient = ? OR (message.recipient IS NULL AND participant.role IN (?, ?, ?) AND message.kind IN (?, ?)))`
+	readColumnsEnd = ` AS wake, blocker_task.id IS NOT NULL AS task_blocker 
 FROM message JOIN participant ON message.author = participant.id LEFT OUTER JOIN participant AS recipient ON message.recipient = recipient.id LEFT OUTER JOIN message AS blocker_task ON message.kind = ? AND blocker_task.id = message.reply_to AND blocker_task.room = message.room AND blocker_task.kind = ? 
 WHERE `
-	unreadCondition             = `message.room = ? AND message.id > ?`
-	othersCondition             = ` AND (message.author != ? OR message.kind IN (?, ?))`
-	isolatedWorkerCatchUpFilter = ` AND (message.author = ? OR message.recipient = ? OR (message.recipient IS NULL AND participant.role IN (?, ?, ?) AND message.kind IN (?, ?)))`
-	isolatedWorkerReadFilter    = ` AND (message.recipient = ? OR (message.recipient IS NULL AND participant.role IN (?, ?, ?) AND message.kind IN (?, ?)))`
+	unreadCondition = `message.room = ? AND message.id > ?`
+	othersCondition = ` AND (message.author != ? OR message.kind IN (?, ?))`
+	// isolatedWorkerCatchUpFilter shows a non-leader worker in an isolated room its own
+	// messages and the ones that wake it; isolatedWorkerReadFilter only the latter.
+	isolatedWorkerCatchUpFilter = ` AND (message.author = ? OR ` + isolatedWake + `)`
+	isolatedWorkerReadFilter    = ` AND ` + isolatedWake
 	notSupersededFilter         = ` AND NOT EXISTS (SELECT 1 FROM message AS superseding WHERE superseding.room = message.room AND superseding.supersedes = message.id)`
 	readOrder                   = ` ORDER BY message.id
  LIMIT ? OFFSET ?`
@@ -34,6 +39,11 @@ WHERE `
 FROM message JOIN participant ON message.author = participant.id
 WHERE `
 )
+
+// isolatedWakeArguments returns the arguments of isolatedWake for the worker memberID.
+func isolatedWakeArguments(memberID int64) []any {
+	return []any{memberID, roleLead, roleCoLead, roleHuman, kindTask, eventKind}
+}
 
 // unreadFilter is the WHERE condition of a read with its arguments: from cursor zero
 // the whole transcript, after it only other members' messages plus events and released
@@ -49,11 +59,11 @@ func unreadFilter(member *participant, after int64, scope readScope) (string, []
 	if scope.isolated && !canManage(member.Role) {
 		if after == 0 {
 			condition += isolatedWorkerCatchUpFilter
-			arguments = append(arguments, member.ID, member.ID, roleLead, roleCoLead, roleHuman, kindTask, eventKind)
+			arguments = append(arguments, member.ID)
 		} else {
 			condition += isolatedWorkerReadFilter
-			arguments = append(arguments, member.ID, roleLead, roleCoLead, roleHuman, kindTask, eventKind)
 		}
+		arguments = append(arguments, isolatedWakeArguments(member.ID)...)
 	}
 	if scope.omitSuperseded {
 		condition += notSupersededFilter
@@ -67,7 +77,7 @@ func wakeColumn(member *participant, scope readScope) (string, []any) {
 		return leaderWake, []any{true}
 	}
 	if scope.isolated {
-		return isolatedWake, []any{member.ID, roleLead, roleCoLead, roleHuman, kindTask, eventKind}
+		return isolatedWake, isolatedWakeArguments(member.ID)
 	}
 	return memberWake, []any{member.ID, kindBlocker, eventKind}
 }
@@ -89,8 +99,9 @@ func readRows(ctx context.Context, tx *sql.Tx, member *participant, after int64,
 func laterWake(ctx context.Context, tx *sql.Tx, member *participant, after, lastID int64, scope readScope) (bool, error) {
 	condition, arguments := unreadFilter(member, after, scope)
 	if scope.isolated {
-		query := selectLaterWakeJoined + condition + " AND " + isolatedWake + " AND message.id > ?\n LIMIT ? OFFSET ?"
-		arguments = append(arguments, member.ID, roleLead, roleCoLead, roleHuman, kindTask, eventKind, lastID, 1, 0)
+		query := selectLaterWakeJoined + condition + isolatedWorkerReadFilter + " AND message.id > ?\n LIMIT ? OFFSET ?"
+		arguments = append(arguments, isolatedWakeArguments(member.ID)...)
+		arguments = append(arguments, lastID, 1, 0)
 		return firstValueSet(ctx, tx, query, arguments...)
 	}
 	query := selectLaterWakeKey + condition + memberWakeFilter + " AND message.id > ?\n LIMIT ? OFFSET ?"

@@ -17,8 +17,13 @@ type readerFilter struct {
 	leader   bool
 	isolated bool
 	after    int64
+	// managers is an array, not a slice, because the hub compares filters with != and a
+	// slice would make that comparison panic.
 	managers [maxManagers]int64
 }
+
+// readerFilter must stay comparable (see managers).
+var _ = readerFilter{} == readerFilter{}
 
 // newReaderFilter returns the filter of a member reading a non-isolated room after a
 // cursor.

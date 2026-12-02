@@ -67,7 +67,8 @@ func initialMessagesQuery(member joinedMember, scope readScope) (string, []any) 
 	arguments := []any{member.room}
 	if scope.isolated && !canManage(member.role) {
 		query += isolatedWorkerCatchUpFilter
-		arguments = append(arguments, member.id, member.id, roleLead, roleCoLead, roleHuman, kindTask, eventKind)
+		arguments = append(arguments, member.id)
+		arguments = append(arguments, isolatedWakeArguments(member.id)...)
 	}
 	if scope.omitSuperseded {
 		query += notSupersededFilter
