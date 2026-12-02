@@ -28,7 +28,7 @@ PUBLIC_HOST ?=
 
 .DEFAULT_GOAL := help
 .PHONY: help setup setup-release agentcy tui build stop-core release-files checksums release mcpb icon \
-	register-claude register-codex ui http check-workspace check-bridge
+	register-claude register-codex ui desktop-entry http check-workspace check-bridge
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
@@ -136,6 +136,11 @@ register-codex: check-workspace check-bridge ## Register the server in Codex
 
 ui: check-bridge ## Open the terminal UI for WORKSPACE (default: the current folder)
 	"$(BRIDGE)" ui $(if $(WORKSPACE),--workspace "$(WORKSPACE_PATH)")
+
+desktop-entry: check-workspace check-bridge ## Add a launcher for the terminal UI of WORKSPACE and pin it to the GNOME dock (Linux)
+	@test "$$(uname -s)" = Linux || { echo "desktop-entry supports only Linux"; exit 1; }
+	@sh scripts/install-desktop-entry.sh "$(BRIDGE)" "$(CURDIR)/packaging/icon.svg" "$(WORKSPACE_PATH)" \
+		"$(CURDIR)/packaging/linux/agentcy-window.py"
 
 http: check-workspace check-bridge ## Serve WORKSPACE over HTTP for a remote chat (PUBLIC_HOST=tunnel host, HTTP_PORT=8765)
 	"$(BRIDGE)" --workspace "$(WORKSPACE_PATH)" --http "$(HTTP_PORT)" \
