@@ -66,7 +66,7 @@ func TestMainShimKBToolsForwardWorkspaceAndDirectory(t *testing.T) {
 		t.Fatalf("claim_task result: isErr=%v text=%s", isErr, text)
 	}
 	ct := core.requests[3].(*wire.ClaimTask)
-	if ct.Workspace != testWorkspace || ct.Token != "tok-1" || ct.TaskID != 5 {
+	if ct.Workspace != testWorkspace || ct.Token != "tok-1" || ct.TaskID == nil || *ct.TaskID != 5 {
 		t.Fatalf("unexpected ClaimTask: %+v", ct)
 	}
 
@@ -83,8 +83,8 @@ func TestMainShimKBToolsForwardWorkspaceAndDirectory(t *testing.T) {
 	if _, isErr := toolText(t, res); isErr {
 		t.Fatalf("post_message supersedes failed: %s", res)
 	}
-	if core.requests[5].(*wire.Post).Supersedes != 3 {
-		t.Fatalf("expected Post.Supersedes=3, got %d", core.requests[5].(*wire.Post).Supersedes)
+	if supersedes := core.requests[5].(*wire.Post).Supersedes; supersedes == nil || *supersedes != 3 {
+		t.Fatalf("expected Post.Supersedes=3, got %v", supersedes)
 	}
 }
 
@@ -160,7 +160,7 @@ func TestFreshWorkerExposesKBToolsWithHiddenToken(t *testing.T) {
 		t.Fatalf("fresh request_kb missing token: %+v", rq)
 	}
 	ct := core.requests[4].(*wire.ClaimTask)
-	if ct.Token != "secret-fresh-token" || ct.TaskID != 0 {
+	if ct.Token != "secret-fresh-token" || ct.TaskID != nil {
 		t.Fatalf("fresh claim_task unexpected: %+v", ct)
 	}
 }
