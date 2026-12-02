@@ -7,8 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
-	"os/exec"
-	"slices"
 	"strings"
 	"time"
 
@@ -18,10 +16,6 @@ import (
 
 // gitHeadTimeout bounds the optional git rev-parse HEAD lookup.
 const gitHeadTimeout = 2 * time.Second
-
-// gitIgnoredVars are stripped from git's environment so caller overrides cannot redirect
-// repository commit lookups.
-var gitIgnoredVars = []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"}
 
 // VerifyEvidence deterministically checks one evidence item against disk in sub-millisecond
 // time. It enforces path containment inside rootReal, extracts 1-based inclusive lines
@@ -125,50 +119,23 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// resolveGitHead resolves the current HEAD commit SHA of rootReal using paths.FindOnPath
-// and an explicit environment with no shell. Returns "" outside Git or if git is absent.
+// resolveGitHead resolves the current HEAD commit SHA of rootReal with an explicit
+// environment and no shell. Returns "" outside Git or if git is absent.
 func resolveGitHead(ctx context.Context, rootReal string, env []string) string {
 	if env == nil {
 		env = os.Environ()
 	}
-	pathVal, pathSet := lookupEnvVar(env, "PATH")
-	gitPath := paths.FindOnPath("git", pathVal, pathSet)
+	gitPath := paths.FindGit(env)
 	if gitPath == "" {
 		return ""
 	}
 	gitCtx, cancel := context.WithTimeout(ctx, gitHeadTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(gitCtx, gitPath, "-C", rootReal, "rev-parse", "HEAD")
-	cmd.Env = filterEnvVars(env, gitIgnoredVars)
-	out, err := cmd.Output()
+	out, err := paths.GitCommand(gitCtx, gitPath, rootReal, env, "rev-parse", "HEAD").Output()
 	if err != nil {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
-}
-
-// lookupEnvVar reads the last assignment of name from an os.Environ-style slice.
-func lookupEnvVar(env []string, name string) (string, bool) {
-	val, found := "", false
-	for _, entry := range env {
-		key, entryVal, ok := strings.Cut(entry, "=")
-		if ok && key == name {
-			val, found = entryVal, true
-		}
-	}
-	return val, found
-}
-
-// filterEnvVars returns a copy of env omitting any variable listed in excluded.
-func filterEnvVars(env []string, excluded []string) []string {
-	kept := make([]string, 0, len(env))
-	for _, entry := range env {
-		key, _, _ := strings.Cut(entry, "=")
-		if !slices.Contains(excluded, key) {
-			kept = append(kept, entry)
-		}
-	}
-	return kept
 }
 
 // evidenceStatUpdate records a refreshed (size, mtime) for evidence whose content still matches.

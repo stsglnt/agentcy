@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -256,12 +255,11 @@ func TestLazyStalenessDetectionOnFileModification(t *testing.T) {
 // initTestGitRepo initializes a minimal git repo with one commit when git is installed.
 func initTestGitRepo(t *testing.T, root string) {
 	t.Helper()
-	pathVal, pathSet := lookupEnvVar(os.Environ(), "PATH")
-	gitBin := paths.FindOnPath("git", pathVal, pathSet)
+	gitBin := paths.FindGit(os.Environ())
 	if gitBin == "" {
 		t.Skip("git not found on PATH")
 	}
-	env := append(filterEnvVars(os.Environ(), gitIgnoredVars),
+	env := append(os.Environ(),
 		"GIT_AUTHOR_NAME=Test",
 		"GIT_AUTHOR_EMAIL=test@example.com",
 		"GIT_COMMITTER_NAME=Test",
@@ -272,8 +270,7 @@ func initTestGitRepo(t *testing.T, root string) {
 		{"add", "."},
 		{"commit", "-q", "-m", "initial"},
 	} {
-		cmd := exec.Command(gitBin, append([]string{"-C", root}, args...)...)
-		cmd.Env = env
+		cmd := paths.GitCommand(context.Background(), gitBin, root, env, args...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v failed: %v\n%s", args, err, string(out))
 		}
