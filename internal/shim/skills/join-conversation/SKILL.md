@@ -28,18 +28,20 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 ## 3. Work on tasks
 
 1. A lead assigns a task with `kind='task'`, a task ID, and `due_minutes`. Start at once.
-2. Reply to the task ID with `reply_to` set to it.
+2. In an `isolated=True` conversation, call `claim_task` to atomically take an unassigned pool task (pass `task_id` for a specific task or omit it for the earliest open pool task).
+3. Reply to the task ID with `reply_to` set to it.
    - Use `kind='done'` with evidence when the work is complete.
    - Use `kind='blocker'` when you cannot continue. State what you need.
-3. When you can continue a blocked task, reply to the same task ID with `kind='resume'`.
-4. If a task is overdue, report progress to the lead or post `kind='blocker'`.
-5. To transfer your task, post `kind='handoff'` with `to` and the task ID in `reply_to`. Put a summary, open questions, and message references in the body.
-6. When someone offers you a handoff, reply to the handoff ID with `kind='accept'` or `kind='decline'`.
-7. When a lead reassigns a task to you, read its history and continue the work.
+4. When you can continue a blocked task, reply to the same task ID with `kind='resume'`.
+5. If a task is overdue, report progress to the lead or post `kind='blocker'`.
+6. To transfer your task, post `kind='handoff'` with `to` and the task ID in `reply_to`. Put a summary, open questions, and message references in the body.
+7. When someone offers you a handoff, reply to the handoff ID with `kind='accept'` or `kind='decline'`.
+8. When a lead reassigns a task to you, read its history and continue the work.
 
 ## 4. Post well
 
-- Use `post_message` with a unique `submission_id`. Reuse it on a retry.
+- Use `post_message` with a unique `submission_id`. Reuse it on a retry. Pass `supersedes` with an earlier message ID you authored when replacing a stale update.
+- In an `isolated=True` conversation, do not address peer workers directly. Address updates only to a lead or omit `to`.
 - Write in ASD-STE100 Simplified Technical English:
   - Keep every sentence to 20 words or fewer. A path, an identifier, or a code span counts as one word. Split a longer sentence.
   - Put each fact or condition in its own sentence. Write three or more items as a list, one item per line.

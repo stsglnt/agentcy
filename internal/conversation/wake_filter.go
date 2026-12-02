@@ -13,14 +13,44 @@ import (
 // unread for the reader (unreadFilter) and wake it (wakeColumn). A close, a retirement
 // or a released round are structural writes, which wake every reader without asking.
 type readerFilter struct {
-	member int64
-	leader bool
-	after  int64
+	member   int64
+	leader   bool
+	isolated bool
+	after    int64
+	// managers is an array, not a slice, because the hub compares filters with != and a
+	// slice would make that comparison panic.
+	managers [maxManagers]int64
 }
 
-// newReaderFilter returns the filter of a member reading after a cursor.
+// readerFilter must stay comparable (see managers).
+var _ = readerFilter{} == readerFilter{}
+
+// newReaderFilter returns the filter of a member reading a non-isolated room after a
+// cursor.
 func newReaderFilter(member *participant, after int64) readerFilter {
 	return readerFilter{member: member.ID, leader: isLeader(member.Role), after: after}
+}
+
+// readerFilterFor returns the wake filter of a member reading after a cursor, loading
+// the room's leader/human IDs when the room runs in isolated mode.
+func readerFilterFor(ctx context.Context, tx *sql.Tx, member *participant, after int64) (readerFilter, error) {
+	isolated, err := IsRoomIsolated(ctx, tx, member.Room)
+	if err != nil {
+		return readerFilter{}, err
+	}
+	filter := readerFilter{
+		member:   member.ID,
+		leader:   isLeader(member.Role),
+		isolated: isolated,
+		after:    after,
+	}
+	if isolated && !filter.leader {
+		filter.managers, err = roomManagerIDs(ctx, tx, member.Room)
+		if err != nil {
+			return readerFilter{}, err
+		}
+	}
+	return filter, nil
 }
 
 // Wakes reports whether message is unread for the reader and wakes it.
@@ -38,17 +68,45 @@ func (filter readerFilter) unread(message core.Message) bool {
 		message.Kind == eventKind || message.Kind == kindProposal
 }
 
-// wakes mirrors wakeColumn: a lead or co-lead wakes for every message, anyone else for a
-// message addressed to them or an unaddressed message that is neither a blocker nor an
-// event.
+// wakes mirrors wakeColumn: a lead or co-lead wakes for every message; in isolated mode
+// a worker wakes only for messages addressed to it or unaddressed leader/human tasks and
+// events; otherwise a worker wakes for addressed messages and unaddressed non-blocker,
+// non-event messages.
 func (filter readerFilter) wakes(message core.Message) bool {
 	if filter.leader {
 		return true
+	}
+	if filter.isolated {
+		return filter.isolatedWakes(message)
 	}
 	if message.HasRecipient {
 		return message.Recipient == filter.member
 	}
 	return message.Kind != kindBlocker && message.Kind != eventKind
+}
+
+// isolatedWakes mirrors isolatedWake for a non-leader worker in an isolated room.
+func (filter readerFilter) isolatedWakes(message core.Message) bool {
+	if message.HasRecipient {
+		return message.Recipient == filter.member
+	}
+	return filter.isManager(message.Author) && (message.Kind == kindTask || message.Kind == eventKind)
+}
+
+// isManager reports whether author is a leader or human recorded on this filter.
+func (filter readerFilter) isManager(author int64) bool {
+	if author == 0 {
+		return false
+	}
+	for _, id := range filter.managers {
+		if id == 0 {
+			return false
+		}
+		if id == author {
+			return true
+		}
+	}
+	return false
 }
 
 const selectAddedMessages = `SELECT message.id, message.author, message.recipient, message.kind 

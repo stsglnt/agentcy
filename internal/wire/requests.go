@@ -51,6 +51,7 @@ type Create struct {
 	OpenInvite           bool
 	Sealed               bool
 	DeadlineMinutes      *int64
+	Isolated             bool
 }
 
 // Join redeems a single-use or shared open invitation.
@@ -70,6 +71,7 @@ type Post struct {
 	To           *string
 	ReplyTo      *int64
 	DueMinutes   *int64
+	Supersedes   *int64
 	Workspace    string
 	Token        string
 }
@@ -221,6 +223,13 @@ type McpTaskCancel struct {
 	TaskID    string
 }
 
+// ClaimTask atomically claims an unassigned pool task in an isolated conversation.
+type ClaimTask struct {
+	Workspace string
+	Token     string
+	TaskID    *int64
+}
+
 // Action returns "create".
 func (*Create) Action() string { return "create" }
 
@@ -286,3 +295,6 @@ func (*McpTaskStatus) Action() string { return "mcp_task_status" }
 
 // Action returns "mcp_task_cancel".
 func (*McpTaskCancel) Action() string { return "mcp_task_cancel" }
+
+// Action returns "claim_task".
+func (*ClaimTask) Action() string { return "claim_task" }

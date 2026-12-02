@@ -36,21 +36,24 @@ func TestToolArgumentsFollowTheGoldenSignatures(t *testing.T) {
 		"reopen_conversation":       {&wire.Reopen{}, reopenArguments},
 		"list_closed_conversations": {&wire.ListClosed{}, listClosedArguments},
 		"read_closed_conversation":  {&wire.ReadClosed{}, readClosedArguments},
+		"claim_task":                {&wire.ClaimTask{}, claimTaskArguments},
 	}
 	fresh := map[string]toolBinding{
 		"join_conversation":   {&wire.Join{}, nil},
 		"post_message":        {&wire.Post{}, freshPostArguments},
 		"read_messages":       {&wire.Read{}, freshReadArguments},
 		"conversation_status": {&wire.Status{}, nil},
+		"claim_task":          {&wire.ClaimTask{}, freshClaimTaskArguments},
 	}
-	checkBindings(t, protocol.MCPTools, main)
-	checkBindings(t, protocol.FreshWorkerTools, fresh)
+	checkBindings(t, protocol.MCPTools, protocol.MCPToolsAdditions, main)
+	checkBindings(t, protocol.FreshWorkerTools, protocol.FreshWorkerToolsAdditions, fresh)
 }
 
-// checkBindings compares the bindings with the argument names of a golden tool list.
-func checkBindings(t *testing.T, golden []byte, tools map[string]toolBinding) {
+// checkBindings compares the bindings with the argument names of a golden tool list plus
+// its additions.
+func checkBindings(t *testing.T, golden, additions []byte, tools map[string]toolBinding) {
 	t.Helper()
-	entries, err := goldenTools(golden)
+	entries, err := eraTools(golden, additions)
 	if err != nil {
 		t.Fatal(err)
 	}

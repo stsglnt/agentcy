@@ -34,6 +34,8 @@ func (handler *Handler) member(ctx context.Context, request wire.Request, unix i
 			return create(ctx, tx, typed, unix)
 		})
 		return core.Outcome{Result: result}, err
+	case *wire.ClaimTask:
+		return handler.claimTask(ctx, typed, unix)
 	case *wire.Join:
 		result, err := handler.writeResult(ctx, typed.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 			return join(ctx, tx, handler.book, typed, unix)
@@ -222,7 +224,7 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		scope := writeScope{tx: tx, book: handler.book, workspace: typed.Workspace, now: now}
 		res, err := postInRound(ctx, scope, member, submissionRequest{
 			submissionID: typed.SubmissionID, body: typed.Body, kind: typed.Kind, to: typed.To,
-			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes,
+			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes, supersedes: typed.Supersedes,
 		})
 		return res, nil, err
 	case *wire.Read:

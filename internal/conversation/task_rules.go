@@ -21,29 +21,54 @@ func validateDueMinutes(kind string, dueMinutes *int64) error {
 	return nil
 }
 
-// validateTransition checks role and ownership before a new task, handoff, resume, or
-// handoff response is stored.
+// validateTransition checks role, isolation, and ownership before a message is stored.
 func validateTransition(ctx context.Context, tx *sql.Tx, member *participant, content postContent) error {
-	kind := content.kind.String
-	if kind == kindTask || kind == kindHandoff {
-		if err := validateTaskRecipient(ctx, tx, content.recipient); err != nil {
-			return err
-		}
+	isolated, err := checkIsolationAndRecipient(ctx, tx, member, content)
+	if err != nil {
+		return err
 	}
-	switch kind {
+	switch content.kind.String {
 	case kindTask:
-		if !isLeader(member.Role) {
-			return reject("Only a lead or co-lead can assign a task")
-		}
-		if !content.recipient.Valid {
-			return reject("A task requires an addressee")
-		}
+		return validateTaskPost(member, content, isolated)
 	case kindHandoff:
 		return validateHandoff(ctx, tx, member, content)
 	case kindResume:
 		return validateResume(ctx, tx, member, content.replyTo)
 	case kindAccept, kindDecline:
 		return validateResponse(ctx, tx, member, content.replyTo)
+	}
+	return nil
+}
+
+// checkIsolationAndRecipient validates isolated-room peer rules and task/handoff
+// recipient eligibility, returning whether the room is isolated.
+func checkIsolationAndRecipient(ctx context.Context, tx *sql.Tx, member *participant, content postContent) (bool, error) {
+	isolated, err := IsRoomIsolated(ctx, tx, member.Room)
+	if err != nil {
+		return false, err
+	}
+	if isolated {
+		if err := validateIsolatedPost(ctx, tx, member, content.recipient); err != nil {
+			return false, err
+		}
+	}
+	kind := content.kind.String
+	if kind == kindTask || kind == kindHandoff {
+		if err := validateTaskRecipient(ctx, tx, content.recipient); err != nil {
+			return false, err
+		}
+	}
+	return isolated, nil
+}
+
+// validateTaskPost checks that a leader posts a task and that non-isolated tasks name an
+// addressee.
+func validateTaskPost(member *participant, content postContent, isolated bool) error {
+	if !isLeader(member.Role) {
+		return reject("Only a lead or co-lead can assign a task")
+	}
+	if !content.recipient.Valid && !isolated {
+		return reject("A task requires an addressee")
 	}
 	return nil
 }

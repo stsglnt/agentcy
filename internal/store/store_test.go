@@ -81,7 +81,12 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 	return result
 }
 
-// fixtureRows reads a sqlite_master dump that the Python core wrote at commit 17eb9ce.
+// version16Fixture is the sqlite_master dump of a new version 16 workspace store: the
+// Python version 15 schema followed by migrateToVersion16.
+const version16Fixture = "workspace_v16_master.jsonl"
+
+// fixtureRows reads a checked-in sqlite_master dump: one the Python core wrote at commit
+// 17eb9ce, or version16Fixture.
 func fixtureRows(t *testing.T, name string) [][]any {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", name))
@@ -122,9 +127,19 @@ func compareRows(t *testing.T, got, want [][]any) {
 	}
 }
 
-// TestNewStoreMatchesPythonSchema compares a Go-created store with the sqlite_master
-// dump of a Python-created one, recorded at commit 17eb9ce.
-func TestNewStoreMatchesPythonSchema(t *testing.T) {
+// TestVersion15SchemaMatchesPythonSchema compares the replayed version 15 DDL with the
+// sqlite_master dump of a Python-created store, recorded at commit 17eb9ce.
+func TestVersion15SchemaMatchesPythonSchema(t *testing.T) {
+	database := openRaw(t, filepath.Join(newDataDir(t), testKey+".sqlite3"))
+	if _, err := database.Exec(workspaceSchema); err != nil {
+		t.Fatal(err)
+	}
+	compareRows(t, masterRows(t, database), fixtureRows(t, "python_master.jsonl"))
+}
+
+// TestNewStoreMatchesVersion16Schema compares a new store with the checked-in version 16
+// dump.
+func TestNewStoreMatchesVersion16Schema(t *testing.T) {
 	directory := newDataDir(t)
 	store, err := newRegistry(t, directory).Open(context.Background(), testKey)
 	if err != nil {
@@ -134,7 +149,7 @@ func TestNewStoreMatchesPythonSchema(t *testing.T) {
 		t.Errorf("Path = %s", store.Path())
 	}
 	database := openRaw(t, store.Path())
-	compareRows(t, masterRows(t, database), fixtureRows(t, "python_master.jsonl"))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version16Fixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
 	}
@@ -207,7 +222,7 @@ func TestFullTextTriggersFire(t *testing.T) {
 // newer store, and a newer ledger.
 func TestOtherVersionsAreRefused(t *testing.T) {
 	ctx := context.Background()
-	for _, version := range []int{14, 1, 16, -1} {
+	for _, version := range []int{14, 1, 17, -1} {
 		directory := newDataDir(t)
 		path := filepath.Join(directory, testKey+".sqlite3")
 		if _, err := openRaw(t, path).Exec("PRAGMA user_version=" + strconv.Itoa(version)); err != nil {
@@ -283,7 +298,7 @@ func TestConcurrentFirstOpenCreatesOnce(t *testing.T) {
 	errs := make([]error, len(stores))
 	for index := range stores {
 		group.Go(func() {
-			stores[index], errs[index] = openDatabase(context.Background(), path, SchemaVersion, workspaceSchema, ErrUnsupportedVersion)
+			stores[index], errs[index] = openDatabase(context.Background(), path, workspaceSpec)
 		})
 	}
 	group.Wait()
@@ -294,7 +309,7 @@ func TestConcurrentFirstOpenCreatesOnce(t *testing.T) {
 		defer stores[index].close()
 	}
 	database := openRaw(t, path)
-	compareRows(t, masterRows(t, database), fixtureRows(t, "python_master.jsonl"))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version16Fixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d", version)
 	}
@@ -493,5 +508,107 @@ func TestWorkspaceKeysSkipsOtherFiles(t *testing.T) {
 	}
 	if want := []string{other, testKey}; !reflect.DeepEqual(keys, want) {
 		t.Errorf("WorkspaceKeys = %q, want %q", keys, want)
+	}
+}
+
+// writeVersion15Store creates a store as the Python core or a version 0.7 Go core left
+// it, with two conversations, two members and two messages, and runs extra on it.
+func writeVersion15Store(t *testing.T, path string, extra ...string) {
+	t.Helper()
+	database := openRaw(t, path)
+	statements := append([]string{
+		workspaceSchema,
+		"INSERT INTO conversation (id, brief, open) VALUES ('r1', 'brief', 1), ('r2', 'other', 1)",
+		"INSERT INTO participant (id, room, label, role) VALUES (1, 'r1', 'Lead', 1), (2, 'r1', 'Worker', 3)",
+		"INSERT INTO message (id, room, author, body, created) VALUES (7, 'r1', 2, 'first', 1), (8, 'r1', 2, 'second', 2)",
+	}, extra...)
+	statements = append(statements, "PRAGMA user_version=15")
+	for _, statement := range statements {
+		if _, err := database.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := database.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// columnValues runs a query that selects one nullable integer column and returns its
+// values, nil for NULL.
+func columnValues(t *testing.T, database *sql.DB, query string) []any {
+	t.Helper()
+	rows, err := database.Query(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var values []any
+	for rows.Next() {
+		var value sql.NullInt64
+		if err := rows.Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		if value.Valid {
+			values = append(values, value.Int64)
+		} else {
+			values = append(values, nil)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return values
+}
+
+// TestVersion15StoreMigratesToVersion16 opens a version 15 store with data and checks
+// that it gets the version 16 schema and keeps its rows, with the new columns at their
+// defaults.
+func TestVersion15StoreMigratesToVersion16(t *testing.T) {
+	directory := newDataDir(t)
+	path := filepath.Join(directory, testKey+".sqlite3")
+	writeVersion15Store(t, path)
+
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, version16Fixture))
+	if version := userVersion(t, database); version != SchemaVersion {
+		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
+	}
+	if got := columnValues(t, database, "SELECT isolated FROM conversation ORDER BY id"); !reflect.DeepEqual(got, []any{int64(0), int64(0)}) {
+		t.Errorf("isolated = %v", got)
+	}
+	if got := columnValues(t, database, "SELECT supersedes FROM message ORDER BY id"); !reflect.DeepEqual(got, []any{nil, nil}) {
+		t.Errorf("supersedes = %v", got)
+	}
+}
+
+// TestVersion15SideTablesMoveIntoColumns covers a version 15 store that an unreleased
+// build gave the conversation_mode and message_supersedes side tables: their rows move
+// into the new columns and the tables are dropped.
+func TestVersion15SideTablesMoveIntoColumns(t *testing.T) {
+	directory := newDataDir(t)
+	path := filepath.Join(directory, testKey+".sqlite3")
+	writeVersion15Store(t, path,
+		"CREATE TABLE conversation_mode (room VARCHAR PRIMARY KEY, isolated INTEGER NOT NULL DEFAULT 0)",
+		"INSERT INTO conversation_mode (room, isolated) VALUES ('r1', 1), ('r2', 0)",
+		"CREATE TABLE message_supersedes (message_id INTEGER PRIMARY KEY, supersedes_id INTEGER NOT NULL, room VARCHAR NOT NULL)",
+		"CREATE INDEX message_supersedes_target ON message_supersedes (room, supersedes_id)",
+		"INSERT INTO message_supersedes (message_id, supersedes_id, room) VALUES (8, 7, 'r1')",
+	)
+
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, version16Fixture))
+	if got := columnValues(t, database, "SELECT isolated FROM conversation ORDER BY id"); !reflect.DeepEqual(got, []any{int64(1), int64(0)}) {
+		t.Errorf("isolated = %v, want [1 0]", got)
+	}
+	if got := columnValues(t, database, "SELECT supersedes FROM message ORDER BY id"); !reflect.DeepEqual(got, []any{nil, int64(7)}) {
+		t.Errorf("supersedes = %v, want [<nil> 7]", got)
 	}
 }

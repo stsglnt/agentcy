@@ -1,13 +1,21 @@
 package store
 
 import (
+	"context"
+	"database/sql"
 	_ "embed"
 	"errors"
 )
 
-// SchemaVersion is the only workspace store version this package opens. Python migrated
-// versions 1 to 14 forward; the Go port refuses them (see the port plan, assumption 1).
-const SchemaVersion = 15
+// SchemaVersion is the workspace store version this package opens. A version 15 store,
+// the last version the Python core wrote, migrates forward to it on open. Python
+// migrated versions 1 to 14 forward; the Go port refuses them (see the port plan,
+// assumption 1).
+const SchemaVersion = 16
+
+// pythonSchemaVersion is the version of workspaceSchema, which migrateToVersion16 then
+// brings to SchemaVersion.
+const pythonSchemaVersion = 15
 
 // LedgerSchemaVersion is the only token ledger version this package opens.
 const LedgerSchemaVersion = 1
@@ -21,7 +29,8 @@ const storeSuffix = ".sqlite3"
 // workspaceSchema is the DDL of a store that the Python core created at version 15,
 // dumped at commit 17eb9ce, the last commit with the Python core. The full-text index
 // makes its own shadow tables, and SQLite makes the indexes behind UNIQUE and PRIMARY
-// KEY constraints.
+// KEY constraints. A new store replays it and then migrates to SchemaVersion, so new and
+// migrated stores have the same schema.
 //
 //go:embed schema.sql
 var workspaceSchema string
@@ -41,3 +50,45 @@ var (
 // ErrInvalidWorkspaceKey is returned for a key that is not 64 lowercase hex characters,
 // so that a key can never name a file outside the data directory.
 var ErrInvalidWorkspaceKey = errors.New("invalid workspace key")
+
+// version16Columns adds isolated task mode to conversations and the supersedes target to
+// messages.
+const version16Columns = `ALTER TABLE conversation ADD COLUMN isolated INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE message ADD COLUMN supersedes INTEGER REFERENCES message (id);
+CREATE INDEX message_room_supersedes ON message (room, supersedes) WHERE supersedes IS NOT NULL;`
+
+// Unreleased builds kept isolated mode and supersedes targets in two side tables of a
+// version 15 store. Version 16 copies their rows into the new columns and drops them.
+const (
+	copyConversationMode = `UPDATE conversation SET isolated = 1
+WHERE id IN (SELECT room FROM conversation_mode WHERE isolated != 0)`
+	copyMessageSupersedes = `UPDATE message SET supersedes = (
+	SELECT supersedes_id FROM message_supersedes WHERE message_supersedes.message_id = message.id)
+WHERE id IN (SELECT message_id FROM message_supersedes)`
+	selectTableExists = `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?`
+)
+
+// migrateToVersion16 brings a version 15 workspace store to version 16 inside tx.
+func migrateToVersion16(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, version16Columns); err != nil {
+		return err
+	}
+	if err := moveSideTable(ctx, tx, "conversation_mode", copyConversationMode); err != nil {
+		return err
+	}
+	return moveSideTable(ctx, tx, "message_supersedes", copyMessageSupersedes)
+}
+
+// moveSideTable runs copyRows and drops table, when the store has that table.
+func moveSideTable(ctx context.Context, tx *sql.Tx, table, copyRows string) error {
+	var count int
+	if err := tx.QueryRowContext(ctx, selectTableExists, table).Scan(&count); err != nil || count == 0 {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, copyRows); err != nil {
+		return err
+	}
+	// table is one of two constant names, never caller input.
+	_, err := tx.ExecContext(ctx, "DROP TABLE "+table)
+	return err
+}

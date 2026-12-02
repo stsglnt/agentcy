@@ -10,15 +10,15 @@ import (
 	"github.com/witseko/agentcy/internal/wire"
 )
 
-const selectInitialMessages = `SELECT message.id, participant.label, message.body, message.kind, recipient.label AS "to", message.reply_to, message.due_minutes, participant.role AS author_role 
+const selectInitialMessagesPrefix = `SELECT message.id, participant.label, message.body, message.kind, recipient.label AS "to", message.reply_to, message.due_minutes, participant.role AS author_role
 FROM message JOIN participant ON message.author = participant.id LEFT OUTER JOIN participant AS recipient ON message.recipient = recipient.id 
-WHERE message.room = ? ORDER BY message.id
- LIMIT ? OFFSET ?`
+WHERE message.room = ?`
 
 // joinedMember is the new member that initialMessages records the first read for.
 type joinedMember struct {
 	room      string
 	id        int64
+	role      int64
 	workspace string
 	brief     string
 }
@@ -27,7 +27,12 @@ type joinedMember struct {
 // estimated input tokens of the brief and that page once. It sets messages, cursor and
 // more on result, in that order.
 func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member joinedMember, result wire.Value, now int64) error {
-	rows, err := queryMessageRows(ctx, tx, selectInitialMessages, false, member.room, pageSize+1, 0)
+	scope, err := loadReadScope(ctx, tx, member.room, 0)
+	if err != nil {
+		return err
+	}
+	query, arguments := initialMessagesQuery(member, scope)
+	rows, err := queryMessageRows(ctx, tx, query, false, arguments...)
 	if err != nil {
 		return err
 	}
@@ -49,7 +54,28 @@ func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member jo
 	result.Set("messages", wire.ListValue(messages))
 	result.Set("cursor", wire.IntValue(cursor))
 	result.Set("more", wire.BoolValue(len(rows) > pageSize))
+	if scope.isolated {
+		result.Set("isolated", wire.BoolValue(true))
+	}
 	return nil
+}
+
+// initialMessagesQuery builds the join-time message query honoring isolated visibility
+// and supersedes compaction.
+func initialMessagesQuery(member joinedMember, scope readScope) (string, []any) {
+	query := selectInitialMessagesPrefix
+	arguments := []any{member.room}
+	if scope.isolated && !canManage(member.role) {
+		query += isolatedWorkerCatchUpFilter
+		arguments = append(arguments, member.id)
+		arguments = append(arguments, isolatedWakeArguments(member.id)...)
+	}
+	if scope.omitSuperseded {
+		query += notSupersededFilter
+	}
+	query += readOrder
+	arguments = append(arguments, pageSize+1, 0)
+	return query, arguments
 }
 
 // queryMessageRows runs a message query. withFlags tells whether it also selects the
@@ -122,7 +148,7 @@ func joinOpen(ctx context.Context, tx *sql.Tx, book *usageBook, request *wire.Jo
 	if err != nil {
 		return wire.Value{}, false, err
 	}
-	member := joinedMember{room: room, id: memberID, workspace: request.Workspace, brief: brief}
+	member := joinedMember{room: room, id: memberID, role: roleWorker, workspace: request.Workspace, brief: brief}
 	if err := initialMessages(ctx, tx, book, member, result, now); err != nil {
 		return wire.Value{}, false, err
 	}
@@ -266,7 +292,7 @@ func join(ctx context.Context, tx *sql.Tx, book *usageBook, request *wire.Join, 
 	if err != nil {
 		return wire.Value{}, err
 	}
-	member := joinedMember{room: slot.room, id: slot.id, workspace: request.Workspace, brief: slot.brief}
+	member := joinedMember{room: slot.room, id: slot.id, role: slot.role, workspace: request.Workspace, brief: slot.brief}
 	if err := initialMessages(ctx, tx, book, member, result, now); err != nil {
 		return wire.Value{}, err
 	}

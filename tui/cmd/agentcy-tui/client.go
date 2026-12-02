@@ -90,6 +90,7 @@ type CreateRequest struct {
 	Lead       string   `json:"lead"`
 	Invitees   []string `json:"invitees"`
 	OpenInvite bool     `json:"open_invite,omitempty"`
+	Isolated   bool     `json:"isolated,omitempty"`
 }
 
 // InviteRequest adds a slot or reissues the unused code of an existing slot. With Reinvite,

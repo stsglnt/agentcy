@@ -1,0 +1,66 @@
+{
+  "addedProperties": {
+    "create_conversation": {
+      "isolated": {
+        "default": false,
+        "description": "Enable isolated task mode: workers only see their own tasks and leader updates, worker-to-worker peer chat is disabled, and leads can post unassigned pool tasks claimed via claim_task.",
+        "title": "Isolated",
+        "type": "boolean"
+      }
+    },
+    "post_message": {
+      "supersedes": {
+        "anyOf": [
+          {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional ID of an earlier message you authored that this message replaces; superseded messages are omitted from catch-up and isolated reads.",
+        "title": "Supersedes"
+      }
+    }
+  },
+  "tools": [
+    {
+      "description": "Atomically claim an unassigned pool task in an isolated conversation.\n\nPass task_id to claim a specific open pool task, or omit task_id to take the earliest available task. Once claimed, reply to the task ID with kind='done' or kind='blocker' as usual.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "description": "Your participant token from join_conversation or create_conversation.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "maximum": 9223372036854775807,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional specific unassigned task message ID to claim; omit to atomically claim the earliest open pool task.",
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "claim_taskArguments"
+      },
+      "name": "claim_task"
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+package wire
+
+import (
+	"strings"
+	"testing"
+)
+
+const testIsolatedWorkspace = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+func TestAdditiveFieldsOnExistingRequests(t *testing.T) {
+	// Create.Isolated defaults to false and is omitted when false.
+	rawDefaultCreate := `{"workspace":"` + testIsolatedWorkspace + `","action":"create","brief":"Work","initiator":"Lead","invitees":["W"]}`
+	req, err := DecodeRequest([]byte(rawDefaultCreate))
+	if err != nil {
+		t.Fatalf("decode default create: %v", err)
+	}
+	create := req.(*Create)
+	if create.Isolated {
+		t.Fatalf("expected default Isolated=false")
+	}
+	if encoded := Encode(create).Compact(); strings.Contains(encoded, `"isolated"`) {
+		t.Fatalf("default create should omit isolated, got %s", encoded)
+	}
+
+	// Create.Isolated=true decodes, encodes, and round-trips.
+	rawIsolatedCreate := `{"workspace":"` + testIsolatedWorkspace + `","action":"create","brief":"Work","initiator":"Lead","invitees":["W"],"isolated":true}`
+	req, err = DecodeRequest([]byte(rawIsolatedCreate))
+	if err != nil {
+		t.Fatalf("decode isolated create: %v", err)
+	}
+	create = req.(*Create)
+	if !create.Isolated {
+		t.Fatalf("expected Isolated=true")
+	}
+	encoded := Encode(create).Compact()
+	if !strings.Contains(encoded, `"isolated":true`) {
+		t.Fatalf("expected isolated:true in %s", encoded)
+	}
+	if _, err := DecodeRequest([]byte(encoded)); err != nil {
+		t.Fatalf("round-trip isolated create: %v", err)
+	}
+
+	// OperatorCreate.Isolated defaults to false (omitted) and accepts true.
+	rawOpCreate := `{"version":1,"key":"` + operatorCaseKey + `","directory":"/repo","action":"operator_create","brief":"Work","lead":"Lead","invitees":["W"],"isolated":true}`
+	incoming, err := DecodeIncoming([]byte(rawOpCreate))
+	if err != nil {
+		t.Fatalf("decode operator_create isolated: %v", err)
+	}
+	opCreate := incoming.Operator.(*OperatorCreate)
+	if !opCreate.Isolated {
+		t.Fatalf("expected OperatorCreate.Isolated=true")
+	}
+	if encodedOp := Encode(opCreate).Compact(); !strings.Contains(encodedOp, `"isolated":true`) {
+		t.Fatalf("expected isolated:true in %s", encodedOp)
+	}
+
+	// Post.Supersedes: omitted/null -> nil (omitted), >= 1 -> round-trips, 0/-1/string rejected.
+	rawPoolTask := `{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"post","submission_id":"s1","body":"Do work","kind":"task","due_minutes":30}`
+	req, err = DecodeRequest([]byte(rawPoolTask))
+	if err != nil {
+		t.Fatalf("decode unassigned pool task: %v", err)
+	}
+	post := req.(*Post)
+	if post.To != nil || post.Supersedes != nil {
+		t.Fatalf("unexpected post fields: %+v", post)
+	}
+	if encodedPost := Encode(post).Compact(); strings.Contains(encodedPost, `"supersedes"`) {
+		t.Fatalf("absent supersedes should be omitted, got %s", encodedPost)
+	}
+
+	rawSupersede := `{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"post","submission_id":"s2","body":"Updated","supersedes":7}`
+	req, err = DecodeRequest([]byte(rawSupersede))
+	if err != nil {
+		t.Fatalf("decode post supersedes: %v", err)
+	}
+	post = req.(*Post)
+	if post.Supersedes == nil || *post.Supersedes != 7 {
+		t.Fatalf("got supersedes=%v, want 7", post.Supersedes)
+	}
+	encodedPost := Encode(post).Compact()
+	if !strings.Contains(encodedPost, `"supersedes":7`) {
+		t.Fatalf("expected supersedes:7 in %s", encodedPost)
+	}
+	if _, err := DecodeRequest([]byte(encodedPost)); err != nil {
+		t.Fatalf("round-trip post supersedes: %v", err)
+	}
+
+	// Null supersedes is accepted as absent.
+	rawNullSupersede := `{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"post","submission_id":"s3","body":"Hi","supersedes":null}`
+	req, err = DecodeRequest([]byte(rawNullSupersede))
+	if err != nil || req.(*Post).Supersedes != nil {
+		t.Fatalf("null supersedes: req=%+v err=%v", req, err)
+	}
+
+	for _, bad := range []string{
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"post","submission_id":"s","body":"Hi","supersedes":0}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"post","submission_id":"s","body":"Hi","supersedes":-3}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"post","submission_id":"s","body":"Hi","supersedes":"7"}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"post","submission_id":"s","body":"Hi","supersedes":7.0}`,
+	} {
+		if _, err := DecodeRequest([]byte(bad)); err == nil {
+			t.Errorf("expected error for %s", bad)
+		}
+	}
+}
+
+func TestClaimTaskDecodeAndValidation(t *testing.T) {
+	// ClaimTask without task_id, with task_id, and invalid inputs.
+	claimAny := `{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task"}`
+	req, err := DecodeRequest([]byte(claimAny))
+	if err != nil {
+		t.Fatalf("decode claim_task: %v", err)
+	}
+	if req.(*ClaimTask).TaskID != nil {
+		t.Fatalf("expected no task_id, got %d", *req.(*ClaimTask).TaskID)
+	}
+	if enc := Encode(req).Compact(); strings.Contains(enc, `"task_id"`) {
+		t.Fatalf("expected task_id omitted when absent, got %s", enc)
+	}
+
+	claimSpecific := `{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","task_id":9}`
+	req, err = DecodeRequest([]byte(claimSpecific))
+	if err != nil || req.(*ClaimTask).TaskID == nil || *req.(*ClaimTask).TaskID != 9 {
+		t.Fatalf("decode specific claim_task: req=%+v err=%v", req, err)
+	}
+	if _, err := DecodeRequest([]byte(Encode(req).Compact())); err != nil {
+		t.Fatalf("round-trip specific claim_task: %v", err)
+	}
+	for _, bad := range []string{
+		`{"workspace":"` + testIsolatedWorkspace + `","action":"claim_task"}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","task_id":0}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","task_id":-2}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","task_id":"9"}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","extra":true}`,
+	} {
+		if _, err := DecodeRequest([]byte(bad)); err == nil {
+			t.Errorf("claim_task should reject %s", bad)
+		}
+	}
+}
