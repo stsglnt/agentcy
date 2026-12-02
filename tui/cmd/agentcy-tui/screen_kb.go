@@ -23,7 +23,6 @@ const (
 // kbState holds the Knowledge Base & Federation view.
 type kbState struct {
 	repo         string
-	repoKey      string
 	group        string
 	claims       []KBClaim
 	gaps         []KBGap
@@ -50,7 +49,6 @@ type (
 	}
 	kbRejectedMsg struct {
 		claimID string
-		result  KBRejectResult
 		err     error
 	}
 	kbGroupUpdatedMsg struct {
@@ -102,7 +100,6 @@ func (m model) onKBList(msg kbListMsg) model {
 	m.kb.errDetail = ""
 	m.kb.loaded = true
 	m.kb.repo = msg.result.Repo
-	m.kb.repoKey = msg.result.RepoKey
 	m.kb.group = msg.result.Group
 	m.kb.claims = msg.result.Claims
 	m.kb.gaps = msg.result.Gaps
@@ -243,8 +240,8 @@ func (m model) rejectSelectedClaim() (tea.Model, tea.Cmd) {
 	request := KBRejectRequest{Directory: m.directory, ClaimID: claim.ID}
 	client := m.client
 	return m.inform("Rejecting claim " + cleanLine(claim.ID) + "."), func() tea.Msg {
-		result, err := client.KBReject(request)
-		return kbRejectedMsg{claimID: claim.ID, result: result, err: err}
+		_, err := client.KBReject(request)
+		return kbRejectedMsg{claimID: claim.ID, err: err}
 	}
 }
 

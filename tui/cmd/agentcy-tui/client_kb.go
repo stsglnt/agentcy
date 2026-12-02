@@ -3,8 +3,6 @@ package main
 // KBListRequest lists verified claims and open knowledge gaps for a checkout and its repo group.
 type KBListRequest struct {
 	Directory    string `json:"directory"`
-	Group        string `json:"group,omitempty"`
-	Tier         string `json:"tier,omitempty"`
 	IncludeStale bool   `json:"include_stale,omitempty"`
 }
 
