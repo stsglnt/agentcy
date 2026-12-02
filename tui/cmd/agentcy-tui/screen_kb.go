@@ -16,6 +16,8 @@ const (
 	maxGroupNameLength = 80
 	// kbUnavailableText is shown when talking to a core that does not support KB actions.
 	kbUnavailableText = "Knowledge base unavailable"
+	// kbUnsupportedDetail explains the fallback when the core rejects KB arguments.
+	kbUnsupportedDetail = "The running core does not support the knowledge base yet."
 	// kbHeaderRows is the number of fixed header rows above the KB body (title, toolbar, rule).
 	kbHeaderRows = 3
 )
@@ -116,7 +118,7 @@ func (m model) onKBListError(err error) model {
 		return m.fail(err)
 	}
 	if isKBSchemaUnavailable(err) {
-		m.kb.errDetail = "The running core does not support the knowledge base yet."
+		m.kb.errDetail = kbUnsupportedDetail
 		return m
 	}
 	m.kb.errDetail = cleanLine(err.Error())
@@ -273,7 +275,7 @@ func (m model) onKBRejected(msg kbRejectedMsg) (tea.Model, tea.Cmd) {
 func (m model) failKBAction(err error) model {
 	if isKBSchemaUnavailable(err) {
 		m.kb.unavailable = true
-		m.kb.errDetail = "The running core does not support the knowledge base yet."
+		m.kb.errDetail = kbUnsupportedDetail
 		return m.showError(kbUnavailableText)
 	}
 	return m.fail(err)
@@ -334,7 +336,7 @@ func (m model) kbHelp() []hint {
 
 // kbRepoName returns the sanitized display name for the current repository.
 func (m model) kbRepoName() string {
-	if name := cleanLine(strings.TrimSpace(m.kb.repo)); name != "" {
+	if name := cleanField(m.kb.repo); name != "" {
 		return name
 	}
 	if base := cleanLine(filepath.Base(m.directory)); base != "" && base != "." && base != "/" {
@@ -356,7 +358,7 @@ func (m model) kbToolbarButtons() (string, []span) {
 // kbHeaderLines builds the fixed 3-row header of the Knowledge Base screen.
 func (m model) kbHeaderLines(width int) []string {
 	groupBadge := tag("NO GROUP", colorDim)
-	if group := cleanLine(strings.TrimSpace(m.kb.group)); group != "" {
+	if group := cleanField(m.kb.group); group != "" {
 		groupBadge = badge("GROUP: "+group, colorAccent)
 	}
 	title := " " + brightStyle.Render("KNOWLEDGE BASE") + "  " +
@@ -492,8 +494,8 @@ func formatLineRange(path string, start int, end int) string {
 
 // kbRepoScope formats the sanitized repo and scope label for a claim.
 func kbRepoScope(repo string, scope string) string {
-	cleanRepo := cleanLine(strings.TrimSpace(repo))
-	cleanScope := cleanLine(strings.TrimSpace(scope))
+	cleanRepo := cleanField(repo)
+	cleanScope := cleanField(scope)
 	if cleanRepo != "" && cleanScope != "" {
 		return cleanRepo + "/" + cleanScope
 	}
@@ -503,13 +505,18 @@ func kbRepoScope(repo string, scope string) string {
 	return cleanRepo
 }
 
+// kbClaimKind returns the cleaned kind of a claim, or "fact" when the core sent none.
+func kbClaimKind(claim KBClaim) string {
+	if kind := cleanLine(claim.Kind); kind != "" {
+		return kind
+	}
+	return "fact"
+}
+
 // kbClaimRow renders one compact row in the Knowledge Base claims list.
 func (m model) kbClaimRow(claim KBClaim, selected bool, index int, width int) string {
 	badgeText := kbTierBadge(claim)
-	kind := cleanLine(claim.Kind)
-	if kind == "" {
-		kind = "fact"
-	}
+	kind := kbClaimKind(claim)
 	scope := ansi.Truncate(kbRepoScope(claim.Repo, claim.Scope), 24, "…")
 	citeLimit := max(min(width/3, 44), 20)
 	cite := ansi.Truncate(kbCitationSummary(claim.Evidence), citeLimit, "…")
@@ -530,10 +537,7 @@ func (m model) kbClaimRow(claim KBClaim, selected bool, index int, width int) st
 
 // kbClaimDetailLines renders full sanitized metadata, text, and evidence citations for one claim.
 func (m model) kbClaimDetailLines(claim KBClaim, width int) []string {
-	kind := cleanLine(claim.Kind)
-	if kind == "" {
-		kind = "fact"
-	}
+	kind := kbClaimKind(claim)
 	header := fmt.Sprintf(" %s  %s  %s",
 		kbTierBadge(claim),
 		tag(strings.ToUpper(kind), colorAccent),
@@ -561,16 +565,16 @@ func (m model) kbClaimDetailLines(claim KBClaim, width int) []string {
 // kbClaimMeta summarizes author, target note path, and conflict links for a claim.
 func kbClaimMeta(claim KBClaim) string {
 	var parts []string
-	if author := cleanLine(strings.TrimSpace(claim.Author)); author != "" {
+	if author := cleanField(claim.Author); author != "" {
 		parts = append(parts, "Author: "+author)
 	}
-	if target := cleanLine(strings.TrimSpace(claim.TargetPath)); target != "" {
+	if target := cleanField(claim.TargetPath); target != "" {
 		parts = append(parts, "Target: "+target)
 	}
-	if contradicts := cleanLine(strings.TrimSpace(claim.ContradictsID)); contradicts != "" {
+	if contradicts := cleanField(claim.ContradictsID); contradicts != "" {
 		parts = append(parts, "Contradicts: "+contradicts)
 	}
-	if supersedes := cleanLine(strings.TrimSpace(claim.SupersedesID)); supersedes != "" {
+	if supersedes := cleanField(claim.SupersedesID); supersedes != "" {
 		parts = append(parts, "Supersedes: "+supersedes)
 	}
 	return strings.Join(parts, "  ·  ")
@@ -579,10 +583,10 @@ func kbClaimMeta(claim KBClaim) string {
 // kbEvidenceLines formats one evidence citation and its sanitized excerpt.
 func kbEvidenceLines(item KBEvidence, width int) []string {
 	loc := formatLineRange(cleanLine(item.Path), item.StartLine, item.EndLine)
-	if repo := cleanLine(strings.TrimSpace(item.Repo)); repo != "" {
+	if repo := cleanField(item.Repo); repo != "" {
 		loc = repo + ":" + loc
 	}
-	if commit := cleanLine(strings.TrimSpace(item.Commit)); commit != "" {
+	if commit := cleanField(item.Commit); commit != "" {
 		if len(commit) > 10 {
 			commit = commit[:10]
 		}
@@ -613,13 +617,13 @@ func (m model) kbGapLines(width int, maxRows int) []string {
 
 // kbGapRow formats one open cross-repo knowledge gap with all fields sanitized.
 func kbGapRow(gap KBGap, width int) string {
-	target := cleanLine(strings.TrimSpace(gap.TargetRepo))
+	target := cleanField(gap.TargetRepo)
 	if target == "" {
 		target = "unknown"
 	}
 	prefix := warnStyle.Render("[GAP -> "+target+"]") + " "
-	scope := cleanLine(strings.TrimSpace(gap.Scope))
-	question := cleanLine(strings.TrimSpace(gap.Question))
+	scope := cleanField(gap.Scope)
+	question := cleanField(gap.Question)
 	body := question
 	if scope != "" {
 		body = scope + ": " + question

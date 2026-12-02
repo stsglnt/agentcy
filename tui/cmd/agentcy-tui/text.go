@@ -41,6 +41,11 @@ func cleanLine(text string) string {
 	return strings.ReplaceAll(clean(text), "\n", " ")
 }
 
+// cleanField trims a single-line field from the core and cleans it for display.
+func cleanField(text string) string {
+	return cleanLine(strings.TrimSpace(text))
+}
+
 // isInvisible reports characters that draw nothing or reorder text, except the joiners.
 func isInvisible(character rune) bool {
 	switch character {
