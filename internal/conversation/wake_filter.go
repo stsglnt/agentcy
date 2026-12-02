@@ -17,40 +17,11 @@ type readerFilter struct {
 	leader   bool
 	isolated bool
 	after    int64
-	// managers is an array, not a slice, because the hub compares filters with != and a
-	// slice would make that comparison panic.
-	managers [maxManagers]int64
 }
 
-// readerFilter must stay comparable (see managers).
-var _ = readerFilter{} == readerFilter{}
-
-// newReaderFilter returns the filter of a member reading a non-isolated room after a
-// cursor.
-func newReaderFilter(member *participant, after int64) readerFilter {
-	return readerFilter{member: member.ID, leader: isLeader(member.Role), after: after}
-}
-
-// readerFilterFor returns the wake filter of a member reading after a cursor, loading
-// the room's leader/human IDs when the room runs in isolated mode.
-func readerFilterFor(ctx context.Context, tx *sql.Tx, member *participant, after int64) (readerFilter, error) {
-	isolated, err := IsRoomIsolated(ctx, tx, member.Room)
-	if err != nil {
-		return readerFilter{}, err
-	}
-	filter := readerFilter{
-		member:   member.ID,
-		leader:   isLeader(member.Role),
-		isolated: isolated,
-		after:    after,
-	}
-	if isolated && !filter.leader {
-		filter.managers, err = roomManagerIDs(ctx, tx, member.Room)
-		if err != nil {
-			return readerFilter{}, err
-		}
-	}
-	return filter, nil
+// newReaderFilter returns the comparable wake filter of a member reading after a cursor.
+func newReaderFilter(member *participant, after int64, isolated bool) readerFilter {
+	return readerFilter{member: member.ID, leader: isLeader(member.Role), after: after, isolated: isolated}
 }
 
 // Wakes reports whether message is unread for the reader and wakes it.
@@ -76,40 +47,16 @@ func (filter readerFilter) wakes(message core.Message) bool {
 	if filter.leader {
 		return true
 	}
-	if filter.isolated {
-		return filter.isolatedWakes(message)
-	}
 	if message.HasRecipient {
 		return message.Recipient == filter.member
+	}
+	if filter.isolated {
+		return message.IsolatedBroadcast
 	}
 	return message.Kind != kindBlocker && message.Kind != eventKind
 }
 
-// isolatedWakes mirrors isolatedWake for a non-leader worker in an isolated room.
-func (filter readerFilter) isolatedWakes(message core.Message) bool {
-	if message.HasRecipient {
-		return message.Recipient == filter.member
-	}
-	return filter.isManager(message.Author) && (message.Kind == kindTask || message.Kind == eventKind)
-}
-
-// isManager reports whether author is a leader or human recorded on this filter.
-func (filter readerFilter) isManager(author int64) bool {
-	if author == 0 {
-		return false
-	}
-	for _, id := range filter.managers {
-		if id == 0 {
-			return false
-		}
-		if id == author {
-			return true
-		}
-	}
-	return false
-}
-
-const selectAddedMessages = `SELECT message.id, message.author, message.recipient, message.kind 
+const selectAddedMessages = `SELECT message.id, message.author, message.recipient, message.kind, message.isolated_broadcast
 FROM message 
 WHERE message.room = ? AND message.id > ? ORDER BY message.id`
 
@@ -126,7 +73,7 @@ func addedMessages(ctx context.Context, tx *sql.Tx, room string, after int64) ([
 		var message core.Message
 		var recipient sql.NullInt64
 		var kind sql.NullString
-		if err := rows.Scan(&message.ID, &message.Author, &recipient, &kind); err != nil {
+		if err := rows.Scan(&message.ID, &message.Author, &recipient, &kind, &message.IsolatedBroadcast); err != nil {
 			return nil, err
 		}
 		message.Recipient, message.HasRecipient = recipient.Int64, recipient.Valid

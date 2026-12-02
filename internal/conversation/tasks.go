@@ -54,6 +54,14 @@ type taskEvent struct {
 	dueMinutes sql.NullInt64
 }
 
+// taskDeadline converts a task's duration to its absolute deadline.
+func taskDeadline(created int64, dueMinutes sql.NullInt64) sql.NullInt64 {
+	if !dueMinutes.Valid {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: created + dueMinutes.Int64*60, Valid: true}
+}
+
 // overdue recognizes an unfinished task whose due time has passed.
 func (state *task) overdue(now int64) bool {
 	ended := state.done || state.deprecated
@@ -88,11 +96,7 @@ func (board *taskBoard) apply(event taskEvent) {
 		if _, exists := board.tasks[event.id]; !exists {
 			board.order = append(board.order, event.id)
 		}
-		state := &task{owner: event.recipient}
-		if event.dueMinutes.Valid {
-			state.due = sql.NullInt64{Int64: event.created + event.dueMinutes.Int64*60, Valid: true}
-		}
-		board.tasks[event.id] = state
+		board.tasks[event.id] = &task{owner: event.recipient, due: taskDeadline(event.created, event.dueMinutes)}
 		return
 	case kindAccept, kindDecline:
 		board.applyResponse(event)

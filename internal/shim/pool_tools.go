@@ -10,7 +10,7 @@ import (
 // Additive argument bindings for isolated-task tools. The fresh worker binds the same
 // arguments without the token, which it holds itself.
 var (
-	claimTaskArguments      = sameNames("token", "task_id")
+	claimTaskArguments      = sameNames("token", "task_id", "submission_id")
 	freshClaimTaskArguments = withoutToken(claimTaskArguments)
 )
 

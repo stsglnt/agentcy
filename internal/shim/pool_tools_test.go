@@ -18,7 +18,7 @@ func TestMainShimPoolTaskAndIsolatedArgumentsForwardCleanly(t *testing.T) {
 	client := connectRaw(t, newTestServer(t, core), true, `{}`)
 
 	// 1. claim_task forwards token and optional task_id.
-	res, rpcErr := client.call("tools/call", `{"name":"claim_task","arguments":{"token":"tok-1","task_id":5}}`)
+	res, rpcErr := client.call("tools/call", `{"name":"claim_task","arguments":{"token":"tok-1","submission_id":"claim-1","task_id":5}}`)
 	if rpcErr != nil {
 		t.Fatal(rpcErr)
 	}
@@ -26,7 +26,7 @@ func TestMainShimPoolTaskAndIsolatedArgumentsForwardCleanly(t *testing.T) {
 		t.Fatalf("claim_task result: isErr=%v text=%s", isErr, text)
 	}
 	ct := core.requests[0].(*wire.ClaimTask)
-	if ct.Workspace != testWorkspace || ct.Token != "tok-1" || ct.TaskID == nil || *ct.TaskID != 5 {
+	if ct.Workspace != testWorkspace || ct.Token != "tok-1" || ct.SubmissionID != "claim-1" || ct.TaskID == nil || *ct.TaskID != 5 {
 		t.Fatalf("unexpected ClaimTask: %+v", ct)
 	}
 
@@ -61,7 +61,7 @@ func TestFreshWorkerExposesClaimTaskWithHiddenToken(t *testing.T) {
 	client := connectRaw(t, server, true, `{}`)
 
 	// Before join_conversation, claim_task refuses cleanly.
-	beforeJoin, _ := client.call("tools/call", `{"name":"claim_task","arguments":{}}`)
+	beforeJoin, _ := client.call("tools/call", `{"name":"claim_task","arguments":{"submission_id":"claim-1"}}`)
 	if text, isErr := toolText(t, beforeJoin); !isErr || !strings.Contains(text, errNotJoined.Error()) {
 		t.Fatalf("expected join-first error, got isErr=%v text=%q", isErr, text)
 	}
@@ -73,7 +73,7 @@ func TestFreshWorkerExposesClaimTaskWithHiddenToken(t *testing.T) {
 	}
 
 	// Call claim_task without passing token; shim injects hidden token.
-	res, rpcErr := client.call("tools/call", `{"name":"claim_task","arguments":{}}`)
+	res, rpcErr := client.call("tools/call", `{"name":"claim_task","arguments":{"submission_id":"claim-1"}}`)
 	if rpcErr != nil {
 		t.Fatalf("claim_task rpcErr=%v", rpcErr)
 	}
@@ -81,7 +81,7 @@ func TestFreshWorkerExposesClaimTaskWithHiddenToken(t *testing.T) {
 		t.Fatalf("claim_task failed or leaked token: isErr=%v text=%q", isErr, text)
 	}
 	ct := core.requests[1].(*wire.ClaimTask)
-	if ct.Token != "secret-fresh-token" || ct.TaskID != nil {
+	if ct.Token != "secret-fresh-token" || ct.SubmissionID != "claim-1" || ct.TaskID != nil {
 		t.Fatalf("fresh claim_task unexpected: %+v", ct)
 	}
 }
@@ -131,6 +131,7 @@ func TestAdditionsGoldenLimitsMatchWire(t *testing.T) {
 		want       int64
 	}{
 		{"claim_task", "task_id.anyOf.0.maximum", wire.MaxCursor},
+		{"claim_task", "submission_id.maxLength", wire.MaxKeyLength},
 	}
 	for _, additions := range [][]byte{protocol.MCPToolsAdditions, protocol.FreshWorkerToolsAdditions} {
 		tools := additionTools(t, additions)

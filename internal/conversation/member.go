@@ -34,8 +34,6 @@ func (handler *Handler) member(ctx context.Context, request wire.Request, unix i
 			return create(ctx, tx, typed, unix)
 		})
 		return core.Outcome{Result: result}, err
-	case *wire.ClaimTask:
-		return handler.claimTask(ctx, typed, unix)
 	case *wire.Join:
 		result, err := handler.writeResult(ctx, typed.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 			return join(ctx, tx, handler.book, typed, unix)
@@ -115,6 +113,8 @@ func describeParticipantRequest(request wire.Request) participantMeta {
 		return participantMeta{token: typed.Token, workspace: typed.Workspace, releasesRound: true, noWakeOnRead: true}
 	case *wire.Post:
 		return participantMeta{token: typed.Token, workspace: typed.Workspace, releasesRound: true, addsOnlyMessages: typed.Kind != kindProposal}
+	case *wire.ClaimTask:
+		return participantMeta{token: typed.Token, workspace: typed.Workspace, releasesRound: true, addsOnlyMessages: true}
 	case *wire.Invite:
 		return participantMeta{token: typed.Token, workspace: typed.Workspace}
 	case *wire.Retire:
@@ -226,6 +226,10 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 			submissionID: typed.SubmissionID, body: typed.Body, kind: typed.Kind, to: typed.To,
 			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes, supersedes: typed.Supersedes,
 		})
+		return res, nil, err
+	case *wire.ClaimTask:
+		scope := writeScope{tx: tx, book: handler.book, workspace: typed.Workspace, now: now}
+		res, err := claimTask(ctx, scope, member, typed)
 		return res, nil, err
 	case *wire.Read:
 		res, err := read(ctx, tx, handler.book, member, typed, now)

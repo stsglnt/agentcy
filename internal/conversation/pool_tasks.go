@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/witseko/agentcy/internal/core"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -19,89 +18,66 @@ type claimTarget struct {
 }
 
 const (
-	selectTaskExists = `SELECT 1 FROM message WHERE message.room = ? AND message.id = ? AND message.kind = ? LIMIT 1`
-	selectTaskDetail = `SELECT message.body, message.due_minutes FROM message WHERE message.room = ? AND message.id = ?`
-	insertTaskClaim  = `INSERT INTO message (room, author, body, created, kind, recipient, reply_to, due_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+	selectTaskExists   = `SELECT 1 FROM message WHERE message.room = ? AND message.id = ? AND message.kind = ? LIMIT 1`
+	selectTaskDetail   = `SELECT body, created, due_minutes FROM message WHERE room = ? AND id = ? AND kind = ?`
+	selectClaimReceipt = `SELECT submission.claim_selector, message.id, message.reply_to
+FROM submission LEFT JOIN message ON message.id = submission.message_id
+WHERE submission.author = ? AND submission."key" = ?`
+	insertClaimReceipt = `INSERT INTO submission (author, "key", message_id, claim_selector) VALUES (?, ?, ?, ?)`
 )
 
-// claimTask atomically claims either request.TaskID (when set and open/unowned) or the
-// earliest open unowned pool task in the authenticated caller's room. Inside the store's
-// serialized write transaction it records a kind='accept' message replying to the task so
-// existing task ownership, status, cache, and timeline rules immediately reflect the
-// caller as the owner.
-func (handler *Handler) claimTask(ctx context.Context, request *wire.ClaimTask, now int64) (core.Outcome, error) {
-	if request.TaskID != nil && *request.TaskID <= 0 {
-		return core.Outcome{}, reject("Task ID must be a positive integer")
+// claimTask records an accept event and its receipt in the participant's write transaction.
+func claimTask(ctx context.Context, scope writeScope, member *participant, request *wire.ClaimTask) (wire.Value, error) {
+	if err := checkClaimEligibility(member); err != nil {
+		return wire.Value{}, err
 	}
-	workspace := request.Workspace
-	var room string
-	var added []core.Message
-	var roundReleased bool
-	result, err := handler.writeResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		member, released, err := refreshParticipantReleasing(ctx, tx, request.Token, true, now)
-		if err != nil {
-			return wire.Value{}, err
+	var selector int64
+	if request.TaskID != nil {
+		selector = *request.TaskID
+		if selector <= 0 {
+			return wire.Value{}, reject("Task ID must be a positive integer")
 		}
-		room = member.Room
-		roundReleased = released
-		scope := writeScope{tx: tx, book: handler.book, workspace: workspace, now: now}
-		res, msgs, err := claimTaskInTx(ctx, scope, member, request.TaskID, !released)
-		if err != nil {
-			return wire.Value{}, err
-		}
-		added = msgs
-		return res, nil
+	}
+	previous, found, err := replayClaim(ctx, scope.tx, member, request.SubmissionID, selector)
+	if err != nil || found {
+		return previous, err
+	}
+	target, err := selectClaimableTask(ctx, scope.tx, member.Room, selector)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	messageID, err := recordMessage(ctx, scope, member, postContent{
+		body:    fmt.Sprintf("Claimed task #%d.", target.id),
+		kind:    sql.NullString{String: kindAccept, Valid: true},
+		replyTo: sql.NullInt64{Int64: target.id, Valid: true},
 	})
 	if err != nil {
-		return core.Outcome{}, err
+		return wire.Value{}, err
 	}
-	outcome := claimOutcome(workspace, room, result, added, roundReleased)
-	if len(outcome.Notify) > 0 || len(outcome.Added) > 0 {
-		handler.wakeFreshRuns(workspace)
+	if _, err := scope.tx.ExecContext(ctx, insertClaimReceipt, member.ID, request.SubmissionID, messageID.Int64, selector); err != nil {
+		return wire.Value{}, err
 	}
-	return outcome, nil
+	return claimResultValue(member.Label, target, messageID.Int64), nil
 }
 
-// claimOutcome constructs the daemon wake outcome for a committed task claim.
-func claimOutcome(workspace, room string, result wire.Value, added []core.Message, roundReleased bool) core.Outcome {
-	changed := core.Room{Workspace: workspace, Conversation: room}
-	if roundReleased {
-		return core.Outcome{Result: result, Notify: []core.Room{changed}}
+// replayClaim looks up the original claim before selecting another task from the pool.
+func replayClaim(ctx context.Context, tx *sql.Tx, member *participant, submissionID string, selector int64) (wire.Value, bool, error) {
+	var savedSelector, messageID, taskID sql.NullInt64
+	err := tx.QueryRowContext(ctx, selectClaimReceipt, member.ID, submissionID).Scan(&savedSelector, &messageID, &taskID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return wire.Value{}, false, nil
 	}
-	if len(added) > 0 {
-		return core.Outcome{Result: result, Added: []core.AddedMessages{{Room: changed, Messages: added}}}
-	}
-	return core.Outcome{Result: result}
-}
-
-// claimTaskInTx verifies caller eligibility, picks an open unowned task, records the
-// accept reply, and returns the wire result and newly added messages.
-func claimTaskInTx(ctx context.Context, scope writeScope, member *participant, taskID *int64, collectAdded bool) (wire.Value, []core.Message, error) {
-	if err := checkClaimEligibility(member); err != nil {
-		return wire.Value{}, nil, err
-	}
-	var lastMessage int64
-	if collectAdded {
-		var err error
-		if lastMessage, err = lastRoomMessage(ctx, scope.tx, member.Room); err != nil {
-			return wire.Value{}, nil, err
-		}
-	}
-	target, err := selectClaimableTask(ctx, scope.tx, member.Room, taskID)
 	if err != nil {
-		return wire.Value{}, nil, err
+		return wire.Value{}, false, err
 	}
-	acceptID, err := recordTaskClaim(ctx, scope, member, target.id)
+	if !savedSelector.Valid || savedSelector.Int64 != selector {
+		return wire.Value{}, false, reject(submissionIDReused)
+	}
+	target, err := loadClaimTarget(ctx, tx, member.Room, taskID.Int64)
 	if err != nil {
-		return wire.Value{}, nil, err
+		return wire.Value{}, false, err
 	}
-	var added []core.Message
-	if collectAdded {
-		if added, err = addedMessages(ctx, scope.tx, member.Room, lastMessage); err != nil {
-			return wire.Value{}, nil, err
-		}
-	}
-	return claimResultValue(member.Label, target, acceptID), added, nil
+	return claimResultValue(member.Label, target, messageID.Int64), true, nil
 }
 
 // checkClaimEligibility verifies that member is an active non-human participant in an
@@ -119,89 +95,68 @@ func checkClaimEligibility(member *participant) error {
 	return nil
 }
 
-// selectClaimableTask resolves either an explicit open unowned taskID or, when taskID
-// is nil, the earliest open unowned task in room.
-func selectClaimableTask(ctx context.Context, tx *sql.Tx, room string, taskID *int64) (claimTarget, error) {
+// selectClaimableTask resolves a specific task or the earliest open pool task when selector is zero.
+func selectClaimableTask(ctx context.Context, tx *sql.Tx, room string, selector int64) (claimTarget, error) {
 	state, err := roomState(ctx, tx, room)
 	if err != nil {
 		return claimTarget{}, err
 	}
-	var selectedID int64
-	var selectedState *task
-	if taskID != nil {
-		selectedState, err = resolveExplicitClaim(ctx, tx, room, state.board, *taskID)
-		if err != nil {
+	if selector != 0 {
+		if err := resolveExplicitClaim(ctx, tx, room, state.board, selector); err != nil {
 			return claimTarget{}, err
 		}
-		selectedID = *taskID
-	} else {
-		selectedID, selectedState = firstUnownedTask(state.board)
-		if selectedState == nil {
-			return claimTarget{}, reject("No open unassigned tasks to claim")
-		}
+		return loadClaimTarget(ctx, tx, room, selector)
 	}
-	return loadClaimTarget(ctx, tx, room, selectedID, selectedState.due)
+	taskID := firstUnownedTask(state.board)
+	if taskID == 0 {
+		return claimTarget{}, reject("No open unassigned tasks to claim")
+	}
+	return loadClaimTarget(ctx, tx, room, taskID)
 }
 
 // resolveExplicitClaim validates that taskID is an open unowned task on board.
-func resolveExplicitClaim(ctx context.Context, tx *sql.Tx, room string, board *taskBoard, taskID int64) (*task, error) {
+func resolveExplicitClaim(ctx context.Context, tx *sql.Tx, room string, board *taskBoard, taskID int64) error {
 	state := board.tasks[taskID]
 	if state == nil {
 		exists, err := firstValueSet(ctx, tx, selectTaskExists, room, taskID, kindTask)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if !exists {
-			return nil, reject("Unknown task in this conversation")
+			return reject("Unknown task in this conversation")
 		}
-		return nil, reject("Task is already closed")
+		return reject("Task is already closed")
 	}
 	if state.done {
-		return nil, reject("Task is already closed")
+		return reject("Task is already closed")
 	}
 	if state.owner.Valid {
-		return nil, reject("Task is already claimed")
+		return reject("Task is already claimed")
 	}
-	return state, nil
+	return nil
 }
 
 // firstUnownedTask returns the oldest unfinished task on board without an owner.
-func firstUnownedTask(board *taskBoard) (int64, *task) {
+func firstUnownedTask(board *taskBoard) int64 {
 	for _, id := range board.order {
 		state := board.tasks[id]
 		if state != nil && !state.done && !state.owner.Valid {
-			return id, state
+			return id
 		}
 	}
-	return 0, nil
+	return 0
 }
 
 // loadClaimTarget reads the body and due_minutes of a resolved pool task.
-func loadClaimTarget(ctx context.Context, tx *sql.Tx, room string, taskID int64, due sql.NullInt64) (claimTarget, error) {
-	target := claimTarget{id: taskID, due: due}
-	err := tx.QueryRowContext(ctx, selectTaskDetail, room, taskID).Scan(&target.body, &target.dueMinutes)
+func loadClaimTarget(ctx context.Context, tx *sql.Tx, room string, taskID int64) (claimTarget, error) {
+	target := claimTarget{id: taskID}
+	var created int64
+	err := tx.QueryRowContext(ctx, selectTaskDetail, room, taskID, kindTask).Scan(&target.body, &created, &target.dueMinutes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return claimTarget{}, reject("Unknown task in this conversation")
 	}
+	target.due = taskDeadline(created, target.dueMinutes)
 	return target, err
-}
-
-// recordTaskClaim inserts the member's accept reply to taskID and records token usage.
-func recordTaskClaim(ctx context.Context, scope writeScope, member *participant, taskID int64) (int64, error) {
-	body := fmt.Sprintf("Claimed task #%d.", taskID)
-	inserted, err := scope.tx.ExecContext(ctx, insertTaskClaim, member.Room, member.ID, body, scope.now,
-		kindAccept, nil, taskID, nil)
-	if err != nil {
-		return 0, err
-	}
-	messageID, err := inserted.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
-	if err := recordPostUsage(ctx, scope, member, body); err != nil {
-		return 0, err
-	}
-	return messageID, nil
 }
 
 // claimResultValue builds the ordered JSON payload returned by ClaimTask.

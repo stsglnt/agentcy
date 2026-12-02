@@ -105,7 +105,7 @@ func resolveRecipient(ctx context.Context, tx *sql.Tx, room, name string) (int64
 	return 0, rejectf("Unknown recipient '%s' in this conversation. Active members: %s", name, strings.Join(active, ", "))
 }
 
-const selectReceiptMessage = `SELECT message.id, message.body, message.kind, message.recipient, message.reply_to, message.due_minutes, message.supersedes
+const selectReceiptMessage = `SELECT message.id, message.body, message.kind, message.recipient, message.reply_to, message.due_minutes, message.supersedes, submission.claim_selector
 FROM message JOIN submission ON message.id = submission.message_id 
 WHERE submission.author = ? AND submission."key" = ?`
 
@@ -115,7 +115,7 @@ func resolvePostContent(ctx context.Context, tx *sql.Tx, member *participant, su
 	if err != nil {
 		return content, err
 	}
-	content.supersedes, err = validateSupersedes(ctx, tx, member, submission.supersedes)
+	content.supersedes, err = validateSupersedes(ctx, tx, member, content, submission.supersedes)
 	return content, err
 }
 
@@ -123,13 +123,17 @@ func resolvePostContent(ctx context.Context, tx *sql.Tx, member *participant, su
 func previousSubmission(ctx context.Context, tx *sql.Tx, author int64, key string) (*postContent, int64, error) {
 	var previous postContent
 	var id int64
+	var claimSelector sql.NullInt64
 	err := tx.QueryRowContext(ctx, selectReceiptMessage, author, key).Scan(
-		&id, &previous.body, &previous.kind, &previous.recipient, &previous.replyTo, &previous.dueMinutes, &previous.supersedes)
+		&id, &previous.body, &previous.kind, &previous.recipient, &previous.replyTo, &previous.dueMinutes, &previous.supersedes, &claimSelector)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, nil
 	}
 	if err != nil {
 		return nil, 0, err
+	}
+	if claimSelector.Valid {
+		return nil, 0, reject(submissionIDReused)
 	}
 	return &previous, id, nil
 }
@@ -151,7 +155,7 @@ func recentDuplicate(ctx context.Context, tx *sql.Tx, author int64, content post
 		content.kind, content.recipient, content.replyTo, content.dueMinutes, content.supersedes)
 }
 
-const insertFullMessage = `INSERT INTO message (room, author, body, created, kind, recipient, reply_to, due_minutes, supersedes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+const insertFullMessage = `INSERT INTO message (room, author, body, created, kind, recipient, reply_to, due_minutes, supersedes, isolated_broadcast) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 // post stores a message, deduplicating retries with the same text, kind, addressee,
 // reply target and due time (post in repository.py). scope.workspace is "" for the
@@ -211,8 +215,14 @@ func insertMessage(ctx context.Context, scope writeScope, member *participant, c
 	if err := validateTransition(ctx, scope.tx, member, content); err != nil {
 		return sql.NullInt64{}, err
 	}
+	return recordMessage(ctx, scope, member, content)
+}
+
+// recordMessage appends a validated message and accounts for its output tokens.
+func recordMessage(ctx context.Context, scope writeScope, member *participant, content postContent) (sql.NullInt64, error) {
+	poolBroadcast := content.kind.String == kindTask && !content.recipient.Valid
 	inserted, err := scope.tx.ExecContext(ctx, insertFullMessage, member.Room, member.ID, content.body, scope.now,
-		content.kind, content.recipient, content.replyTo, content.dueMinutes, content.supersedes)
+		content.kind, content.recipient, content.replyTo, content.dueMinutes, content.supersedes, poolBroadcast)
 	if err != nil {
 		return sql.NullInt64{}, err
 	}

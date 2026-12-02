@@ -28,7 +28,7 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 ## 3. Work on tasks
 
 1. A lead assigns a task with `kind='task'`, a task ID, and `due_minutes`. Start at once.
-2. In an `isolated=True` conversation, call `claim_task` to atomically take an unassigned pool task (pass `task_id` for a specific task or omit it for the earliest open pool task).
+2. In an isolated conversation, call `claim_task` with a unique `submission_id`. Pass `task_id` to choose a task or omit it to take the earliest. Retry with the same arguments.
 3. Reply to the task ID with `reply_to` set to it.
    - Use `kind='done'` with evidence when the work is complete.
    - Use `kind='blocker'` when you cannot continue. State what you need.
@@ -40,7 +40,7 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 
 ## 4. Post well
 
-- Use `post_message` with a unique `submission_id`. Reuse it on a retry. Pass `supersedes` with an earlier message ID you authored when replacing a stale update.
+- Use `post_message` with a unique `submission_id`. Reuse it on a retry. When replacing your note, question, or finding, pass its ID in `supersedes` and keep the same recipient.
 - In an `isolated=True` conversation, do not address peer workers directly. Address updates only to a lead or omit `to`.
 - Write in ASD-STE100 Simplified Technical English:
   - Keep every sentence to 20 words or fewer. A path, an identifier, or a code span counts as one word. Split a longer sentence.

@@ -12,9 +12,10 @@ import (
 
 // wakeCase is one message shape that the filter must judge as the read's SQL does.
 type wakeCase struct {
-	kind      string
-	author    string
-	recipient string
+	kind              string
+	author            string
+	recipient         string
+	isolatedBroadcast bool
 }
 
 // wakeCases lists every kind (and none) from every author to every kind of recipient.
@@ -34,7 +35,7 @@ func wakeCases() []wakeCase {
 // insertRaw adds a message without any rule check and returns it as a notice carries it.
 func (f *fixture) insertRaw(room string, ids map[string]int64, shape wakeCase, now int64) core.Message {
 	f.t.Helper()
-	message := core.Message{Author: ids[shape.author], Kind: shape.kind}
+	message := core.Message{Author: ids[shape.author], Kind: shape.kind, IsolatedBroadcast: shape.isolatedBroadcast}
 	var kind, recipient any
 	if shape.kind != "" {
 		kind = shape.kind
@@ -44,8 +45,8 @@ func (f *fixture) insertRaw(room string, ids map[string]int64, shape wakeCase, n
 		message.Recipient, message.HasRecipient = ids[shape.recipient], true
 	}
 	f.mustWrite(func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		inserted, err := tx.ExecContext(ctx, `INSERT INTO message (room, author, body, created, kind, recipient) VALUES (?, ?, ?, ?, ?, ?)`,
-			room, message.Author, fmt.Sprintf("Raw %+v", shape), now, kind, recipient)
+		inserted, err := tx.ExecContext(ctx, `INSERT INTO message (room, author, body, created, kind, recipient, isolated_broadcast) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			room, message.Author, fmt.Sprintf("Raw %+v", shape), now, kind, recipient, shape.isolatedBroadcast)
 		if err != nil {
 			return wire.Value{}, err
 		}
@@ -108,11 +109,11 @@ func TestWakeFilterAgreesWithTheReadQuery(t *testing.T) {
 	for _, shape := range wakeCases() {
 		message := f.insertRaw(room, ids, shape, startUnix)
 		for _, reader := range readers {
-			filter := newReaderFilter(f.member(tokens[reader]), message.ID-1)
+			filter := newReaderFilter(f.member(tokens[reader]), message.ID-1, false)
 			if got, want := filter.Wakes(message), f.pageWakes(tokens[reader], message.ID-1); got != want {
 				t.Errorf("%s reading %+v after the previous message: filter %v, read %v", reader, shape, got, want)
 			}
-			past := newReaderFilter(f.member(tokens[reader]), message.ID)
+			past := newReaderFilter(f.member(tokens[reader]), message.ID, false)
 			if past.Wakes(message) {
 				t.Errorf("%s reading %+v past it: the filter wakes", reader, shape)
 			}
@@ -130,7 +131,7 @@ func TestWakeFilterAgreesWithTheReadQuery(t *testing.T) {
 			t.Fatal("the join events wake a worker reading from cursor zero")
 		}
 		message := fresh.insertRaw(freshRoom, fresh.participantIDs(freshRoom), shape, startUnix)
-		filter := newReaderFilter(fresh.member(workerToken), 0)
+		filter := newReaderFilter(fresh.member(workerToken), 0, false)
 		if got, want := filter.Wakes(message), fresh.pageWakes(workerToken, 0); got != want {
 			t.Errorf("Worker A reading %+v from cursor zero: filter %v, read %v", shape, got, want)
 		}

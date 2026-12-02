@@ -42,13 +42,13 @@ var workspaceSpec = schemaSpec{
 	version:     SchemaVersion,
 	ddl:         workspaceSchema,
 	unsupported: ErrUnsupportedVersion,
-	upgrade:     migrateToVersion16,
-	upgradeFrom: pythonSchemaVersion,
+	upgrade:     upgradeWorkspace,
+	oldest:      pythonSchemaVersion,
 }
 
 // Open returns the store of a workspace key. The first call opens the file
 // <dataDir>/<key>.sqlite3, creating it at SchemaVersion when it is missing or empty and
-// migrating it when it is at version 15; later calls return the same *Store. A store at
+// migrating it when it is at version 15 or 16; later calls return the same *Store. A store at
 // any other version is refused with ErrUnsupportedVersion.
 func (registry *Registry) Open(ctx context.Context, key string) (*Store, error) {
 	if !workspaceKeyPattern.MatchString(key) {

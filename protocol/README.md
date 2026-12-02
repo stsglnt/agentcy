@@ -187,16 +187,17 @@ remains valid and older shims receive unchanged v1 responses.
   read and wake only for the brief, their own tasks and replies, unassigned pool tasks, and leader
   or human lifecycle guidance; worker-to-worker `post` is rejected. Non-isolated conversations
   (`isolated: false`) stay byte-identical to v1.
-- `post` accepts optional `supersedes` (integer >= 1) naming an earlier message ID by the same
-  author in the same conversation. Catch-up reads (`after > 0`) and isolated reads omit superseded
-  messages. In an `isolated: true` conversation, a lead or co-lead may also post `kind: "task"`
-  with `due_minutes` and omit `to` to publish an unassigned pool task.
+- `post` accepts optional `supersedes` (integer >= 1). A note, question, or finding can replace
+  an earlier message of those kinds by the same author, in the same conversation, with the same
+  recipient. Catch-up reads (`after > 0`) and isolated reads omit validly replaced messages.
+  A lead or co-lead can post an unassigned pool task in an isolated conversation by setting
+  `kind: "task"` and `due_minutes` and omitting `to`.
 
 #### Additive member actions
 
 | Action | Fields | Operation |
 | --- | --- | --- |
-| `claim_task` | `workspace` (64-hex), `token` (required), optional `task_id` (int >= 1) | Atomically claim `task_id` (or the earliest open unassigned pool task when omitted) in an isolated conversation, recording an `accept` reply so the caller becomes the task owner. |
+| `claim_task` | `workspace` (64-hex), `token`, `submission_id`, optional `task_id` (int >= 1) | Claim the specified task or the earliest open pool task. The core records the `accept` reply and receipt together. Retry with the same `submission_id` and arguments to get the original receipt. |
 
 The shim and the fresh worker serve the MCP tool for `claim_task`, and the new `isolated` and `supersedes` tool arguments, from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json) and [mcp-tools.fresh-worker.additions.golden.json](mcp-tools.fresh-worker.additions.golden.json), appended to the recorded tool lists of both eras. `go test ./internal/shim` checks their limits against the wire limits.
 

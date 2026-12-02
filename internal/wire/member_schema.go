@@ -191,6 +191,7 @@ func (request *McpTaskCancel) schema() requestSchema {
 
 func (request *ClaimTask) schema() requestSchema {
 	fields := append(memberFields(&request.Workspace, &request.Token, request.Action()),
+		&textField{"submission_id", &request.SubmissionID, checkKey},
 		&omittedNullIntField{optionalIntField{"task_id", &request.TaskID, MessageRange}},
 	)
 	return requestSchema{title: "ClaimTask", fields: fields}

@@ -7,15 +7,14 @@ import (
 	"errors"
 )
 
-// SchemaVersion is the workspace store version this package opens. A version 15 store,
-// the last version the Python core wrote, migrates forward to it on open. Python
-// migrated versions 1 to 14 forward; the Go port refuses them (see the port plan,
-// assumption 1).
-const SchemaVersion = 16
+// SchemaVersion is the current workspace store version.
+const SchemaVersion = 17
 
-// pythonSchemaVersion is the version of workspaceSchema, which migrateToVersion16 then
-// brings to SchemaVersion.
-const pythonSchemaVersion = 15
+// The embedded Python schema and the first isolated conversation schema.
+const (
+	pythonSchemaVersion   = 15
+	isolatedSchemaVersion = 16
+)
 
 // LedgerSchemaVersion is the only token ledger version this package opens.
 const LedgerSchemaVersion = 1
@@ -92,3 +91,25 @@ func moveSideTable(ctx context.Context, tx *sql.Tx, table, copyRows string) erro
 	_, err := tx.ExecContext(ctx, "DROP TABLE "+table)
 	return err
 }
+
+// upgradeWorkspace runs the migrations after the workspace's recorded version.
+func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
+	if current < isolatedSchemaVersion {
+		if err := migrateToVersion16(ctx, tx); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, version17Changes)
+	return err
+}
+
+// Version 16 did not store the audience of lifecycle events. Use the best available
+// author role for those events. An unaddressed task was always a pool broadcast.
+const version17Changes = `ALTER TABLE message ADD COLUMN isolated_broadcast INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE submission ADD COLUMN claim_selector INTEGER;
+UPDATE message SET isolated_broadcast = 1
+WHERE recipient IS NULL
+  AND room IN (SELECT id FROM conversation WHERE isolated != 0)
+  AND (kind = 'task' OR (kind = 'event' AND author IN (
+	SELECT id FROM participant WHERE role IN (1, 2, 3)
+  )));`

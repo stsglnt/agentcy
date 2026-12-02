@@ -33,14 +33,20 @@ async def _verify_pool_task_claiming(
     assert status_before["isolated"] is True
     assert [t["id"] for t in status_before["unassigned_tasks"]] == [task_id]
 
-    claimed = await call(w1, "claim_task", token=w1_tok)
+    claimed = await call(w1, "claim_task", token=w1_tok, submission_id="worker-claim")
     assert claimed["claimed"] is True
     assert claimed["task_id"] == task_id
     assert claimed["owner"] == "Worker1"
 
+    assert claimed == await call(w1, "claim_task", token=w1_tok, submission_id="worker-claim")
+
     # Second worker cannot claim an already-claimed pool task.
-    await assert_tool_error(w2, "claim_task", "already claimed", token=w2_tok, task_id=task_id)
-    await assert_tool_error(w2, "claim_task", "No open unassigned tasks", token=w2_tok)
+    await assert_tool_error(
+        w2, "claim_task", "already claimed", token=w2_tok, submission_id="specific", task_id=task_id
+    )
+    await assert_tool_error(
+        w2, "claim_task", "No open unassigned tasks", token=w2_tok, submission_id="next"
+    )
     return task_id
 
 

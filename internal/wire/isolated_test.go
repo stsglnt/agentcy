@@ -106,19 +106,19 @@ func TestAdditiveFieldsOnExistingRequests(t *testing.T) {
 
 func TestClaimTaskDecodeAndValidation(t *testing.T) {
 	// ClaimTask without task_id, with task_id, and invalid inputs.
-	claimAny := `{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task"}`
+	claimAny := `{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","submission_id":"claim-1"}`
 	req, err := DecodeRequest([]byte(claimAny))
 	if err != nil {
 		t.Fatalf("decode claim_task: %v", err)
 	}
-	if req.(*ClaimTask).TaskID != nil {
-		t.Fatalf("expected no task_id, got %d", *req.(*ClaimTask).TaskID)
+	if claim := req.(*ClaimTask); claim.TaskID != nil || claim.SubmissionID != "claim-1" {
+		t.Fatalf("unexpected claim: %+v", claim)
 	}
 	if enc := Encode(req).Compact(); strings.Contains(enc, `"task_id"`) {
 		t.Fatalf("expected task_id omitted when absent, got %s", enc)
 	}
 
-	claimSpecific := `{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","task_id":9}`
+	claimSpecific := `{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","submission_id":"claim-1","task_id":9}`
 	req, err = DecodeRequest([]byte(claimSpecific))
 	if err != nil || req.(*ClaimTask).TaskID == nil || *req.(*ClaimTask).TaskID != 9 {
 		t.Fatalf("decode specific claim_task: req=%+v err=%v", req, err)
@@ -127,11 +127,13 @@ func TestClaimTaskDecodeAndValidation(t *testing.T) {
 		t.Fatalf("round-trip specific claim_task: %v", err)
 	}
 	for _, bad := range []string{
-		`{"workspace":"` + testIsolatedWorkspace + `","action":"claim_task"}`,
-		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","task_id":0}`,
-		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","task_id":-2}`,
-		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","task_id":"9"}`,
-		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","extra":true}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task"}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","submission_id":""}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","action":"claim_task","submission_id":"claim-1"}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","submission_id":"claim-1","task_id":0}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","submission_id":"claim-1","task_id":-2}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","submission_id":"claim-1","task_id":"9"}`,
+		`{"workspace":"` + testIsolatedWorkspace + `","token":"tok","action":"claim_task","submission_id":"claim-1","extra":true}`,
 	} {
 		if _, err := DecodeRequest([]byte(bad)); err == nil {
 			t.Errorf("claim_task should reject %s", bad)

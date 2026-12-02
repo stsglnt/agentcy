@@ -225,9 +225,10 @@ type McpTaskCancel struct {
 
 // ClaimTask atomically claims an unassigned pool task in an isolated conversation.
 type ClaimTask struct {
-	Workspace string
-	Token     string
-	TaskID    *int64
+	Workspace    string
+	Token        string
+	SubmissionID string
+	TaskID       *int64
 }
 
 // Action returns "create".

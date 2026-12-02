@@ -24,31 +24,6 @@ func roomHasSupersedes(ctx context.Context, tx *sql.Tx, room string) (bool, erro
 	return firstValueSet(ctx, tx, selectRoomHasSupersedes, room)
 }
 
-const selectSupersedesAuthor = `SELECT message.author FROM message WHERE message.room = ? AND message.id = ?`
-
-// validateSupersedes checks that an optional supersedes target exists in the member's
-// room and was authored by the same member.
-func validateSupersedes(ctx context.Context, tx *sql.Tx, member *participant, supersedes *int64) (sql.NullInt64, error) {
-	if supersedes == nil {
-		return sql.NullInt64{}, nil
-	}
-	if *supersedes <= 0 {
-		return sql.NullInt64{}, reject("Supersedes target must be a positive message ID")
-	}
-	var author int64
-	err := tx.QueryRowContext(ctx, selectSupersedesAuthor, member.Room, *supersedes).Scan(&author)
-	if errors.Is(err, sql.ErrNoRows) {
-		return sql.NullInt64{}, reject("Unknown supersedes target in this conversation")
-	}
-	if err != nil {
-		return sql.NullInt64{}, err
-	}
-	if author != member.ID {
-		return sql.NullInt64{}, reject("You can only supersede your own messages")
-	}
-	return sql.NullInt64{Int64: *supersedes, Valid: true}, nil
-}
-
 // validateIsolatedPost rejects worker-to-worker addressed posts in isolated rooms so
 // workers share findings through the knowledge base rather than peer chat.
 func validateIsolatedPost(ctx context.Context, tx *sql.Tx, member *participant, recipient sql.NullInt64) error {
@@ -90,34 +65,4 @@ func loadReadScope(ctx context.Context, tx *sql.Tx, room string, after int64) (r
 		}
 	}
 	return readScope{isolated: isolated, omitSuperseded: omitSuperseded}, nil
-}
-
-// maxManagers bounds the fixed-size manager ID array stored in readerFilter. A room holds
-// at most maxParticipants (17) non-human slots plus the human.
-const maxManagers = maxParticipants + 2
-
-const selectRoomManagers = `SELECT participant.id FROM participant
-WHERE participant.room = ? AND participant.role IN (?, ?, ?)
-ORDER BY participant.id`
-
-// roomManagerIDs loads the sorted IDs of all leaders and the human in room.
-func roomManagerIDs(ctx context.Context, tx *sql.Tx, room string) ([maxManagers]int64, error) {
-	var ids [maxManagers]int64
-	rows, err := tx.QueryContext(ctx, selectRoomManagers, room, roleLead, roleCoLead, roleHuman)
-	if err != nil {
-		return ids, err
-	}
-	defer rows.Close()
-	index := 0
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return ids, err
-		}
-		if index < len(ids) {
-			ids[index] = id
-			index++
-		}
-	}
-	return ids, rows.Err()
 }

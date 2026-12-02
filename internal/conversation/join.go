@@ -12,7 +12,7 @@ import (
 
 const selectInitialMessagesPrefix = `SELECT message.id, participant.label, message.body, message.kind, recipient.label AS "to", message.reply_to, message.due_minutes, participant.role AS author_role
 FROM message JOIN participant ON message.author = participant.id LEFT OUTER JOIN participant AS recipient ON message.recipient = recipient.id 
-WHERE message.room = ?`
+WHERE `
 
 // joinedMember is the new member that initialMessages records the first read for.
 type joinedMember struct {
@@ -63,19 +63,9 @@ func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member jo
 // initialMessagesQuery builds the join-time message query honoring isolated visibility
 // and supersedes compaction.
 func initialMessagesQuery(member joinedMember, scope readScope) (string, []any) {
-	query := selectInitialMessagesPrefix
-	arguments := []any{member.room}
-	if scope.isolated && !canManage(member.role) {
-		query += isolatedWorkerCatchUpFilter
-		arguments = append(arguments, member.id)
-		arguments = append(arguments, isolatedWakeArguments(member.id)...)
-	}
-	if scope.omitSuperseded {
-		query += notSupersededFilter
-	}
-	query += readOrder
-	arguments = append(arguments, pageSize+1, 0)
-	return query, arguments
+	reader := participant{Room: member.room, ID: member.id, Role: member.role}
+	filter, arguments := unreadFilter(&reader, 0, scope)
+	return selectInitialMessagesPrefix + filter + readOrder, append(arguments, pageSize+1, 0)
 }
 
 // queryMessageRows runs a message query. withFlags tells whether it also selects the
