@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -463,43 +464,31 @@ func kbDivider(title string, width int) string {
 	return borderStyle.Render("───") + headStyle.Render(label) + borderStyle.Render(strings.Repeat("─", fillWidth))
 }
 
-// kbTierBadgeText returns the canonical plain-text tier/status badge for a claim.
-func kbTierBadgeText(claim KBClaim) string {
+// kbTierLabel returns the tier or status badge text of a claim and the style to draw it in.
+// A contested or stale status wins over the tier.
+func kbTierLabel(claim KBClaim) (string, lipgloss.Style) {
 	switch claim.Status {
 	case "contested":
-		return "[CONTESTED]"
+		return "[CONTESTED]", warnStyle.Bold(true)
 	case "stale":
-		return "[STALE]"
+		return "[STALE]", warnStyle
 	}
 	switch claim.Tier {
 	case "pending_publish":
-		return "[PENDING MD]"
+		return "[PENDING MD]", accentStyle.Bold(true)
 	case "published":
-		return "[PUBLISHED]"
+		return "[PUBLISHED]", okStyle.Bold(true)
 	case "rejected":
-		return "[REJECTED]"
+		return "[REJECTED]", dimStyle
 	default:
-		return "[LIVE]"
+		return "[LIVE]", okStyle
 	}
 }
 
 // kbTierBadge renders a styled tier/status badge for a claim.
 func kbTierBadge(claim KBClaim) string {
-	label := kbTierBadgeText(claim)
-	switch label {
-	case "[CONTESTED]":
-		return warnStyle.Bold(true).Render(label)
-	case "[STALE]":
-		return warnStyle.Render(label)
-	case "[PENDING MD]":
-		return accentStyle.Bold(true).Render(label)
-	case "[PUBLISHED]":
-		return okStyle.Bold(true).Render(label)
-	case "[REJECTED]":
-		return dimStyle.Render(label)
-	default:
-		return okStyle.Render(label)
-	}
+	label, style := kbTierLabel(claim)
+	return style.Render(label)
 }
 
 // kbCitationSummary formats the primary verified file:line citation for a claim.
