@@ -60,28 +60,15 @@ type (
 
 // openKB opens the Knowledge Base screen and loads claims and open knowledge gaps.
 func (m model) openKB() (tea.Model, tea.Cmd) {
-	if m.screen != screenKB {
-		m.kb.returnTo = m.screen
-	}
-	m.screen = screenKB
-	m.chat.input.Blur()
+	m, m.kb.returnTo = m.enterScreen(screenKB, m.kb.returnTo)
 	m.search.input.Blur()
 	m.status = ""
-	m.resizeInputs()
 	return m.loadKB()
 }
 
 // closeKB returns to the chat or home screen that opened the Knowledge Base view.
 func (m model) closeKB() (tea.Model, tea.Cmd) {
-	if m.kb.returnTo == screenChat && m.chat.id != "" {
-		m.screen = screenChat
-		var refresh tea.Cmd
-		m, refresh = m.refreshChat()
-		next, focusCmd := m.setChatFocus(m.chat.focus)
-		return next, tea.Batch(focusCmd, refresh, m.loadList())
-	}
-	m.screen = screenHome
-	return m, m.loadList()
+	return m.leaveScreen(m.kb.returnTo)
 }
 
 // loadKB fetches the repository's claims and knowledge gaps unless a fetch is in flight.

@@ -43,19 +43,32 @@ func newSearch() searchState {
 
 // openSearch shows the search box in the center and keeps the last results.
 func (m model) openSearch() (tea.Model, tea.Cmd) {
-	if m.screen != screenSearch {
-		m.search.returnTo = m.screen
-	}
-	m.screen = screenSearch
-	m.chat.input.Blur()
-	m.resizeInputs()
+	m, m.search.returnTo = m.enterScreen(screenSearch, m.search.returnTo)
 	return m, m.search.input.Focus()
 }
 
 // closeSearch goes back to the chat list or the open chat.
 func (m model) closeSearch() (tea.Model, tea.Cmd) {
 	m.search.input.Blur()
-	if m.search.returnTo == screenChat && m.chat.id != "" {
+	return m.leaveScreen(m.search.returnTo)
+}
+
+// enterScreen shows a full center screen and blurs the chat input. It returns the screen
+// to go back to: the current one, or returnTo when target already shows.
+func (m model) enterScreen(target screen, returnTo screen) (model, screen) {
+	if m.screen != target {
+		returnTo = m.screen
+	}
+	m.screen = target
+	m.chat.input.Blur()
+	m.resizeInputs()
+	return m, returnTo
+}
+
+// leaveScreen goes back to the open chat when returnTo is the chat screen, or else to the
+// chat list.
+func (m model) leaveScreen(returnTo screen) (tea.Model, tea.Cmd) {
+	if returnTo == screenChat && m.chat.id != "" {
 		m.screen = screenChat
 		var refresh tea.Cmd
 		m, refresh = m.refreshChat()
