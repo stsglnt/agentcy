@@ -201,16 +201,12 @@ func (handler *Handler) OpenWait(ctx context.Context, request *wire.Read, now ti
 // (read_page in concurrency.py). The filter describes the reader as it read the page.
 func (handler *Handler) ReadPage(ctx context.Context, request *wire.Read, now time.Time) (core.WaitPage, error) {
 	var waitPage core.WaitPage
-	var room string
-	var memberID int64
 	_, err := handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 		member, err := refreshParticipant(ctx, tx, request.Token, true, now.Unix())
 		if err != nil {
 			return wire.Value{}, err
 		}
-		room = member.Room
-		memberID = member.ID
-		page, _, err := readPage(ctx, tx, member, request.After)
+		page, _, err := readPage(ctx, tx, member, request.After, handler.kbDeltas(request.Workspace))
 		if err != nil {
 			return wire.Value{}, err
 		}
@@ -225,34 +221,21 @@ func (handler *Handler) ReadPage(ctx context.Context, request *wire.Read, now ti
 	if err != nil {
 		return core.WaitPage{}, err
 	}
-	if isIsolatedPage(waitPage.Page) {
-		handler.attachKBDeltas(ctx, kbDeltaOptions{
-			workspace: request.Workspace, room: room, memberID: memberID,
-			reset: request.After == 0, advance: false,
-		}, waitPage.Page)
-	}
 	return waitPage, nil
 }
 
 // RecordDelivery records the estimated input tokens of a page that a waiting read
 // delivers (_record_delivered_usage in concurrency.py).
 func (handler *Handler) RecordDelivery(ctx context.Context, request *wire.Read, page wire.Value, now time.Time) error {
-	var room string
-	var memberID int64
 	_, err := handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		var recordErr error
-		room, memberID, recordErr = handler.recordDelivery(ctx, tx, request, page, now.Unix())
-		return wire.Value{}, recordErr
+		return wire.Value{}, handler.recordDelivery(ctx, tx, request, page, now.Unix())
 	})
-	if err == nil {
-		handler.advanceKBCursorFromPage(request.Workspace, room, memberID, page)
-	}
 	return err
 }
 
-// recordDelivery records the estimated input tokens of a delivered page in tx and
-// returns the authenticated member's room and ID.
-func (handler *Handler) recordDelivery(ctx context.Context, tx *sql.Tx, request *wire.Read, page wire.Value, now int64) (string, int64, error) {
+// recordDelivery records the estimated input tokens and the kb_deltas of a delivered
+// page in tx.
+func (handler *Handler) recordDelivery(ctx context.Context, tx *sql.Tx, request *wire.Read, page wire.Value, now int64) error {
 	messages, _ := page.Get("messages")
 	bodies := make([]string, 0, len(messages.Items))
 	for _, message := range messages.Items {
@@ -262,10 +245,13 @@ func (handler *Handler) recordDelivery(ctx context.Context, tx *sql.Tx, request 
 	brief, _ := page.Get("brief")
 	member, err := authenticate(ctx, tx, request.Token)
 	if err != nil {
-		return "", 0, err
+		return err
 	}
 	scope := writeScope{tx: tx, book: handler.book, workspace: request.Workspace, now: now}
-	return member.Room, member.ID, recordReadUsage(ctx, scope, member, bodies, brief.StringOf())
+	if err := recordReadUsage(ctx, scope, member, bodies, brief.StringOf()); err != nil {
+		return err
+	}
+	return recordKBDelivery(ctx, tx, member.ID, page)
 }
 
 // FinishListen records the delivery of a listen's page, when deliver is true, and
@@ -274,34 +260,28 @@ func (handler *Handler) recordDelivery(ctx context.Context, tx *sql.Tx, request 
 // reflect the delivered page.
 func (handler *Handler) FinishListen(ctx context.Context, request *wire.Read, page wire.Value, deliver bool, now time.Time) (wire.Value, error) {
 	unix := now.Unix()
-	var room string
-	var memberID int64
 	if !deliver {
-		res, err := handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+		return handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 			member, err := refreshParticipant(ctx, tx, request.Token, true, unix)
 			if err != nil {
 				return wire.Value{}, err
 			}
-			room, memberID = member.Room, member.ID
+			if err := recordKBDelivery(ctx, tx, member.ID, page); err != nil {
+				return wire.Value{}, err
+			}
 			current, err := status(ctx, tx, handler.book, member, unix)
 			return current.value, err
 		})
-		if err == nil {
-			handler.advanceKBCursorFromPage(request.Workspace, room, memberID, page)
-		}
-		return res, err
 	}
 	if _, err := handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		var recordErr error
-		if room, memberID, recordErr = handler.recordDelivery(ctx, tx, request, page, unix); recordErr != nil {
-			return wire.Value{}, recordErr
+		if err := handler.recordDelivery(ctx, tx, request, page, unix); err != nil {
+			return wire.Value{}, err
 		}
 		_, err := refreshParticipant(ctx, tx, request.Token, true, unix)
 		return wire.Value{}, err
 	}); err != nil {
 		return wire.Value{}, err
 	}
-	handler.advanceKBCursorFromPage(request.Workspace, room, memberID, page)
 	return handler.readResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 		member, err := authenticate(ctx, tx, request.Token)
 		if err != nil {

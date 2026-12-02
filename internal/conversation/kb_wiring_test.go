@@ -522,6 +522,83 @@ func TestIsolatedModeWiringAndKBDeltas(t *testing.T) {
 	}
 }
 
+// deltaClaimCount returns the number of claims in a response's kb_deltas, or -1 when it
+// has none.
+func deltaClaimCount(result wire.Value) int {
+	deltas, found := result.Get("kb_deltas")
+	if !found {
+		return -1
+	}
+	claims, _ := deltas.Get("claims")
+	return len(claims.Items)
+}
+
+func TestKBDeltaCursorIsDurableAndAdvancesOnDelivery(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	handler, shared := newKBTestHandler(t)
+	now := time.Unix(startUnix, 0)
+	repoDir, repoKey := makeKBTestRepo(t, "repo-cursor", map[string]string{
+		"main.go": "package main\nconst Port = 8080\nconst Mode = \"strict\"\n",
+	})
+	recordClaim := func(handler *Handler, submission, excerpt string, line int64) {
+		t.Helper()
+		if _, err := handler.Member(ctx, &wire.RecordFinding{
+			Workspace: repoKey, Directory: repoDir, SubmissionID: submission, Scope: "server", Kind: "fact",
+			Claim:    "Server setting " + submission,
+			Evidence: []wire.FindingEvidence{{Path: "main.go", StartLine: line, EndLine: line, Excerpt: excerpt}},
+		}, now); err != nil {
+			t.Fatalf("RecordFinding %s: %v", submission, err)
+		}
+	}
+	recordClaim(handler, "claim-1", "const Port = 8080", 2)
+	created := mustMember(t, handler, &wire.Create{
+		Workspace: repoKey, Brief: "Isolated", Initiator: "Lead", Invitees: []wire.Slot{{Name: "Alice"}}, Isolated: true,
+	}, startUnix)
+	joined := mustMember(t, handler, &wire.Join{Workspace: repoKey, Code: text(created.Result, "invitations", "Alice")}, startUnix)
+	alice := text(joined.Result, "token")
+	read := func(handler *Handler, after int64) wire.Value {
+		t.Helper()
+		return mustMember(t, handler, &wire.Read{Workspace: repoKey, Token: alice, After: after}, startUnix).Result
+	}
+
+	if got := deltaClaimCount(read(handler, 0)); got != 1 {
+		t.Fatalf("first read kb_deltas claims = %d, want 1", got)
+	}
+	// A restarted daemon has no in-memory state, so the cursor must come from the store.
+	restarted := NewHandler(shared, os.Environ(), nil)
+	if got := deltaClaimCount(read(restarted, 1)); got != -1 {
+		t.Fatalf("read after a restart repeated delivered kb_deltas (%d claims)", got)
+	}
+
+	// A waiting read's page does not advance the cursor until its delivery is recorded.
+	recordClaim(restarted, "claim-2", `const Mode = "strict"`, 3)
+	request := &wire.Read{Workspace: repoKey, Token: alice, After: 1}
+	for range 2 {
+		page, err := restarted.ReadPage(ctx, request, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := deltaClaimCount(page.Page); got != 1 {
+			t.Fatalf("undelivered page kb_deltas claims = %d, want 1", got)
+		}
+	}
+	page, err := restarted.ReadPage(ctx, request, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := restarted.RecordDelivery(ctx, request, page.Page, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := deltaClaimCount(read(restarted, 1)); got != -1 {
+		t.Fatalf("read after a recorded delivery repeated kb_deltas (%d claims)", got)
+	}
+	// A read from cursor zero sends every delta again.
+	if got := deltaClaimCount(read(restarted, 0)); got != 2 {
+		t.Fatalf("reset read kb_deltas claims = %d, want 2", got)
+	}
+}
+
 func TestAutoRecoverPublicationsOnCheckoutAccess(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

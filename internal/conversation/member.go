@@ -143,7 +143,6 @@ func describeParticipantRequest(request wire.Request) participantMeta {
 func (handler *Handler) participantRequest(ctx context.Context, request wire.Request, now int64) (core.Outcome, error) {
 	meta := describeParticipantRequest(request)
 	var room string
-	var memberID int64
 	var added []core.Message
 	var roundReleased bool
 	var revoked []core.SessionTarget
@@ -154,7 +153,6 @@ func (handler *Handler) participantRequest(ctx context.Context, request wire.Req
 			return wire.Value{}, err
 		}
 		room = member.Room
-		memberID = member.ID
 		roundReleased = released
 		targeted = targeted && !released
 		if !targeted {
@@ -177,7 +175,6 @@ func (handler *Handler) participantRequest(ctx context.Context, request wire.Req
 	if err != nil {
 		return core.Outcome{}, err
 	}
-	handler.maybeAttachReadDeltas(ctx, meta.workspace, room, memberID, request, result)
 	outcome := core.Outcome{Result: result, RevokeSessions: revoked}
 	changed := core.Room{Workspace: meta.workspace, Conversation: room}
 	switch {
@@ -232,7 +229,7 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		})
 		return res, nil, err
 	case *wire.Read:
-		res, err := read(ctx, tx, handler.book, member, typed, now)
+		res, err := handler.read(ctx, tx, member, typed, now)
 		return res, nil, err
 	case *wire.Close:
 		res, err := closeConversation(ctx, tx, member, typed.Summary, now)

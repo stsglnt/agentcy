@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"path/filepath"
 	"sync"
 
@@ -18,31 +19,18 @@ import (
 // different workspace or is not an absolute path.
 const kbCheckoutOutsideWorkspace = "Checkout directory is outside the requested workspace"
 
-// maxTrackedKBCursors bounds in-memory per-participant KB delta cursors in a long-lived
-// daemon.
-const maxTrackedKBCursors = 1024
+// maxTrackedKBRecoveries bounds the publication recovery flags of a long-lived daemon.
+const maxTrackedKBRecoveries = 1024
 
-// kbCursorKey identifies one participant's incremental KB delta cursor inside a room.
-type kbCursorKey struct {
-	workspace string
-	room      string
-	memberID  int64
-}
-
-// kbState holds process-local publication recovery flags and per-participant KB delta
-// cursors for isolated rooms.
+// kbState holds the process-local publication recovery flags.
 type kbState struct {
 	mu        sync.Mutex
 	recovered map[string]bool
-	cursors   map[kbCursorKey]int64
 }
 
 // newKBState initializes empty knowledge-base daemon state.
 func newKBState() *kbState {
-	return &kbState{
-		recovered: map[string]bool{},
-		cursors:   map[kbCursorKey]int64{},
-	}
+	return &kbState{recovered: map[string]bool{}}
 }
 
 // claimRecovery marks (workspace, rootPath) as needing recovery once per daemon lifetime.
@@ -53,34 +41,11 @@ func (state *kbState) claimRecovery(workspace, rootPath string) bool {
 	if state.recovered[key] {
 		return false
 	}
-	if len(state.recovered) >= maxTrackedKBCursors {
+	if len(state.recovered) >= maxTrackedKBRecoveries {
 		clear(state.recovered)
 	}
 	state.recovered[key] = true
 	return true
-}
-
-// cursor returns the last delivered KB sequence number for key (0 if unseen).
-func (state *kbState) cursor(key kbCursorKey) int64 {
-	state.mu.Lock()
-	defer state.mu.Unlock()
-	return state.cursors[key]
-}
-
-// advance updates key's delivered KB sequence number monotonically.
-func (state *kbState) advance(key kbCursorKey, seq int64) {
-	if seq <= 0 {
-		return
-	}
-	state.mu.Lock()
-	defer state.mu.Unlock()
-	if current, exists := state.cursors[key]; exists && current >= seq {
-		return
-	}
-	if _, exists := state.cursors[key]; !exists && len(state.cursors) >= maxTrackedKBCursors {
-		clear(state.cursors)
-	}
-	state.cursors[key] = seq
 }
 
 // checkKBCheckout verifies directory is an absolute existing path whose workspace key
@@ -200,18 +165,6 @@ func (handler *Handler) dispatchOperatorKB(ctx context.Context, request wire.Ope
 	}
 	out, err := handler.operatorKB(ctx, workspace, dir, request, now)
 	return out, true, err
-}
-
-// maybeAttachReadDeltas piggybacks kb_deltas onto an isolated non-waiting Read result.
-func (handler *Handler) maybeAttachReadDeltas(ctx context.Context, workspace, room string, memberID int64, request wire.Request, result wire.Value) {
-	readReq, isRead := request.(*wire.Read)
-	if !isRead || !isIsolatedPage(result) {
-		return
-	}
-	handler.attachKBDeltas(ctx, kbDeltaOptions{
-		workspace: workspace, room: room, memberID: memberID,
-		reset: readReq.After == 0, advance: true,
-	}, result)
 }
 
 // memberRecordFinding verifies evidence and records a Tier 1 or pending Tier 2 finding.
@@ -370,61 +323,65 @@ func (handler *Handler) operatorRepoGroup(ctx context.Context, repo memory.Repo,
 	return grouped.ToWire(), err
 }
 
-// kbDeltaOptions identifies the participant and cursor policy for attaching kb_deltas.
-type kbDeltaOptions struct {
+// kbDeltas attaches the knowledge base deltas of one workspace to the responses of
+// isolated rooms. The zero value attaches nothing.
+type kbDeltas struct {
+	memory    *memory.Service
+	logger    *log.Logger
 	workspace string
-	room      string
-	memberID  int64
-	reset     bool
-	advance   bool
 }
 
-// attachKBDeltas piggybacks incremental KB claims and open gaps onto an isolated-mode
-// read, listen, or claim_task response. Non-isolated responses never call this helper.
-func (handler *Handler) attachKBDeltas(ctx context.Context, opts kbDeltaOptions, target wire.Value) {
-	if handler.memory == nil || opts.workspace == "" || opts.room == "" || opts.memberID <= 0 {
-		return
+// kbDeltas returns the knowledge base delta source of workspace.
+func (handler *Handler) kbDeltas(workspace string) kbDeltas {
+	return kbDeltas{memory: handler.memory, logger: handler.logger, workspace: workspace}
+}
+
+const selectKBDeliveredSeq = `SELECT participant.kb_delivered_seq FROM participant WHERE participant.id = ?`
+
+// attach adds to page the kb_deltas that member has not been delivered yet: new, stale,
+// or contested claims and open gaps after the member's delivered sequence, or all of
+// them when reset is set (a read from cursor zero). Only isolated read, listen, and
+// claim_task responses call it. A failed knowledge base lookup is logged and leaves the
+// page without deltas.
+func (deltas kbDeltas) attach(ctx context.Context, tx *sql.Tx, member *participant, reset bool, page wire.Value) error {
+	if deltas.memory == nil {
+		return nil
 	}
-	key := kbCursorKey{workspace: opts.workspace, room: opts.room, memberID: opts.memberID}
 	afterSeq := int64(0)
-	if !opts.reset {
-		afterSeq = handler.kb.cursor(key)
+	if !reset {
+		if err := tx.QueryRowContext(ctx, selectKBDeliveredSeq, member.ID).Scan(&afterSeq); err != nil {
+			return err
+		}
 	}
-	delta, err := handler.memory.DeltasSince(ctx, opts.workspace, afterSeq)
-	if err != nil || delta.IsEmpty() {
-		return
+	delta, err := deltas.memory.DeltasSince(ctx, deltas.workspace, afterSeq)
+	if err != nil {
+		deltas.logger.Printf("knowledge base deltas failed for %s: %v", deltas.workspace, err)
+		return nil
 	}
-	target.Set("kb_deltas", delta.ToWire())
-	if opts.advance {
-		handler.kb.advance(key, delta.LatestSeq)
+	if !delta.IsEmpty() {
+		page.Set("kb_deltas", delta.ToWire())
 	}
+	return nil
 }
 
-// advanceKBCursorFromPage advances a participant's KB cursor when a delivered waiting
-// page carried kb_deltas.
-func (handler *Handler) advanceKBCursorFromPage(workspace, room string, memberID int64, page wire.Value) {
-	if workspace == "" || room == "" || memberID <= 0 {
-		return
-	}
-	deltas, ok := page.Get("kb_deltas")
-	if !ok {
-		return
-	}
-	latest, ok := deltas.Get("latest_seq")
-	if !ok {
-		return
-	}
-	seq, ok := latest.IntOf()
-	if !ok {
-		return
-	}
-	handler.kb.advance(kbCursorKey{workspace: workspace, room: room, memberID: memberID}, seq)
-}
+const advanceKBDeliveredSeq = `UPDATE participant SET kb_delivered_seq = ? WHERE participant.id = ? AND participant.kb_delivered_seq < ?`
 
-// isIsolatedPage reports whether a read page carries isolated: true.
-func isIsolatedPage(page wire.Value) bool {
-	value, ok := page.Get("isolated")
-	return ok && value.Truthy()
+// recordKBDelivery moves a member's delivered delta sequence forward to the latest_seq
+// of the kb_deltas on page, in the write transaction that records the page's delivery.
+// The delivered page is the only record of which deltas the member received, because a
+// waiting read builds its page in one transaction and records the delivery in another.
+func recordKBDelivery(ctx context.Context, tx *sql.Tx, memberID int64, page wire.Value) error {
+	deltas, found := page.Get("kb_deltas")
+	if !found {
+		return nil
+	}
+	latest, _ := deltas.Get("latest_seq")
+	seq, isInteger := latest.IntOf()
+	if !isInteger || seq <= 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, advanceKBDeliveredSeq, seq, memberID, seq)
+	return err
 }
 
 // toMemoryEvidence converts validated wire evidence items to memory engine inputs.

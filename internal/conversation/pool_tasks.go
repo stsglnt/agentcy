@@ -34,8 +34,6 @@ func (handler *Handler) ClaimTask(ctx context.Context, workspace, token string, 
 		return core.Outcome{}, reject("Task ID must be a positive integer")
 	}
 	var room string
-	var memberID int64
-	var isolated bool
 	var added []core.Message
 	var roundReleased bool
 	result, err := handler.writeResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
@@ -44,30 +42,36 @@ func (handler *Handler) ClaimTask(ctx context.Context, workspace, token string, 
 			return wire.Value{}, err
 		}
 		room = member.Room
-		memberID = member.ID
 		roundReleased = released
-		if isolated, err = IsRoomIsolated(ctx, tx, member.Room); err != nil {
-			return wire.Value{}, err
-		}
 		scope := writeScope{tx: tx, book: handler.book, workspace: workspace, now: now}
 		res, msgs, err := claimTaskInTx(ctx, scope, member, taskID, !released)
+		if err != nil {
+			return wire.Value{}, err
+		}
 		added = msgs
-		return res, err
+		return res, handler.deliverClaimKBDeltas(ctx, tx, workspace, member, res)
 	})
 	if err != nil {
 		return core.Outcome{}, err
-	}
-	if isolated {
-		handler.attachKBDeltas(ctx, kbDeltaOptions{
-			workspace: workspace, room: room, memberID: memberID,
-			reset: false, advance: true,
-		}, result)
 	}
 	outcome := claimOutcome(workspace, room, result, added, roundReleased)
 	if len(outcome.Notify) > 0 || len(outcome.Added) > 0 {
 		handler.wakeFreshRuns(workspace)
 	}
 	return outcome, nil
+}
+
+// deliverClaimKBDeltas attaches the undelivered kb_deltas to the claim result of an
+// isolated room and records their delivery.
+func (handler *Handler) deliverClaimKBDeltas(ctx context.Context, tx *sql.Tx, workspace string, member *participant, result wire.Value) error {
+	isolated, err := IsRoomIsolated(ctx, tx, member.Room)
+	if err != nil || !isolated {
+		return err
+	}
+	if err := handler.kbDeltas(workspace).attach(ctx, tx, member, false, result); err != nil {
+		return err
+	}
+	return recordKBDelivery(ctx, tx, member.ID, result)
 }
 
 // claimOutcome constructs the daemon wake outcome for a committed task claim.
