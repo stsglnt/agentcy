@@ -562,9 +562,9 @@ func TestAutoRecoverPublicationsOnCheckoutAccess(t *testing.T) {
 	}
 	if err := kbStore.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO publication_journal (claim_id, repo_key, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
-			 VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
-			claimID, repoKey, "README.md", hex.EncodeToString(baseSum[:]), hex.EncodeToString(intendedSum[:]), intended, startUnix, startUnix,
+			`INSERT INTO publication_journal (claim_id, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
+			 VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
+			claimID, "README.md", hex.EncodeToString(baseSum[:]), hex.EncodeToString(intendedSum[:]), intended, startUnix, startUnix,
 		)
 		return err
 	}); err != nil {

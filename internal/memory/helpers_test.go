@@ -31,6 +31,23 @@ func newTestEnv(t *testing.T) (*store.Store, *Service) {
 	return kbStore, NewService(registry, os.Environ())
 }
 
+// enrollTestRepo enrolls the checkout root under key and returns its Repo.
+func enrollTestRepo(t *testing.T, svc *Service, key, root string) Repo {
+	t.Helper()
+	repo, err := svc.EnrollRepo(context.Background(), key, root, 1)
+	if err != nil {
+		t.Fatalf("EnrollRepo: %v", err)
+	}
+	return repo
+}
+
+// groupTestRepo enrolls the checkout root under key and assigns it to group.
+func groupTestRepo(t *testing.T, svc *Service, key, root, group string, now int64) (Repo, error) {
+	t.Helper()
+	enrollTestRepo(t, svc, key, root)
+	return svc.SetRepoGroup(context.Background(), key, group, now)
+}
+
 // makeTestRepo creates a temp repository directory with initial relative files and
 // returns its repoKey (64-hex) and directory path.
 func makeTestRepo(t *testing.T, name string, files map[string]string) (string, string) {

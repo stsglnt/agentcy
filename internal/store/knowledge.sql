@@ -15,7 +15,6 @@ CREATE TABLE claim (
 	seq INTEGER PRIMARY KEY AUTOINCREMENT,
 	id VARCHAR NOT NULL UNIQUE,
 	repo_key VARCHAR NOT NULL,
-	group_name VARCHAR NOT NULL DEFAULT '',
 	scope VARCHAR NOT NULL,
 	kind VARCHAR NOT NULL CHECK (kind IN ('fact', 'contract', 'decision')),
 	tier VARCHAR NOT NULL CHECK (tier IN ('live_verified', 'pending_publish', 'published', 'rejected')),
@@ -24,8 +23,8 @@ CREATE TABLE claim (
 	author_label VARCHAR NOT NULL,
 	room_id VARCHAR NOT NULL DEFAULT '',
 	submission_key VARCHAR NOT NULL DEFAULT '',
-	supersedes_id VARCHAR NOT NULL DEFAULT '',
-	contradicts_id VARCHAR NOT NULL DEFAULT '',
+	supersedes_id VARCHAR REFERENCES claim (id),
+	contradicts_id VARCHAR REFERENCES claim (id),
 	target_path VARCHAR NOT NULL DEFAULT '',
 	created INTEGER NOT NULL,
 	updated INTEGER NOT NULL,
@@ -33,13 +32,11 @@ CREATE TABLE claim (
 );
 CREATE UNIQUE INDEX claim_submission_unique ON claim (repo_key, author_label, submission_key) WHERE submission_key != '';
 CREATE INDEX claim_repo_seq ON claim (repo_key, seq);
-CREATE INDEX claim_group_seq ON claim (group_name, seq);
 CREATE INDEX claim_tier_status ON claim (tier, status);
 
 CREATE TABLE claim_evidence (
 	claim_id VARCHAR NOT NULL,
 	ord INTEGER NOT NULL,
-	repo_key VARCHAR NOT NULL,
 	rel_path VARCHAR NOT NULL,
 	start_line INTEGER NOT NULL,
 	end_line INTEGER NOT NULL,
@@ -51,17 +48,15 @@ CREATE TABLE claim_evidence (
 	PRIMARY KEY (claim_id, ord),
 	FOREIGN KEY (claim_id) REFERENCES claim (id) ON DELETE CASCADE
 );
-CREATE INDEX claim_evidence_repo_path ON claim_evidence (repo_key, rel_path);
 
 CREATE TABLE knowledge_gap (
 	seq INTEGER PRIMARY KEY AUTOINCREMENT,
 	id VARCHAR NOT NULL UNIQUE,
 	target_repo_key VARCHAR NOT NULL,
-	group_name VARCHAR NOT NULL DEFAULT '',
 	scope VARCHAR NOT NULL DEFAULT '',
 	question VARCHAR NOT NULL,
 	status VARCHAR NOT NULL CHECK (status IN ('open', 'resolved')),
-	resolved_by_claim_id VARCHAR NOT NULL DEFAULT '',
+	resolved_by_claim_id VARCHAR REFERENCES claim (id),
 	requester_room VARCHAR NOT NULL DEFAULT '',
 	requester_label VARCHAR NOT NULL DEFAULT '',
 	submission_key VARCHAR NOT NULL DEFAULT '',
@@ -70,12 +65,10 @@ CREATE TABLE knowledge_gap (
 );
 CREATE UNIQUE INDEX knowledge_gap_submission_unique ON knowledge_gap (target_repo_key, requester_label, submission_key) WHERE submission_key != '';
 CREATE INDEX knowledge_gap_target_status ON knowledge_gap (target_repo_key, status, seq);
-CREATE INDEX knowledge_gap_group_status ON knowledge_gap (group_name, status, seq);
 
 CREATE TABLE publication_journal (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	claim_id VARCHAR NOT NULL,
-	repo_key VARCHAR NOT NULL,
 	target_path VARCHAR NOT NULL,
 	base_sha256 VARCHAR NOT NULL,
 	intended_sha256 VARCHAR NOT NULL,
@@ -85,28 +78,29 @@ CREATE TABLE publication_journal (
 	updated INTEGER NOT NULL,
 	FOREIGN KEY (claim_id) REFERENCES claim (id)
 );
-CREATE INDEX publication_journal_repo_state ON publication_journal (repo_key, state, id);
+CREATE INDEX publication_journal_state ON publication_journal (state, id);
 CREATE INDEX publication_journal_claim ON publication_journal (claim_id);
 
 CREATE VIRTUAL TABLE claim_fts USING fts5(
 	claim_text,
 	scope,
 	kind,
-	claim_id UNINDEXED,
-	repo_key UNINDEXED,
-	group_name UNINDEXED
+	content='claim',
+	content_rowid='seq'
 );
 CREATE TRIGGER claim_fts_insert AFTER INSERT ON claim BEGIN
-	INSERT INTO claim_fts (rowid, claim_text, scope, kind, claim_id, repo_key, group_name)
-	VALUES (new.seq, new.claim_text, new.scope, new.kind, new.id, new.repo_key, new.group_name);
+	INSERT INTO claim_fts (rowid, claim_text, scope, kind)
+	VALUES (new.seq, new.claim_text, new.scope, new.kind);
 END;
-CREATE TRIGGER claim_fts_update AFTER UPDATE OF claim_text, scope, kind, group_name ON claim BEGIN
-	DELETE FROM claim_fts WHERE rowid = old.seq;
-	INSERT INTO claim_fts (rowid, claim_text, scope, kind, claim_id, repo_key, group_name)
-	VALUES (new.seq, new.claim_text, new.scope, new.kind, new.id, new.repo_key, new.group_name);
+CREATE TRIGGER claim_fts_update AFTER UPDATE OF claim_text, scope, kind ON claim BEGIN
+	INSERT INTO claim_fts (claim_fts, rowid, claim_text, scope, kind)
+	VALUES ('delete', old.seq, old.claim_text, old.scope, old.kind);
+	INSERT INTO claim_fts (rowid, claim_text, scope, kind)
+	VALUES (new.seq, new.claim_text, new.scope, new.kind);
 END;
 CREATE TRIGGER claim_fts_delete AFTER DELETE ON claim BEGIN
-	DELETE FROM claim_fts WHERE rowid = old.seq;
+	INSERT INTO claim_fts (claim_fts, rowid, claim_text, scope, kind)
+	VALUES ('delete', old.seq, old.claim_text, old.scope, old.kind);
 END;
 
 CREATE TABLE markdown_file (

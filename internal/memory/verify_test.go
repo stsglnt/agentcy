@@ -57,7 +57,7 @@ func TestVerifyEvidenceSubMillisecondAndMismatch(t *testing.T) {
 func TestRecordFindingIdempotencySupersedesContradictsAndGitHead(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	kbStore, _ := newTestEnv(t)
+	_, svc := newTestEnv(t)
 
 	key, root := makeTestRepo(t, "git-repo", map[string]string{
 		"retry.go": "package retry\nconst MaxAttempts = 3\nconst BackoffMS = 500\n",
@@ -65,11 +65,10 @@ func TestRecordFindingIdempotencySupersedesContradictsAndGitHead(t *testing.T) {
 	initTestGitRepo(t, root)
 
 	// First finding resolves git HEAD automatically.
-	first, err := RecordFinding(ctx, kbStore, RecordFindingRequest{
-		RepoKey:       key,
-		RootPath:      root,
+	first, err := svc.RecordFinding(ctx, RecordFindingRequest{
+		Repo:          enrollTestRepo(t, svc, key, root),
 		Scope:         "retry/policy",
-		Kind:          KindFact,
+		Kind:          "fact",
 		ClaimText:     "Max retry attempts is 3",
 		AuthorLabel:   "alice",
 		RoomID:        "room_1",
@@ -93,11 +92,10 @@ func TestRecordFindingIdempotencySupersedesContradictsAndGitHead(t *testing.T) {
 	}
 
 	// Exact retry returns idempotent hit.
-	dup, err := RecordFinding(ctx, kbStore, RecordFindingRequest{
-		RepoKey:       key,
-		RootPath:      root,
+	dup, err := svc.RecordFinding(ctx, RecordFindingRequest{
+		Repo:          enrollTestRepo(t, svc, key, root),
 		Scope:         "retry/policy",
-		Kind:          KindFact,
+		Kind:          "fact",
 		ClaimText:     "Max retry attempts is 3",
 		AuthorLabel:   "alice",
 		SubmissionKey: "sub-1",
@@ -114,11 +112,10 @@ func TestRecordFindingIdempotencySupersedesContradictsAndGitHead(t *testing.T) {
 	}
 
 	// Reusing submission_key with different text fails with ErrSubmissionConflict.
-	_, err = RecordFinding(ctx, kbStore, RecordFindingRequest{
-		RepoKey:       key,
-		RootPath:      root,
+	_, err = svc.RecordFinding(ctx, RecordFindingRequest{
+		Repo:          enrollTestRepo(t, svc, key, root),
 		Scope:         "retry/policy",
-		Kind:          KindFact,
+		Kind:          "fact",
 		ClaimText:     "Different claim text",
 		AuthorLabel:   "alice",
 		SubmissionKey: "sub-1",
@@ -135,11 +132,10 @@ func TestRecordFindingIdempotencySupersedesContradictsAndGitHead(t *testing.T) {
 	}
 
 	// Contradicting claim marks target contested.
-	contra, err := RecordFinding(ctx, kbStore, RecordFindingRequest{
-		RepoKey:       key,
-		RootPath:      root,
+	contra, err := svc.RecordFinding(ctx, RecordFindingRequest{
+		Repo:          enrollTestRepo(t, svc, key, root),
 		Scope:         "retry/policy",
-		Kind:          KindFact,
+		Kind:          "fact",
 		ClaimText:     "Backoff is 500ms not instant",
 		AuthorLabel:   "bob",
 		ContradictsID: first.Claim.ID,
@@ -154,7 +150,7 @@ func TestRecordFindingIdempotencySupersedesContradictsAndGitHead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("contradicting RecordFinding: %v", err)
 	}
-	listed, err := ListKB(ctx, kbStore, ListKBRequest{RepoKey: key, IncludeStale: true, Now: 1004})
+	listed, err := svc.ListKB(ctx, ListKBRequest{RepoKey: key, IncludeStale: true, Now: 1004})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,11 +159,10 @@ func TestRecordFindingIdempotencySupersedesContradictsAndGitHead(t *testing.T) {
 	}
 
 	// Superseding claim marks old claim stale.
-	if _, err := RecordFinding(ctx, kbStore, RecordFindingRequest{
-		RepoKey:      key,
-		RootPath:     root,
+	if _, err := svc.RecordFinding(ctx, RecordFindingRequest{
+		Repo:         enrollTestRepo(t, svc, key, root),
 		Scope:        "retry/policy",
-		Kind:         KindFact,
+		Kind:         "fact",
 		ClaimText:    "Backoff constant is explicitly 500ms",
 		AuthorLabel:  "carol",
 		SupersedesID: contra.Claim.ID,
@@ -181,7 +176,7 @@ func TestRecordFindingIdempotencySupersedesContradictsAndGitHead(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("superseding RecordFinding: %v", err)
 	}
-	listed, err = ListKB(ctx, kbStore, ListKBRequest{RepoKey: key, IncludeStale: true, Now: 1006})
+	listed, err = svc.ListKB(ctx, ListKBRequest{RepoKey: key, IncludeStale: true, Now: 1006})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,16 +188,15 @@ func TestRecordFindingIdempotencySupersedesContradictsAndGitHead(t *testing.T) {
 func TestLazyStalenessDetectionOnFileModification(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	kbStore, _ := newTestEnv(t)
+	_, svc := newTestEnv(t)
 
 	key, root := makeTestRepo(t, "stale-repo", map[string]string{
 		"limits.go": "package limits\nconst RateLimit = 100\n",
 	})
-	rec, err := RecordFinding(ctx, kbStore, RecordFindingRequest{
-		RepoKey:     key,
-		RootPath:    root,
+	rec, err := svc.RecordFinding(ctx, RecordFindingRequest{
+		Repo:        enrollTestRepo(t, svc, key, root),
 		Scope:       "api/limits",
-		Kind:        KindFact,
+		Kind:        "fact",
 		ClaimText:   "API rate limit is 100 requests per minute",
 		AuthorLabel: "alice",
 		Evidence: []EvidenceInput{{
@@ -222,7 +216,7 @@ func TestLazyStalenessDetectionOnFileModification(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(root, "limits.go"), future, future); err != nil {
 		t.Fatal(err)
 	}
-	res1, err := SearchKB(ctx, kbStore, SearchKBRequest{
+	res1, err := svc.SearchKB(ctx, SearchKBRequest{
 		RepoKey: key,
 		Query:   "rate limit",
 		Now:     2001,
@@ -233,7 +227,7 @@ func TestLazyStalenessDetectionOnFileModification(t *testing.T) {
 
 	// Modifying the cited line auto-marks the claim stale on next SearchKB.
 	writeTestFile(t, filepath.Join(root, "limits.go"), "package limits\nconst RateLimit = 250\n")
-	res2, err := SearchKB(ctx, kbStore, SearchKBRequest{
+	res2, err := svc.SearchKB(ctx, SearchKBRequest{
 		RepoKey: key,
 		Query:   "rate limit",
 		Now:     2002,
@@ -243,7 +237,7 @@ func TestLazyStalenessDetectionOnFileModification(t *testing.T) {
 	}
 
 	// Verify SQLite persisted status = 'stale'.
-	listed, err := ListKB(ctx, kbStore, ListKBRequest{RepoKey: key, IncludeStale: false, Now: 2003})
+	listed, err := svc.ListKB(ctx, ListKBRequest{RepoKey: key, IncludeStale: false, Now: 2003})
 	if err != nil {
 		t.Fatal(err)
 	}

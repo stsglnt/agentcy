@@ -102,18 +102,42 @@ func (handler *Handler) checkKBCheckout(directory, workspace string) (string, er
 	return paths.RealPath(directory, true)
 }
 
-// maybeRecoverPublications replays pending Tier 2 Markdown publication journal entries
-// once per (workspace, rootPath) checkout per daemon lifetime.
-func (handler *Handler) maybeRecoverPublications(ctx context.Context, workspace, rootPath string, now int64) {
-	if handler.memory == nil || workspace == "" || rootPath == "" {
-		return
-	}
-	if !handler.kb.claimRecovery(workspace, rootPath) {
-		return
-	}
-	report, err := handler.memory.RecoverPublications(ctx, workspace, rootPath, now)
+// kbRepo checks that directory is a checkout of workspace, enrolls it in the knowledge
+// base, replays its pending Tier 2 publications once per daemon lifetime, and returns
+// the enrolled repository.
+func (handler *Handler) kbRepo(ctx context.Context, workspace, directory string, now int64) (memory.Repo, error) {
+	rootPath, err := handler.checkKBCheckout(directory, workspace)
 	if err != nil {
-		handler.logger.Printf("knowledge publication recovery failed for %s: %v", workspace, err)
+		return memory.Repo{}, err
+	}
+	repo, err := handler.memory.EnrollRepo(ctx, workspace, rootPath, now)
+	if err != nil {
+		return memory.Repo{}, mapMemoryError(err)
+	}
+	handler.maybeRecoverPublications(ctx, repo, now)
+	return repo, nil
+}
+
+// optionalKBRepo runs kbRepo when a member request names a checkout directory. Without
+// one the request works on the workspace key alone.
+func (handler *Handler) optionalKBRepo(ctx context.Context, workspace string, directory *string, now int64) error {
+	if directory == nil {
+		return nil
+	}
+	_, err := handler.kbRepo(ctx, workspace, *directory, now)
+	return err
+}
+
+// maybeRecoverPublications replays pending Tier 2 Markdown publication journal entries
+// once per (workspace, checkout) per daemon lifetime. Failures are logged, not returned,
+// so a broken journal never blocks knowledge base reads.
+func (handler *Handler) maybeRecoverPublications(ctx context.Context, repo memory.Repo, now int64) {
+	if !handler.kb.claimRecovery(repo.RepoKey, repo.RootPath) {
+		return
+	}
+	report, err := handler.memory.RecoverPublications(ctx, repo, now)
+	if err != nil {
+		handler.logger.Printf("knowledge publication recovery failed for %s: %v", repo.RepoKey, err)
 		return
 	}
 	for _, conflict := range report.Conflicts {
@@ -192,7 +216,7 @@ func (handler *Handler) maybeAttachReadDeltas(ctx context.Context, workspace, ro
 
 // memberRecordFinding verifies evidence and records a Tier 1 or pending Tier 2 finding.
 func (handler *Handler) memberRecordFinding(ctx context.Context, request *wire.RecordFinding, now int64) (core.Outcome, error) {
-	rootPath, err := handler.checkKBCheckout(request.Directory, request.Workspace)
+	repo, err := handler.kbRepo(ctx, request.Workspace, request.Directory, now)
 	if err != nil {
 		return core.Outcome{}, err
 	}
@@ -200,10 +224,8 @@ func (handler *Handler) memberRecordFinding(ctx context.Context, request *wire.R
 	if err != nil {
 		return core.Outcome{}, err
 	}
-	handler.maybeRecoverPublications(ctx, request.Workspace, rootPath, now)
 	res, err := handler.memory.RecordFinding(ctx, memory.RecordFindingRequest{
-		RepoKey:         request.Workspace,
-		RootPath:        rootPath,
+		Repo:            repo,
 		GroupName:       derefString(request.Group),
 		Scope:           request.Scope,
 		Kind:            request.Kind,
@@ -226,20 +248,14 @@ func (handler *Handler) memberRecordFinding(ctx context.Context, request *wire.R
 
 // memberSearchKB searches verified claims and enrolled Markdown across federated repos.
 func (handler *Handler) memberSearchKB(ctx context.Context, request *wire.SearchKB, now int64) (core.Outcome, error) {
-	var rootPath string
-	if request.Directory != nil {
-		var err error
-		if rootPath, err = handler.checkKBCheckout(*request.Directory, request.Workspace); err != nil {
-			return core.Outcome{}, err
-		}
-		handler.maybeRecoverPublications(ctx, request.Workspace, rootPath, now)
+	if err := handler.optionalKBRepo(ctx, request.Workspace, request.Directory, now); err != nil {
+		return core.Outcome{}, err
 	}
 	if _, _, err := handler.optionalMemberIdentity(ctx, request.Workspace, request.Token); err != nil {
 		return core.Outcome{}, err
 	}
 	res, err := handler.memory.SearchKB(ctx, memory.SearchKBRequest{
 		RepoKey:  request.Workspace,
-		RootPath: rootPath,
 		Query:    request.Query,
 		Repo:     derefString(request.Repo),
 		Group:    derefString(request.Group),
@@ -256,21 +272,14 @@ func (handler *Handler) memberSearchKB(ctx context.Context, request *wire.Search
 
 // memberRequestKB searches a target repo and opens an idempotent cross-repo knowledge gap.
 func (handler *Handler) memberRequestKB(ctx context.Context, request *wire.RequestKB, now int64) (core.Outcome, error) {
-	var rootPath string
-	if request.Directory != nil {
-		var err error
-		if rootPath, err = handler.checkKBCheckout(*request.Directory, request.Workspace); err != nil {
-			return core.Outcome{}, err
-		}
-		handler.maybeRecoverPublications(ctx, request.Workspace, rootPath, now)
+	if err := handler.optionalKBRepo(ctx, request.Workspace, request.Directory, now); err != nil {
+		return core.Outcome{}, err
 	}
 	authorLabel, roomID, err := handler.optionalMemberIdentity(ctx, request.Workspace, request.Token)
 	if err != nil {
 		return core.Outcome{}, err
 	}
 	res, err := handler.memory.RequestKB(ctx, memory.RequestKBRequest{
-		CallerRepoKey:  request.Workspace,
-		CallerRootPath: rootPath,
 		TargetRepo:     request.TargetRepo,
 		Scope:          derefString(request.Scope),
 		Question:       request.Question,
@@ -303,74 +312,62 @@ func operatorKBDirectory(request wire.OperatorRequest) (string, bool) {
 // operatorKB dispatches operator-level knowledge base and repository group actions
 // directly against knowledge.sqlite3 without requiring a workspace conversation store.
 func (handler *Handler) operatorKB(ctx context.Context, workspace, directory string, request wire.OperatorRequest, now int64) (core.Outcome, error) {
-	rootPath, err := paths.RealPath(directory, true)
+	repo, err := handler.kbRepo(ctx, workspace, directory, now)
 	if err != nil {
-		return core.Outcome{}, reject("Directory must be an existing directory")
+		return core.Outcome{}, err
 	}
-	handler.maybeRecoverPublications(ctx, workspace, rootPath, now)
+	var result wire.Value
 	switch typed := request.(type) {
 	case *wire.OperatorKBList:
-		return handler.operatorKBList(ctx, workspace, rootPath, typed, now)
+		result, err = handler.operatorKBList(ctx, repo, typed, now)
 	case *wire.OperatorKBApprove:
-		return handler.operatorKBApprove(ctx, workspace, rootPath, typed, now)
+		result, err = handler.operatorKBApprove(ctx, repo, typed, now)
 	case *wire.OperatorKBReject:
-		return handler.operatorKBReject(ctx, workspace, rootPath, typed, now)
+		result, err = handler.operatorKBReject(ctx, typed, now)
 	case *wire.OperatorRepoGroup:
-		return handler.operatorRepoGroup(ctx, workspace, rootPath, typed, now)
+		result, err = handler.operatorRepoGroup(ctx, repo, typed, now)
+	default:
+		return core.Outcome{}, errUnknownOperation
 	}
-	return core.Outcome{}, errUnknownOperation
+	if err != nil {
+		return core.Outcome{}, mapMemoryError(err)
+	}
+	return core.Outcome{Result: result}, nil
 }
 
 // operatorKBList handles operator_kb_list against knowledge.sqlite3.
-func (handler *Handler) operatorKBList(ctx context.Context, workspace, rootPath string, req *wire.OperatorKBList, now int64) (core.Outcome, error) {
+func (handler *Handler) operatorKBList(ctx context.Context, repo memory.Repo, req *wire.OperatorKBList, now int64) (wire.Value, error) {
 	res, err := handler.memory.ListKB(ctx, memory.ListKBRequest{
-		RepoKey:      workspace,
-		RootPath:     rootPath,
+		RepoKey:      repo.RepoKey,
 		Group:        derefString(req.Group),
 		Tier:         derefString(req.Tier),
 		IncludeStale: req.IncludeStale,
 		Now:          now,
 	})
-	if err != nil {
-		return core.Outcome{}, mapMemoryError(err)
-	}
-	return core.Outcome{Result: res.ToWire()}, nil
+	return res.ToWire(), err
 }
 
 // operatorKBApprove handles operator_kb_approve against knowledge.sqlite3.
-func (handler *Handler) operatorKBApprove(ctx context.Context, workspace, rootPath string, req *wire.OperatorKBApprove, now int64) (core.Outcome, error) {
+func (handler *Handler) operatorKBApprove(ctx context.Context, repo memory.Repo, req *wire.OperatorKBApprove, now int64) (wire.Value, error) {
 	res, err := handler.memory.ApproveClaim(ctx, memory.ApproveClaimRequest{
-		RepoKey:    workspace,
-		RootPath:   rootPath,
+		Caller:     repo,
 		ClaimID:    req.ClaimID,
 		TargetPath: derefString(req.TargetPath),
 		Now:        now,
 	})
-	if err != nil {
-		return core.Outcome{}, mapMemoryError(err)
-	}
-	return core.Outcome{Result: res.ToWire()}, nil
+	return res.ToWire(), err
 }
 
 // operatorKBReject handles operator_kb_reject against knowledge.sqlite3.
-func (handler *Handler) operatorKBReject(ctx context.Context, workspace, rootPath string, req *wire.OperatorKBReject, now int64) (core.Outcome, error) {
-	if _, err := handler.memory.EnrollRepo(ctx, workspace, rootPath, now); err != nil {
-		return core.Outcome{}, mapMemoryError(err)
-	}
+func (handler *Handler) operatorKBReject(ctx context.Context, req *wire.OperatorKBReject, now int64) (wire.Value, error) {
 	claim, err := handler.memory.RejectClaim(ctx, req.ClaimID, now)
-	if err != nil {
-		return core.Outcome{}, mapMemoryError(err)
-	}
-	return core.Outcome{Result: claim.ToRejectWire()}, nil
+	return claim.ToRejectWire(), err
 }
 
 // operatorRepoGroup handles operator_repo_group against knowledge.sqlite3.
-func (handler *Handler) operatorRepoGroup(ctx context.Context, workspace, rootPath string, req *wire.OperatorRepoGroup, now int64) (core.Outcome, error) {
-	repo, err := handler.memory.SetRepoGroup(ctx, workspace, rootPath, req.Group, now)
-	if err != nil {
-		return core.Outcome{}, mapMemoryError(err)
-	}
-	return core.Outcome{Result: repo.ToWire()}, nil
+func (handler *Handler) operatorRepoGroup(ctx context.Context, repo memory.Repo, req *wire.OperatorRepoGroup, now int64) (wire.Value, error) {
+	grouped, err := handler.memory.SetRepoGroup(ctx, repo.RepoKey, req.Group, now)
+	return grouped.ToWire(), err
 }
 
 // kbDeltaOptions identifies the participant and cursor policy for attaching kb_deltas.
@@ -393,7 +390,7 @@ func (handler *Handler) attachKBDeltas(ctx context.Context, opts kbDeltaOptions,
 	if !opts.reset {
 		afterSeq = handler.kb.cursor(key)
 	}
-	delta, err := handler.memory.DeltasSince(ctx, opts.workspace, nil, afterSeq)
+	delta, err := handler.memory.DeltasSince(ctx, opts.workspace, afterSeq)
 	if err != nil || delta.IsEmpty() {
 		return
 	}

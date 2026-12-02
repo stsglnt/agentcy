@@ -61,16 +61,15 @@ func VerifyEvidence(rootReal string, input EvidenceInput) (Evidence, error) {
 	}, nil
 }
 
-// validateEvidenceInput checks line range and excerpt bounds before touching disk.
+// validateEvidenceInput checks the invariants line slicing depends on before touching
+// disk: a valid 1-based line range and a non-blank excerpt. The wire decoder checks the
+// field formats.
 func validateEvidenceInput(input EvidenceInput) error {
 	if input.StartLine < 1 || input.EndLine < input.StartLine {
 		return validationErrorf(ErrInvalidInput, "Evidence line range %d-%d is invalid", input.StartLine, input.EndLine)
 	}
 	if strings.TrimSpace(input.Excerpt) == "" {
 		return validationErrorf(ErrInvalidInput, "Evidence excerpt must not be empty")
-	}
-	if hasControlChar(strings.TrimSpace(input.Commit)) {
-		return validationErrorf(ErrInvalidInput, "Evidence commit must not contain control characters")
 	}
 	return nil
 }

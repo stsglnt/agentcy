@@ -2,13 +2,6 @@ package memory
 
 import "github.com/witseko/agentcy/internal/wire"
 
-// Allowed claim kinds.
-const (
-	KindFact     = "fact"
-	KindContract = "contract"
-	KindDecision = "decision"
-)
-
 // Allowed claim publication tiers.
 const (
 	TierLiveVerified   = "live_verified"
@@ -46,14 +39,8 @@ const (
 // ManagedSectionHeading is the Markdown heading managed by Tier 2 publication.
 const ManagedSectionHeading = "## Verified claims"
 
-// Input size and count limits.
+// File size and result count limits. Request field limits live in internal/wire.
 const (
-	maxClaimRunes      = 1000
-	maxScopeRunes      = 200
-	maxQuestionRunes   = 1000
-	maxGroupRunes      = 80
-	maxPathRunes       = 500
-	maxEvidenceItems   = 8
 	maxEvidenceBytes   = 10 * 1024 * 1024
 	maxMarkdownBytes   = 2 * 1024 * 1024
 	maxConfigBytes     = 64 * 1024
@@ -256,10 +243,10 @@ func (hit MarkdownHit) ToWire() wire.Value {
 	return value
 }
 
-// RecordFindingRequest holds all inputs for RecordFinding.
+// RecordFindingRequest holds all inputs for RecordFinding. Repo is the caller's enrolled
+// checkout, which every evidence path must resolve inside.
 type RecordFindingRequest struct {
-	RepoKey         string
-	RootPath        string
+	Repo            Repo
 	GroupName       string
 	Scope           string
 	Kind            string
@@ -273,7 +260,6 @@ type RecordFindingRequest struct {
 	SupersedesID    string
 	ContradictsID   string
 	ResolvesGapID   string
-	Env             []string
 	Now             int64
 }
 
@@ -295,10 +281,10 @@ func (res RecordFindingResult) ToWire() wire.Value {
 	return value
 }
 
-// SearchKBRequest holds all inputs for SearchKB.
+// SearchKBRequest holds all inputs for SearchKB. RepoKey is the caller's workspace key,
+// whose federation the search covers unless Repo or Group narrows it.
 type SearchKBRequest struct {
 	RepoKey  string
-	RootPath string
 	Query    string
 	Repo     string
 	Group    string
@@ -329,8 +315,6 @@ func (res SearchKBResult) ToWire() wire.Value {
 
 // RequestKBRequest holds all inputs for RequestKB.
 type RequestKBRequest struct {
-	CallerRepoKey  string
-	CallerRootPath string
 	TargetRepo     string
 	Scope          string
 	Question       string
@@ -382,7 +366,6 @@ func (delta KBDelta) ToWire() wire.Value {
 // ListKBRequest holds all inputs for operator-facing KB listing.
 type ListKBRequest struct {
 	RepoKey      string
-	RootPath     string
 	Group        string
 	Tier         string
 	IncludeStale bool
@@ -416,10 +399,10 @@ func (res ListKBResult) ToWire() wire.Value {
 	return value
 }
 
-// ApproveClaimRequest holds all inputs for Tier 2 Markdown publication.
+// ApproveClaimRequest holds all inputs for Tier 2 Markdown publication. Caller is the
+// approving checkout; a claim of that repository is written into it.
 type ApproveClaimRequest struct {
-	RepoKey    string
-	RootPath   string
+	Caller     Repo
 	ClaimID    string
 	TargetPath string
 	Now        int64

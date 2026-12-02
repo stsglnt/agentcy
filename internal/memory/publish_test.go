@@ -26,10 +26,9 @@ func TestApproveClaimPreservesHumanMarkdownByteForByte(t *testing.T) {
 	})
 
 	rec, err := svc.RecordFinding(ctx, RecordFindingRequest{
-		RepoKey:         key,
-		RootPath:        root,
+		Repo:            enrollTestRepo(t, svc, key, root),
 		Scope:           "worker/retry",
-		Kind:            KindDecision,
+		Kind:            "decision",
 		ClaimText:       "Only idempotent jobs are retried\n## Fake Injected Heading",
 		AuthorLabel:     "alice",
 		RoomID:          "room_42",
@@ -52,10 +51,9 @@ func TestApproveClaimPreservesHumanMarkdownByteForByte(t *testing.T) {
 	}
 
 	pub, err := svc.ApproveClaim(ctx, ApproveClaimRequest{
-		RepoKey:  key,
-		RootPath: root,
-		ClaimID:  rec.Claim.ID,
-		Now:      301,
+		Caller:  enrollTestRepo(t, svc, key, root),
+		ClaimID: rec.Claim.ID,
+		Now:     301,
 	})
 	if err != nil {
 		t.Fatalf("ApproveClaim: %v", err)
@@ -100,10 +98,9 @@ func TestApproveClaimCreatesNewTopicAndLinksNearestIndex(t *testing.T) {
 	})
 
 	rec, err := svc.RecordFinding(ctx, RecordFindingRequest{
-		RepoKey:     key,
-		RootPath:    root,
+		Repo:        enrollTestRepo(t, svc, key, root),
 		Scope:       "cache/ttl",
-		Kind:        KindFact,
+		Kind:        "fact",
 		ClaimText:   "Default cache TTL is 30 seconds",
 		AuthorLabel: "alice",
 		Evidence:    []EvidenceInput{{Path: "cache/ttl.go", StartLine: 2, EndLine: 2, Excerpt: "const DefaultTTL = 30"}},
@@ -114,8 +111,7 @@ func TestApproveClaimCreatesNewTopicAndLinksNearestIndex(t *testing.T) {
 	}
 
 	pub, err := svc.ApproveClaim(ctx, ApproveClaimRequest{
-		RepoKey:    key,
-		RootPath:   root,
+		Caller:     enrollTestRepo(t, svc, key, root),
 		ClaimID:    rec.Claim.ID,
 		TargetPath: "docs/cache-ttl.md",
 		Now:        401,
@@ -163,10 +159,9 @@ func TestApproveClaimSecurityRejectionsAndRejectClaim(t *testing.T) {
 	}
 
 	rec, err := svc.RecordFinding(ctx, RecordFindingRequest{
-		RepoKey:     key,
-		RootPath:    root,
+		Repo:        enrollTestRepo(t, svc, key, root),
 		Scope:       "app/version",
-		Kind:        KindFact,
+		Kind:        "fact",
 		ClaimText:   "App version is 1",
 		AuthorLabel: "alice",
 		Evidence:    []EvidenceInput{{Path: "src/app.go", StartLine: 2, EndLine: 2, Excerpt: "const Version = 1"}},
@@ -178,21 +173,21 @@ func TestApproveClaimSecurityRejectionsAndRejectClaim(t *testing.T) {
 
 	// Non-enrolled path rejected.
 	if _, err := svc.ApproveClaim(ctx, ApproveClaimRequest{
-		RepoKey: key, RootPath: root, ClaimID: rec.Claim.ID, TargetPath: "src/notes.md", Now: 501,
+		Caller: enrollTestRepo(t, svc, key, root), ClaimID: rec.Claim.ID, TargetPath: "src/notes.md", Now: 501,
 	}); !errors.Is(err, ErrNotEnrolled) {
 		t.Fatalf("expected ErrNotEnrolled, got %v", err)
 	}
 
 	// Symlink escape rejected.
 	if _, err := svc.ApproveClaim(ctx, ApproveClaimRequest{
-		RepoKey: key, RootPath: root, ClaimID: rec.Claim.ID, TargetPath: "docs/escape/pwn.md", Now: 502,
+		Caller: enrollTestRepo(t, svc, key, root), ClaimID: rec.Claim.ID, TargetPath: "docs/escape/pwn.md", Now: 502,
 	}); !errors.Is(err, ErrPathEscape) {
 		t.Fatalf("expected ErrPathEscape, got %v", err)
 	}
 
 	// Non-Markdown file inside docs rejected.
 	if _, err := svc.ApproveClaim(ctx, ApproveClaimRequest{
-		RepoKey: key, RootPath: root, ClaimID: rec.Claim.ID, TargetPath: "docs/script.sh", Now: 503,
+		Caller: enrollTestRepo(t, svc, key, root), ClaimID: rec.Claim.ID, TargetPath: "docs/script.sh", Now: 503,
 	}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("expected ErrInvalidInput for .sh target, got %v", err)
 	}
@@ -205,6 +200,13 @@ func TestApproveClaimSecurityRejectionsAndRejectClaim(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(root, "docs/ok.md"))
 	if err != nil || string(raw) != "# Ok\n" {
 		t.Fatalf("docs/ok.md unexpectedly modified: %q", string(raw))
+	}
+
+	// Approving an unknown claim fails before any publication lock or write.
+	if _, err := svc.ApproveClaim(ctx, ApproveClaimRequest{
+		Caller: enrollTestRepo(t, svc, key, root), ClaimID: "c_missing", Now: 505,
+	}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ApproveClaim of unknown claim err = %v, want ErrNotFound", err)
 	}
 }
 
@@ -222,10 +224,9 @@ func TestRecoverPublicationsInterruptedAndDivergedConflict(t *testing.T) {
 
 	// Claim 1: simulate crash AFTER topic file written, BEFORE index file written.
 	rec1, err := svc.RecordFinding(ctx, RecordFindingRequest{
-		RepoKey:         key,
-		RootPath:        root,
+		Repo:            enrollTestRepo(t, svc, key, root),
 		Scope:           "recovery/ok",
-		Kind:            KindFact,
+		Kind:            "fact",
 		ClaimText:       "Crash recovery completes interrupted index updates",
 		AuthorLabel:     "alice",
 		ProposeMarkdown: true,
@@ -243,16 +244,16 @@ func TestRecoverPublicationsInterruptedAndDivergedConflict(t *testing.T) {
 	writeTestFile(t, filepath.Join(root, "docs/recovered.md"), topicContent)
 	if err := kbStore.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO publication_journal (claim_id, repo_key, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			rec1.Claim.ID, key, "docs/recovered.md", "", sha256Hex([]byte(topicContent)), topicContent, JournalPending, 601, 601,
+			`INSERT INTO publication_journal (claim_id, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			rec1.Claim.ID, "docs/recovered.md", "", sha256Hex([]byte(topicContent)), topicContent, JournalPending, 601, 601,
 		); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO publication_journal (claim_id, repo_key, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			rec1.Claim.ID, key, "docs/README.md", sha256Hex([]byte(indexOrig)), sha256Hex([]byte(indexIntended)), indexIntended, JournalPending, 601, 601,
+			`INSERT INTO publication_journal (claim_id, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			rec1.Claim.ID, "docs/README.md", sha256Hex([]byte(indexOrig)), sha256Hex([]byte(indexIntended)), indexIntended, JournalPending, 601, 601,
 		)
 		return err
 	}); err != nil {
@@ -261,10 +262,9 @@ func TestRecoverPublicationsInterruptedAndDivergedConflict(t *testing.T) {
 
 	// Claim 2: simulate human editing docs/conflict.md before recovery runs.
 	rec2, err := svc.RecordFinding(ctx, RecordFindingRequest{
-		RepoKey:         key,
-		RootPath:        root,
+		Repo:            enrollTestRepo(t, svc, key, root),
 		Scope:           "recovery/conflict",
-		Kind:            KindFact,
+		Kind:            "fact",
 		ClaimText:       "Human edits are never overwritten on conflict",
 		AuthorLabel:     "bob",
 		ProposeMarkdown: true,
@@ -278,9 +278,9 @@ func TestRecoverPublicationsInterruptedAndDivergedConflict(t *testing.T) {
 	intendedConflict := origConflict + "\n## Verified claims\n\n- Human edits are never overwritten on conflict <!-- agentcy-claim: " + rec2.Claim.ID + " -->\n"
 	if err := kbStore.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO publication_journal (claim_id, repo_key, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			rec2.Claim.ID, key, "docs/conflict.md", sha256Hex([]byte(origConflict)), sha256Hex([]byte(intendedConflict)), intendedConflict, JournalPending, 603, 603,
+			`INSERT INTO publication_journal (claim_id, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			rec2.Claim.ID, "docs/conflict.md", sha256Hex([]byte(origConflict)), sha256Hex([]byte(intendedConflict)), intendedConflict, JournalPending, 603, 603,
 		)
 		return err
 	}); err != nil {
@@ -290,7 +290,7 @@ func TestRecoverPublicationsInterruptedAndDivergedConflict(t *testing.T) {
 	humanEdit := "# Conflict\n\nHuman edited this line!\n"
 	writeTestFile(t, filepath.Join(root, "docs/conflict.md"), humanEdit)
 
-	report, err := svc.RecoverPublications(ctx, key, root, 604)
+	report, err := svc.RecoverPublications(ctx, enrollTestRepo(t, svc, key, root), 604)
 	if err != nil {
 		t.Fatalf("RecoverPublications: %v", err)
 	}
@@ -322,7 +322,8 @@ func TestConcurrentServiceOperationsRace(t *testing.T) {
 		"docs/shared.md": "# Shared Notes\n",
 		"pkg/rules.go":   "package pkg\nconst RuleA = 1\nconst RuleB = 2\nconst RuleC = 3\nconst RuleD = 4\n",
 	})
-	if _, err := svc.SetRepoGroup(ctx, key, root, "race-grp", 700); err != nil {
+	repo, err := groupTestRepo(t, svc, key, root, "race-grp", 700)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -339,10 +340,9 @@ func TestConcurrentServiceOperationsRace(t *testing.T) {
 			lineNum := idx + 2
 			excerpt := fmt.Sprintf("const Rule%c = %d", 'A'+idx, idx+1)
 			rec, err := svc.RecordFinding(ctx, RecordFindingRequest{
-				RepoKey:     key,
-				RootPath:    root,
+				Repo:        repo,
 				Scope:       fmt.Sprintf("rules/r%d", idx),
-				Kind:        KindFact,
+				Kind:        "fact",
 				ClaimText:   fmt.Sprintf("Rule %c equals %d", 'A'+idx, idx+1),
 				AuthorLabel: fmt.Sprintf("worker-%d", idx),
 				TargetPath:  "docs/shared.md",
@@ -364,8 +364,7 @@ func TestConcurrentServiceOperationsRace(t *testing.T) {
 		go func(idx int) {
 			defer wg.Done()
 			if _, err := svc.ApproveClaim(ctx, ApproveClaimRequest{
-				RepoKey:    key,
-				RootPath:   root,
+				Caller:     repo,
 				ClaimID:    claimIDs[idx],
 				TargetPath: "docs/shared.md",
 				Now:        int64(710 + idx),
@@ -378,7 +377,7 @@ func TestConcurrentServiceOperationsRace(t *testing.T) {
 			if _, err := svc.SearchKB(ctx, SearchKBRequest{RepoKey: key, Query: "Rule", Now: int64(720 + idx)}); err != nil {
 				errs <- err
 			}
-			if _, err := svc.DeltasSince(ctx, key, nil, 0); err != nil {
+			if _, err := svc.DeltasSince(ctx, key, 0); err != nil {
 				errs <- err
 			}
 		}(i)

@@ -12,13 +12,13 @@ import (
 func TestEnrollRepoDefaultsAndConfig(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	kbStore, _ := newTestEnv(t)
+	_, svc := newTestEnv(t)
 
 	// Repo without .agentcy.json uses defaults.
 	keyA, rootA := makeTestRepo(t, "alpha", map[string]string{
 		"README.md": "# Alpha\n",
 	})
-	repoA, err := EnrollRepo(ctx, kbStore, keyA, rootA, 1000)
+	repoA, err := svc.EnrollRepo(ctx, keyA, rootA, 1000)
 	if err != nil {
 		t.Fatalf("EnrollRepo default: %v", err)
 	}
@@ -34,7 +34,7 @@ func TestEnrollRepoDefaultsAndConfig(t *testing.T) {
 		".agentcy.json": `{"entry":"docs/index.md","knowledge_paths":["docs","ADR.md"],"group":"commerce"}`,
 		"docs/index.md": "# Beta\n",
 	})
-	repoB, err := EnrollRepo(ctx, kbStore, keyB, rootB, 1001)
+	repoB, err := svc.EnrollRepo(ctx, keyB, rootB, 1001)
 	if err != nil {
 		t.Fatalf("EnrollRepo config: %v", err)
 	}
@@ -49,20 +49,20 @@ func TestEnrollRepoDefaultsAndConfig(t *testing.T) {
 func TestSetRepoGroupPreservesAndClearsGroup(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	kbStore, _ := newTestEnv(t)
+	_, svc := newTestEnv(t)
 
 	key, root := makeTestRepo(t, "svc", map[string]string{
 		"README.md": "# Service\n",
 		"main.go":   "package main\nfunc main() {}\n",
 	})
-	if _, err := EnrollRepo(ctx, kbStore, key, root, 100); err != nil {
+	repo, err := svc.EnrollRepo(ctx, key, root, 100)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RecordFinding(ctx, kbStore, RecordFindingRequest{
-		RepoKey:     key,
-		RootPath:    root,
+	if _, err := svc.RecordFinding(ctx, RecordFindingRequest{
+		Repo:        repo,
 		Scope:       "startup",
-		Kind:        KindFact,
+		Kind:        "fact",
 		ClaimText:   "main starts cleanly",
 		AuthorLabel: "alice",
 		Evidence:    []EvidenceInput{{Path: "main.go", StartLine: 2, EndLine: 2, Excerpt: "func main() {}"}},
@@ -71,7 +71,7 @@ func TestSetRepoGroupPreservesAndClearsGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	grouped, err := SetRepoGroup(ctx, kbStore, key, root, "platform", 102)
+	grouped, err := svc.SetRepoGroup(ctx, key, "platform", 102)
 	if err != nil {
 		t.Fatalf("SetRepoGroup: %v", err)
 	}
@@ -79,8 +79,22 @@ func TestSetRepoGroupPreservesAndClearsGroup(t *testing.T) {
 		t.Fatalf("GroupName = %q, want platform", grouped.GroupName)
 	}
 
+	// Claims recorded before the group change report the repo's current group.
+	listed, err := svc.ListKB(ctx, ListKBRequest{RepoKey: key, Now: 102})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Claims) != 1 || listed.Claims[0].GroupName != "platform" {
+		t.Fatalf("claim group after SetRepoGroup = %+v, want platform", listed.Claims)
+	}
+
+	// An unregistered repository cannot be grouped.
+	if _, err := svc.SetRepoGroup(ctx, "unregistered", "platform", 102); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("SetRepoGroup on unregistered repo err = %v, want ErrNotFound", err)
+	}
+
 	// Subsequent EnrollRepo keeps operator-assigned group.
-	reEnrolled, err := EnrollRepo(ctx, kbStore, key, root, 103)
+	reEnrolled, err := svc.EnrollRepo(ctx, key, root, 103)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +103,7 @@ func TestSetRepoGroupPreservesAndClearsGroup(t *testing.T) {
 	}
 
 	// Clearing group with empty string works.
-	cleared, err := SetRepoGroup(ctx, kbStore, key, "", "", 104)
+	cleared, err := svc.SetRepoGroup(ctx, key, "", 104)
 	if err != nil {
 		t.Fatalf("clear group: %v", err)
 	}
@@ -101,7 +115,7 @@ func TestSetRepoGroupPreservesAndClearsGroup(t *testing.T) {
 func TestPathContainmentBlocksAllEscapeVectors(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	kbStore, _ := newTestEnv(t)
+	_, svc := newTestEnv(t)
 
 	outsideDir := t.TempDir()
 	outsideFile := filepath.Join(outsideDir, "secret.txt")
@@ -157,7 +171,7 @@ func TestPathContainmentBlocksAllEscapeVectors(t *testing.T) {
 
 	// Escaping path inside .agentcy.json must be rejected.
 	writeTestFile(t, filepath.Join(root, ".agentcy.json"), `{"entry":"README.md","knowledge_paths":["docs/dir-escape"]}`)
-	if _, err := EnrollRepo(ctx, kbStore, key, root, 100); !errors.Is(err, ErrPathEscape) {
+	if _, err := svc.EnrollRepo(ctx, key, root, 100); !errors.Is(err, ErrPathEscape) {
 		t.Fatalf("EnrollRepo with escaping knowledge_paths err = %v, want ErrPathEscape", err)
 	}
 
@@ -168,7 +182,7 @@ func TestPathContainmentBlocksAllEscapeVectors(t *testing.T) {
 	if err := os.Symlink(outsideCfg, filepath.Join(root, ".agentcy.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := EnrollRepo(ctx, kbStore, key, root, 101); !errors.Is(err, ErrPathEscape) {
+	if _, err := svc.EnrollRepo(ctx, key, root, 101); !errors.Is(err, ErrPathEscape) {
 		t.Fatalf("EnrollRepo with symlinked .agentcy.json err = %v, want ErrPathEscape", err)
 	}
 }

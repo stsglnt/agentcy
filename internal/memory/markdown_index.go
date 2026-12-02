@@ -51,10 +51,10 @@ type markdownUpdate struct {
 	sections []markdownSectionRow
 }
 
-// RefreshMarkdownIndex refreshes the SQLite FTS5 Markdown section index for repo on
+// refreshMarkdownIndex refreshes the SQLite FTS5 Markdown section index for repo on
 // demand. Files with unchanged size and mtime are skipped; changed files are hashed with
 // SHA-256 and re-parsed only when content differs; deleted files are pruned.
-func RefreshMarkdownIndex(ctx context.Context, kbStore *store.Store, repo Repo, now int64) error {
+func refreshMarkdownIndex(ctx context.Context, kbStore *store.Store, repo Repo, now int64) error {
 	if repo.RootPath == "" || len(repo.EnrolledPaths) == 0 {
 		return nil
 	}

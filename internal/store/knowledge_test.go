@@ -109,9 +109,9 @@ func TestOpenKnowledgeConcurrentAndFTS(t *testing.T) {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO claim (id, repo_key, group_name, scope, kind, tier, status, claim_text, author_label, created, updated)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			"c_0123456789abcdef", testKey, "grp", "auth/retry", "fact", "live_verified", "active",
+			`INSERT INTO claim (id, repo_key, scope, kind, tier, status, claim_text, author_label, created, updated)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			"c_0123456789abcdef", testKey, "auth/retry", "fact", "live_verified", "active",
 			"Only idempotent jobs are retried on timeout", "alice", 100, 100,
 		); err != nil {
 			return err
@@ -125,7 +125,7 @@ func TestOpenKnowledgeConcurrentAndFTS(t *testing.T) {
 	var matchedID string
 	err = kb.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx,
-			`SELECT claim_id FROM claim_fts WHERE claim_fts MATCH ?`,
+			`SELECT claim.id FROM claim_fts JOIN claim ON claim.seq = claim_fts.rowid WHERE claim_fts MATCH ?`,
 			`"idempotent"*`,
 		).Scan(&matchedID)
 	})
@@ -134,5 +134,19 @@ func TestOpenKnowledgeConcurrentAndFTS(t *testing.T) {
 	}
 	if matchedID != "c_0123456789abcdef" {
 		t.Fatalf("matchedID = %q, want c_0123456789abcdef", matchedID)
+	}
+
+	// A claim reference must name an existing claim; NULL means no reference.
+	err = kb.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO claim (id, repo_key, scope, kind, tier, status, claim_text, author_label, supersedes_id, created, updated)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			"c_fedcba9876543210", testKey, "auth/retry", "fact", "live_verified", "active",
+			"Superseding claim", "bob", "c_missing", 101, 101,
+		)
+		return err
+	})
+	if err == nil {
+		t.Fatal("expected a foreign key error for a supersedes_id that names no claim")
 	}
 }
