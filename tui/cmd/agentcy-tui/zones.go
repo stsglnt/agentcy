@@ -274,6 +274,9 @@ func (m model) hoverAt(x int, y int) string {
 // clickZone runs the action of a clicked button or key hint.
 func (m model) clickZone(id string) (tea.Model, tea.Cmd) {
 	name, argument, _ := strings.Cut(id, ":")
+	if next, command, handled := m.clickKBZone(name); handled {
+		return next, command
+	}
 	switch name {
 	case "key":
 		if key, found := hintKey(argument); found {
@@ -283,8 +286,6 @@ func (m model) clickZone(id string) (tea.Model, tea.Cmd) {
 		return m.openForm()
 	case "search":
 		return m.openSearch()
-	case "kb", "kb-approve", "kb-reject", "kb-group", "kb-refresh":
-		return m.clickKBZone(name)
 	case "cores":
 		return m.openCores()
 	case "view":
@@ -375,22 +376,26 @@ func (m model) kbZones(list int, center int) []zone {
 	return place(visibleSpans(spans, center-1), centerStart+1, 2)
 }
 
-// clickKBZone dispatches clicks on Knowledge Base navigation and toolbar buttons.
-func (m model) clickKBZone(name string) (tea.Model, tea.Cmd) {
+// clickKBZone runs a clicked Knowledge Base navigation or toolbar button. It reports false
+// when name is not one of them.
+func (m model) clickKBZone(name string) (tea.Model, tea.Cmd, bool) {
+	var next tea.Model
+	var command tea.Cmd
 	switch name {
 	case "kb":
-		return m.openKB()
+		next, command = m.openKB()
 	case "kb-approve":
-		return m.approveSelectedClaim()
+		next, command = m.approveSelectedClaim()
 	case "kb-reject":
-		return m.rejectSelectedClaim()
+		next, command = m.rejectSelectedClaim()
 	case "kb-group":
-		return m.startEditGroup()
+		next, command = m.startEditGroup()
 	case "kb-refresh":
-		m = m.inform("Refreshing knowledge base.")
-		return m.loadKB()
+		next, command = m.refreshKB()
+	default:
+		return m, nil, false
 	}
-	return m, nil
+	return next, command, true
 }
 
 // hintKey returns the key press a clickable key hint stands for. Arrow hints describe a

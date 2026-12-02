@@ -86,6 +86,11 @@ func (m model) loadKB() (model, tea.Cmd) {
 	}
 }
 
+// refreshKB tells the user the knowledge base is reloading and fetches it again.
+func (m model) refreshKB() (model, tea.Cmd) {
+	return m.inform("Refreshing knowledge base.").loadKB()
+}
+
 // isKBSchemaUnavailable reports whether an error indicates an older core without KB support.
 func isKBSchemaUnavailable(err error) bool {
 	var coreErr *CoreError
@@ -186,8 +191,7 @@ func (m model) kbKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "g":
 		return m.startEditGroup()
 	case "r":
-		m = m.inform("Refreshing knowledge base.")
-		return m.loadKB()
+		return m.refreshKB()
 	}
 	return m, nil
 }
