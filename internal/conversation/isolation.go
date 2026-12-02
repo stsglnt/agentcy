@@ -14,80 +14,11 @@ import (
 // worker in an isolated conversation.
 const isolatedPeerPostError = "Isolated conversations share findings through the knowledge base; address a lead or omit recipient"
 
-// Auxiliary tables created lazily on v15 workspace stores so existing databases open
-// without a schema version bump.
-const (
-	createConversationModeTable = `CREATE TABLE IF NOT EXISTS conversation_mode (
-	room VARCHAR PRIMARY KEY,
-	isolated INTEGER NOT NULL DEFAULT 0
-)`
-	createMessageSupersedesTable = `CREATE TABLE IF NOT EXISTS message_supersedes (
-	message_id INTEGER PRIMARY KEY,
-	supersedes_id INTEGER NOT NULL,
-	room VARCHAR NOT NULL
-)`
-	createMessageSupersedesIndex = `CREATE INDEX IF NOT EXISTS message_supersedes_target ON message_supersedes (room, supersedes_id)`
-)
+const selectRoomIsolated = `SELECT 1 FROM conversation WHERE conversation.id = ? AND conversation.isolated != 0`
 
-// EnsureIsolationTables creates the auxiliary tables used by isolated conversation mode
-// and message supersedes compaction if they do not already exist. It keeps PRAGMA
-// user_version at 15 so existing v15 stores stay compatible.
-func EnsureIsolationTables(ctx context.Context, tx *sql.Tx) error {
-	for _, statement := range []string{
-		createConversationModeTable,
-		createMessageSupersedesTable,
-		createMessageSupersedesIndex,
-	} {
-		if _, err := tx.ExecContext(ctx, statement); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-const selectTableExists = `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1`
-
-// tableExists reports whether an auxiliary table is present in the store.
-func tableExists(ctx context.Context, tx *sql.Tx, name string) (bool, error) {
-	return firstValueSet(ctx, tx, selectTableExists, name)
-}
-
-const upsertConversationMode = `INSERT INTO conversation_mode (room, isolated) VALUES (?, ?)
-ON CONFLICT(room) DO UPDATE SET isolated = excluded.isolated`
-
-// SetRoomIsolated records whether room runs in isolated task mode. Setting isolated to
-// false on a store that has never created the auxiliary tables is a no-op.
-func SetRoomIsolated(ctx context.Context, tx *sql.Tx, room string, isolated bool) error {
-	if !isolated {
-		exists, err := tableExists(ctx, tx, "conversation_mode")
-		if err != nil || !exists {
-			return err
-		}
-	} else if err := EnsureIsolationTables(ctx, tx); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, upsertConversationMode, room, boolInteger(isolated))
-	return err
-}
-
-const selectConversationMode = `SELECT isolated FROM conversation_mode WHERE room = ?`
-
-// IsRoomIsolated reports whether room runs in isolated task mode. It returns false when
-// the auxiliary table has not been created yet or the room has no row.
+// IsRoomIsolated reports whether room runs in isolated task mode.
 func IsRoomIsolated(ctx context.Context, tx *sql.Tx, room string) (bool, error) {
-	exists, err := tableExists(ctx, tx, "conversation_mode")
-	if err != nil || !exists {
-		return false, err
-	}
-	var isolated int64
-	err = tx.QueryRowContext(ctx, selectConversationMode, room).Scan(&isolated)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return isolated != 0, nil
+	return firstValueSet(ctx, tx, selectRoomIsolated, room)
 }
 
 // IsRoomIsolated reports whether room in workspace runs in isolated task mode without
@@ -105,37 +36,11 @@ func (handler *Handler) IsRoomIsolated(ctx context.Context, workspace, room stri
 	return isolated, err
 }
 
-const selectRoomHasSupersedes = `SELECT 1 FROM message_supersedes WHERE room = ? LIMIT 1`
+const selectRoomHasSupersedes = `SELECT 1 FROM message WHERE message.room = ? AND message.supersedes IS NOT NULL LIMIT 1`
 
-// roomHasSupersedes reports whether any message in room has been superseded.
+// roomHasSupersedes reports whether any message in room supersedes another.
 func roomHasSupersedes(ctx context.Context, tx *sql.Tx, room string) (bool, error) {
-	exists, err := tableExists(ctx, tx, "message_supersedes")
-	if err != nil || !exists {
-		return false, err
-	}
 	return firstValueSet(ctx, tx, selectRoomHasSupersedes, room)
-}
-
-const selectMessageSupersedes = `SELECT supersedes_id FROM message_supersedes WHERE message_id = ?`
-
-// messageSupersedesTarget returns the message ID that messageID supersedes, if any.
-func messageSupersedesTarget(ctx context.Context, tx *sql.Tx, messageID int64) (sql.NullInt64, error) {
-	exists, err := tableExists(ctx, tx, "message_supersedes")
-	if err != nil || !exists {
-		return sql.NullInt64{}, err
-	}
-	return firstInteger(ctx, tx, selectMessageSupersedes, messageID)
-}
-
-const insertMessageSupersedes = `INSERT INTO message_supersedes (message_id, supersedes_id, room) VALUES (?, ?, ?)`
-
-// recordSupersedes persists that messageID supersedes supersedesID in room.
-func recordSupersedes(ctx context.Context, tx *sql.Tx, room string, messageID, supersedesID int64) error {
-	if err := EnsureIsolationTables(ctx, tx); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, insertMessageSupersedes, messageID, supersedesID, room)
-	return err
 }
 
 const selectSupersedesAuthor = `SELECT message.author FROM message WHERE message.room = ? AND message.id = ?`

@@ -82,7 +82,7 @@ type insertedRoom struct {
 // defaultDeadlineMinutes is the sealed round deadline when the creator sets none.
 const defaultDeadlineMinutes = 10
 
-const insertConversation = `INSERT INTO conversation (id, brief, open, round, round_deadline, created, open_invite_hash) VALUES (?, ?, ?, ?, ?, ?, ?)`
+const insertConversation = `INSERT INTO conversation (id, brief, open, round, round_deadline, created, open_invite_hash, isolated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 
 // insertRoom stores an open conversation (insert_room in repository.py).
 func insertRoom(ctx context.Context, tx *sql.Tx, settings newRoom, now int64) (insertedRoom, error) {
@@ -102,16 +102,8 @@ func insertRoom(ctx context.Context, tx *sql.Tx, settings newRoom, now int64) (i
 		openHash = sql.NullString{String: hash, Valid: true}
 	}
 	_, err := tx.ExecContext(ctx, insertConversation, room.id, settings.brief, 1, room.round,
-		room.roundDeadline, now, openHash)
-	if err != nil {
-		return room, err
-	}
-	if settings.isolated {
-		if err := SetRoomIsolated(ctx, tx, room.id, true); err != nil {
-			return room, err
-		}
-	}
-	return room, nil
+		room.roundDeadline, now, openHash, boolInteger(settings.isolated))
+	return room, err
 }
 
 const insertInvitationSlot = `INSERT INTO participant (room, label, role, invite_hash, expires, model, token_budget) VALUES (?, ?, ?, ?, ?, ?, ?)`

@@ -71,12 +71,12 @@ func containsString(items []string, want string) bool {
 	return false
 }
 
-func TestIsolationTablesPreserveSchemaVersion15(t *testing.T) {
+func TestIsolatedRoomStoreReopensAtCurrentVersion(t *testing.T) {
 	dataDir := t.TempDir()
 	shared := newTestShared(t, dataDir, log.New(io.Discard, "", 0))
 	handler := NewHandler(shared, nil, nil)
 
-	// Non-isolated room must not create auxiliary tables or emit isolated fields.
+	// A non-isolated room must not emit isolated fields.
 	plain, err := handler.Member(context.Background(), &wire.Create{
 		Workspace: testWorkspace,
 		Brief:     "Plain room",
@@ -95,7 +95,7 @@ func TestIsolationTablesPreserveSchemaVersion15(t *testing.T) {
 		t.Fatalf("plain room isolated = %v, err = %v; want false, nil", isolated, err)
 	}
 
-	// Isolated room + supersedes + pool task claim keep user_version == 15.
+	// An isolated room, a supersedes post and a pool task claim keep the current user_version.
 	iso, err := handler.CreateRoom(context.Background(), &wire.Create{
 		Workspace: testWorkspace,
 		Brief:     "Isolated room",
@@ -130,7 +130,7 @@ func TestIsolationTablesPreserveSchemaVersion15(t *testing.T) {
 		t.Fatalf("claim task: %v", err)
 	}
 
-	// Verify user_version is still 15 and a brand-new Registry opens the store cleanly.
+	// A brand-new Registry opens the store at the current version.
 	db, err := sql.Open("sqlite", filepath.Join(dataDir, testWorkspace+".sqlite3"))
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func TestIsolationTablesPreserveSchemaVersion15(t *testing.T) {
 		}
 	}()
 	if _, err := reopened.Open(context.Background(), testWorkspace); err != nil {
-		t.Fatalf("reopen v15 store with isolation tables: %v", err)
+		t.Fatalf("reopen store with an isolated room: %v", err)
 	}
 }
 

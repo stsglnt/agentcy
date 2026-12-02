@@ -96,7 +96,7 @@ var _ core.Handler = (*Handler)(nil)
 // client gets only the former Python core's message, store.ErrUnsupportedVersion, so the
 // steps that fix the store go to the log, where the user looks after a failed call. Commit
 // 17eb9ce is the last commit with the Python core, which migrates older stores.
-const unsupportedStoreHelp = "%s in %s.sqlite3: this core opens schema version %d only. " +
+const unsupportedStoreHelp = "%s in %s.sqlite3: this core opens schema version %d and migrates version 15 to it. " +
 	"If an older agentcy last opened the store, run 'make stop-core', check out commit " +
 	"17eb9ce in the agentcy clone, run 'make plugin-deps && make migrate-stores' there, " +
 	"then check out the current version again and retry. If a newer agentcy wrote it, " +

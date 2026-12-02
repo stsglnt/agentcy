@@ -23,7 +23,7 @@ WHERE `
 	othersCondition             = ` AND (message.author != ? OR message.kind IN (?, ?))`
 	isolatedWorkerCatchUpFilter = ` AND (message.author = ? OR message.recipient = ? OR (message.recipient IS NULL AND participant.role IN (?, ?, ?) AND message.kind IN (?, ?)))`
 	isolatedWorkerReadFilter    = ` AND (message.recipient = ? OR (message.recipient IS NULL AND participant.role IN (?, ?, ?) AND message.kind IN (?, ?)))`
-	notSupersededFilter         = ` AND NOT EXISTS (SELECT 1 FROM message_supersedes ms WHERE ms.room = message.room AND ms.supersedes_id = message.id)`
+	notSupersededFilter         = ` AND NOT EXISTS (SELECT 1 FROM message AS superseding WHERE superseding.room = message.room AND superseding.supersedes = message.id)`
 	readOrder                   = ` ORDER BY message.id
  LIMIT ? OFFSET ?`
 	memberWakeFilter   = ` AND (message.recipient = ? OR message.recipient IS NULL AND message.kind IS NOT ? AND message.kind IS NOT ?)`
