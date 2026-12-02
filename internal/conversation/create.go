@@ -143,18 +143,13 @@ func roundSettings(result wire.Value, room insertedRoom) {
 
 // create returns the creator credential and a different invitation for each slot.
 func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (wire.Value, error) {
-	return createRoom(ctx, tx, request, request.Isolated, now)
-}
-
-// createRoom creates a conversation with the requested isolation mode.
-func createRoom(ctx context.Context, tx *sql.Tx, request *wire.Create, isolated bool, now int64) (wire.Value, error) {
 	team, err := teamRoles(request.Initiator, request.Invitees)
 	if err != nil {
 		return wire.Value{}, err
 	}
 	room, err := insertRoom(ctx, tx, newRoom{
 		workspace: request.Workspace, brief: request.Brief, openInvite: request.OpenInvite,
-		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes, isolated: isolated,
+		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes, isolated: request.Isolated,
 	}, now)
 	if err != nil {
 		return wire.Value{}, err
@@ -192,7 +187,7 @@ func createRoom(ctx context.Context, tx *sql.Tx, request *wire.Create, isolated 
 		openInvite.Set("join_prompt", wire.TextValue(formatOpenJoinPrompt(request.Brief, "", false)))
 		result.Set("open_invite", openInvite)
 	}
-	if isolated {
+	if request.Isolated {
 		result.Set("isolated", wire.BoolValue(true))
 	}
 	return result, nil

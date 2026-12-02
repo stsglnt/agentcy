@@ -87,7 +87,7 @@ type RequestKB struct {
 type ClaimTask struct {
 	Workspace string
 	Token     string
-	TaskID    int64
+	TaskID    *int64
 }
 
 // Action returns "record_finding".
@@ -141,7 +141,7 @@ func (request *SearchKB) schema() requestSchema {
 		&optionalTextField{key: "group", target: &request.Group, rule: checkRepoGroup},
 		&optionalTextField{key: "scope", target: &request.Scope, rule: checkScope},
 		&optionalLiteralField{key: "kind", target: &request.Kind, allowed: FindingKinds},
-		&nullableZeroIntField{key: "after_seq", target: &request.AfterSeq, limits: CursorRange},
+		&intField{key: "after_seq", target: &request.AfterSeq, limits: CursorRange, nullable: true},
 	)
 	return requestSchema{title: "SearchKB", fields: fields}
 }
@@ -160,69 +160,10 @@ func (request *RequestKB) schema() requestSchema {
 
 func (request *ClaimTask) schema() requestSchema {
 	fields := append(memberFields(&request.Workspace, &request.Token, request.Action()),
-		&omitZeroIntField{key: "task_id", target: &request.TaskID, limits: MessageRange},
+		&omittedNullIntField{optionalIntField{"task_id", &request.TaskID, MessageRange}},
 	)
 	return requestSchema{title: "ClaimTask", fields: fields}
 }
-
-// omitZeroIntField is an optional strict positive integer stored as int64 (0 when absent
-// or null). Encoding omits the field when 0 so additive fields preserve v1 wire output.
-type omitZeroIntField struct {
-	key    string
-	target *int64
-	limits IntRange
-}
-
-func (field *omitZeroIntField) name() string { return field.key }
-
-func (field *omitZeroIntField) read(errors *fieldErrors, location string, value Value, found bool) bool {
-	if !found || value.Kind == Null {
-		*field.target = 0
-		return true
-	}
-	number, err := CoerceStrictInt(value, field.limits)
-	*field.target = number
-	errors.add(location, err)
-	return err == nil
-}
-
-func (field *omitZeroIntField) check(errors *fieldErrors, location string) {
-	if *field.target == 0 {
-		return
-	}
-	errors.add(location, checkInt64Range(*field.target, field.limits))
-}
-
-func (field *omitZeroIntField) encode() Value { return IntValue(*field.target) }
-
-func (field *omitZeroIntField) omit() bool { return *field.target == 0 }
-
-// nullableZeroIntField is an optional strict integer with default 0 that accepts absent
-// or null as 0 and always encodes its value.
-type nullableZeroIntField struct {
-	key    string
-	target *int64
-	limits IntRange
-}
-
-func (field *nullableZeroIntField) name() string { return field.key }
-
-func (field *nullableZeroIntField) read(errors *fieldErrors, location string, value Value, found bool) bool {
-	if !found || value.Kind == Null {
-		*field.target = 0
-		return true
-	}
-	number, err := CoerceStrictInt(value, field.limits)
-	*field.target = number
-	errors.add(location, err)
-	return err == nil
-}
-
-func (field *nullableZeroIntField) check(errors *fieldErrors, location string) {
-	errors.add(location, checkInt64Range(*field.target, field.limits))
-}
-
-func (field *nullableZeroIntField) encode() Value { return IntValue(*field.target) }
 
 // evidenceField is the required 1..8 item evidence list of a RecordFinding request.
 type evidenceField struct {

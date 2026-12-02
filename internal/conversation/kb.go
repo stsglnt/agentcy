@@ -146,7 +146,7 @@ func (handler *Handler) dispatchMemberKB(ctx context.Context, request wire.Reque
 		out, err := handler.memberRequestKB(ctx, typed, now)
 		return out, true, err
 	case *wire.ClaimTask:
-		out, err := handler.ClaimTask(ctx, typed.Workspace, typed.Token, typed.TaskID, now)
+		out, err := handler.claimTask(ctx, typed, now)
 		return out, true, err
 	}
 	return core.Outcome{}, false, nil

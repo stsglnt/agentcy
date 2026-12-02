@@ -71,19 +71,13 @@ func listConversations(ctx context.Context, tx *sql.Tx, archived bool) (wire.Val
 // operatorCreate creates a conversation with an invitation for every slot, the lead
 // included, and adds the human.
 func operatorCreate(ctx context.Context, tx *sql.Tx, workspace string, request *wire.OperatorCreate, now int64) (wire.Value, error) {
-	return operatorCreateRoom(ctx, tx, workspace, request, request.Isolated, now)
-}
-
-// operatorCreateRoom creates an operator-initiated conversation with the requested
-// isolation mode.
-func operatorCreateRoom(ctx context.Context, tx *sql.Tx, workspace string, request *wire.OperatorCreate, isolated bool, now int64) (wire.Value, error) {
 	team, err := teamRoles(request.Lead, request.Invitees)
 	if err != nil {
 		return wire.Value{}, err
 	}
 	room, err := insertRoom(ctx, tx, newRoom{
 		workspace: workspace, brief: request.Brief, openInvite: request.OpenInvite,
-		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes, isolated: isolated,
+		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes, isolated: request.Isolated,
 	}, now)
 	if err != nil {
 		return wire.Value{}, err
@@ -115,7 +109,7 @@ func operatorCreateRoom(ctx context.Context, tx *sql.Tx, workspace string, reque
 		openInvite.Set("join_prompt", wire.TextValue(formatOpenJoinPrompt(request.Brief, room.openCode, true)))
 		result.Set("open_invite", openInvite)
 	}
-	if isolated {
+	if request.Isolated {
 		result.Set("isolated", wire.BoolValue(true))
 	}
 	return result, nil

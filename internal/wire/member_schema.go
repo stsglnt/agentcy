@@ -65,7 +65,7 @@ func (request *Post) schema() requestSchema {
 		&optionalTextField{key: "to", target: &request.To, rule: checkLabel},
 		&optionalIntField{"reply_to", &request.ReplyTo, MessageRange},
 		&optionalIntField{"due_minutes", &request.DueMinutes, DueRange},
-		&omitZeroIntField{key: "supersedes", target: &request.Supersedes, limits: MessageRange},
+		&omittedNullIntField{optionalIntField{"supersedes", &request.Supersedes, MessageRange}},
 	}, memberFields(&request.Workspace, &request.Token, request.Action())...)}
 }
 

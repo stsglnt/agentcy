@@ -4,10 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"time"
-
-	"github.com/witseko/agentcy/internal/core"
-	"github.com/witseko/agentcy/internal/wire"
 )
 
 // isolatedPeerPostError is returned when a non-leader worker addresses another non-leader
@@ -19,21 +15,6 @@ const selectRoomIsolated = `SELECT 1 FROM conversation WHERE conversation.id = ?
 // IsRoomIsolated reports whether room runs in isolated task mode.
 func IsRoomIsolated(ctx context.Context, tx *sql.Tx, room string) (bool, error) {
 	return firstValueSet(ctx, tx, selectRoomIsolated, room)
-}
-
-// IsRoomIsolated reports whether room in workspace runs in isolated task mode without
-// creating a missing store.
-func (handler *Handler) IsRoomIsolated(ctx context.Context, workspace, room string) (bool, error) {
-	if !handler.stores.Exists(workspace) {
-		return false, nil
-	}
-	isolated := false
-	_, err := handler.readResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		var checkErr error
-		isolated, checkErr = IsRoomIsolated(ctx, tx, room)
-		return wire.Value{}, checkErr
-	})
-	return isolated, err
 }
 
 const selectRoomHasSupersedes = `SELECT 1 FROM message WHERE message.room = ? AND message.supersedes IS NOT NULL LIMIT 1`
@@ -139,97 +120,4 @@ func roomManagerIDs(ctx context.Context, tx *sql.Tx, room string) ([maxManagers]
 		}
 	}
 	return ids, rows.Err()
-}
-
-// optionalPositiveInt returns a pointer to value when positive, or nil when zero.
-func optionalPositiveInt(value int64) *int64 {
-	if value <= 0 {
-		return nil
-	}
-	return &value
-}
-
-// CreateRoom creates a conversation with an explicit isolated-mode flag. It is the
-// integration hook for wire.Create when isolated mode is enabled.
-func (handler *Handler) CreateRoom(ctx context.Context, request *wire.Create, isolated bool, now time.Time) (core.Outcome, error) {
-	result, err := handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		return createRoom(ctx, tx, request, isolated, now.Unix())
-	})
-	return core.Outcome{Result: result}, err
-}
-
-// OperatorCreateRoom creates an operator-initiated conversation with an explicit
-// isolated-mode flag.
-func (handler *Handler) OperatorCreateRoom(ctx context.Context, request *wire.OperatorCreate, isolated bool, now time.Time) (core.Outcome, error) {
-	workspace, err := handler.checkoutWorkspace(request.Directory)
-	if err != nil {
-		return core.Outcome{}, err
-	}
-	result, err := handler.writeResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		return operatorCreateRoom(ctx, tx, workspace, request, isolated, now.Unix())
-	})
-	return core.Outcome{Result: result}, err
-}
-
-// PostWithSupersedes posts a participant message with an optional supersedes target
-// message ID (0 means none). It preserves the same targeted wake and fresh-run wake
-// behavior as Handler.Member for wire.Post.
-func (handler *Handler) PostWithSupersedes(ctx context.Context, request *wire.Post, supersedes int64, now time.Time) (core.Outcome, error) {
-	if supersedes < 0 {
-		return core.Outcome{}, reject("Supersedes target must be a positive message ID")
-	}
-	outcome, err := handler.postSubmission(ctx, request, optionalPositiveInt(supersedes), now.Unix())
-	if err == nil {
-		for _, room := range outcome.Notify {
-			handler.wakeFreshRuns(room.Workspace)
-		}
-		for _, added := range outcome.Added {
-			handler.wakeFreshRuns(added.Room.Workspace)
-		}
-	}
-	return outcome, err
-}
-
-// postSubmission applies a wire.Post with an optional supersedes target in one write
-// transaction and computes its targeted or structural wake outcome.
-func (handler *Handler) postSubmission(ctx context.Context, request *wire.Post, supersedes *int64, now int64) (core.Outcome, error) {
-	var room string
-	var added []core.Message
-	targeted := request.Kind != kindProposal
-	result, err := handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		res, outRoom, outAdded, outTargeted, txErr := handler.postSubmissionInTx(ctx, tx, request, supersedes, now)
-		room, added, targeted = outRoom, outAdded, outTargeted
-		return res, txErr
-	})
-	if err != nil {
-		return core.Outcome{}, err
-	}
-	return claimOutcome(request.Workspace, room, result, added, !targeted), nil
-}
-
-// postSubmissionInTx executes one post with optional supersedes inside tx and returns the
-// room, added messages, and whether targeted wakes apply.
-func (handler *Handler) postSubmissionInTx(ctx context.Context, tx *sql.Tx, request *wire.Post, supersedes *int64, now int64) (wire.Value, string, []core.Message, bool, error) {
-	member, released, err := refreshParticipantReleasing(ctx, tx, request.Token, true, now)
-	if err != nil {
-		return wire.Value{}, "", nil, false, err
-	}
-	targeted := request.Kind != kindProposal && !released
-	var lastMessage int64
-	if targeted {
-		if lastMessage, err = lastRoomMessage(ctx, tx, member.Room); err != nil {
-			return wire.Value{}, "", nil, false, err
-		}
-	}
-	scope := writeScope{tx: tx, book: handler.book, workspace: request.Workspace, now: now}
-	res, err := postInRound(ctx, scope, member, submissionRequest{
-		submissionID: request.SubmissionID, body: request.Body, kind: request.Kind,
-		to: request.To, replyTo: request.ReplyTo, dueMinutes: request.DueMinutes,
-		supersedes: supersedes,
-	})
-	if err != nil || !targeted {
-		return res, member.Room, nil, targeted, err
-	}
-	added, err := addedMessages(ctx, tx, member.Room, lastMessage)
-	return res, member.Room, added, targeted, err
 }

@@ -422,7 +422,7 @@ func TestIsolatedModeWiringAndKBDeltas(t *testing.T) {
 		Kind:         "note",
 		To:           strPtr("Alice"),
 		Body:         "Current update",
-		Supersedes:   firstNoteID,
+		Supersedes:   intPtr(firstNoteID),
 	}, now); err != nil {
 		t.Fatalf("Post superseding note: %v", err)
 	}

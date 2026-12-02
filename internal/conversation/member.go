@@ -225,7 +225,7 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		scope := writeScope{tx: tx, book: handler.book, workspace: typed.Workspace, now: now}
 		res, err := postInRound(ctx, scope, member, submissionRequest{
 			submissionID: typed.SubmissionID, body: typed.Body, kind: typed.Kind, to: typed.To,
-			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes, supersedes: optionalPositiveInt(typed.Supersedes),
+			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes, supersedes: typed.Supersedes,
 		})
 		return res, nil, err
 	case *wire.Read:

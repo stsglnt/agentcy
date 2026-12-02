@@ -90,18 +90,15 @@ func TestIsolatedRoomStoreReopensAtCurrentVersion(t *testing.T) {
 		t.Fatalf("plain room create unexpectedly carried isolated field")
 	}
 	plainRoom := text(plain.Result, "conversation")
-	isolated, err := handler.IsRoomIsolated(context.Background(), testWorkspace, plainRoom)
-	if err != nil || isolated {
-		t.Fatalf("plain room isolated = %v, err = %v; want false, nil", isolated, err)
-	}
 
 	// An isolated room, a supersedes post and a pool task claim keep the current user_version.
-	iso, err := handler.CreateRoom(context.Background(), &wire.Create{
+	iso, err := handler.Member(context.Background(), &wire.Create{
 		Workspace: testWorkspace,
 		Brief:     "Isolated room",
 		Initiator: "Lead",
 		Invitees:  []wire.Slot{{Name: "Worker A"}},
-	}, true, time.Unix(startUnix, 0))
+		Isolated:  true,
+	}, time.Unix(startUnix, 0))
 	if err != nil {
 		t.Fatalf("create isolated: %v", err)
 	}
@@ -112,21 +109,21 @@ func TestIsolatedRoomStoreReopensAtCurrentVersion(t *testing.T) {
 	}, startUnix)
 	workerToken := text(joined.Result, "token")
 
-	taskOut, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	taskOut, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: leadToken, SubmissionID: "t1",
 		Body: "Pool task v1", Kind: "task", DueMinutes: int64Ptr(30),
-	}, 0, time.Unix(startUnix+1, 0))
+	}, time.Unix(startUnix+1, 0))
 	if err != nil {
 		t.Fatalf("post pool task: %v", err)
 	}
 	taskID, _ := field(taskOut.Result, "message_id").IntOf()
-	if _, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	if _, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: leadToken, SubmissionID: "n1",
 		Body: "First note", Kind: "note", To: stringPtr("Worker A"),
-	}, 0, time.Unix(startUnix+2, 0)); err != nil {
+	}, time.Unix(startUnix+2, 0)); err != nil {
 		t.Fatalf("post note: %v", err)
 	}
-	if _, err := handler.ClaimTask(context.Background(), testWorkspace, workerToken, taskID, startUnix+3); err != nil {
+	if _, err := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: workerToken, TaskID: int64Ptr(taskID)}, time.Unix(startUnix+3, 0)); err != nil {
 		t.Fatalf("claim task: %v", err)
 	}
 
@@ -143,6 +140,15 @@ func TestIsolatedRoomStoreReopensAtCurrentVersion(t *testing.T) {
 	if version != store.SchemaVersion {
 		t.Fatalf("user_version = %d, want %d", version, store.SchemaVersion)
 	}
+	for room, want := range map[string]bool{plainRoom: false, text(iso.Result, "conversation"): true} {
+		var isolated bool
+		if err := db.QueryRow("SELECT isolated FROM conversation WHERE id = ?", room).Scan(&isolated); err != nil {
+			t.Fatal(err)
+		}
+		if isolated != want {
+			t.Errorf("room %s isolated = %v, want %v", room, isolated, want)
+		}
+	}
 
 	reopened := store.NewRegistry(dataDir)
 	defer func() {
@@ -157,7 +163,7 @@ func TestIsolatedRoomStoreReopensAtCurrentVersion(t *testing.T) {
 
 func TestIsolatedConversationVisibilityAndPeerRejection(t *testing.T) {
 	handler := newTestHandler(t)
-	created, err := handler.CreateRoom(context.Background(), &wire.Create{
+	created, err := handler.Member(context.Background(), &wire.Create{
 		Workspace:  testWorkspace,
 		Brief:      "Isolated mission",
 		Initiator:  "Lead",
@@ -167,9 +173,10 @@ func TestIsolatedConversationVisibilityAndPeerRejection(t *testing.T) {
 			{Name: "Worker A"},
 			{Name: "Worker B"},
 		},
-	}, true, time.Unix(startUnix, 0))
+		Isolated: true,
+	}, time.Unix(startUnix, 0))
 	if err != nil {
-		t.Fatalf("CreateRoom: %v", err)
+		t.Fatalf("create isolated: %v", err)
 	}
 	if !field(created.Result, "isolated").Truthy() {
 		t.Fatalf("create result missing isolated=true")
@@ -287,14 +294,15 @@ func TestIsolatedConversationVisibilityAndPeerRejection(t *testing.T) {
 func TestIsolatedWakeFilterAgreesWithReadQuery(t *testing.T) {
 	f := newFixture(t)
 	created := f.mustWrite(func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		return createRoom(ctx, tx, &wire.Create{
+		return create(ctx, tx, &wire.Create{
 			Workspace: testWorkspace, Brief: "Isolated wake matrix", Initiator: "Lead",
 			Invitees: []wire.Slot{
 				{Name: "CoLead", Invitation: &wire.Invitation{Name: "CoLead", Role: "co-lead"}},
 				{Name: "Worker A"},
 				{Name: "Worker B"},
 			},
-		}, true, startUnix)
+			Isolated: true,
+		}, startUnix)
 	})
 	room := text(created, "conversation")
 	f.mustWrite(func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
@@ -351,14 +359,15 @@ func TestIsolatedWakeFilterAgreesWithReadQuery(t *testing.T) {
 			for _, recipient := range recipients {
 				fresh := newFixture(t)
 				freshCreated := fresh.mustWrite(func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-					return createRoom(ctx, tx, &wire.Create{
+					return create(ctx, tx, &wire.Create{
 						Workspace: testWorkspace, Brief: "Zero cursor isolated", Initiator: "Lead",
 						Invitees: []wire.Slot{
 							{Name: "CoLead", Invitation: &wire.Invitation{Name: "CoLead", Role: "co-lead"}},
 							{Name: "Worker A"},
 							{Name: "Worker B"},
 						},
-					}, true, startUnix)
+						Isolated: true,
+					}, startUnix)
 				})
 				freshRoom := text(freshCreated, "conversation")
 				fresh.mustWrite(func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
@@ -390,10 +399,11 @@ func TestIsolatedWakeFilterAgreesWithReadQuery(t *testing.T) {
 
 func TestIsolatedLaterWakePastPageBoundary(t *testing.T) {
 	handler := newTestHandler(t)
-	created, err := handler.CreateRoom(context.Background(), &wire.Create{
+	created, err := handler.Member(context.Background(), &wire.Create{
 		Workspace: testWorkspace, Brief: "Paging isolated", Initiator: "Lead",
 		Invitees: []wire.Slot{{Name: "Worker A"}},
-	}, true, time.Unix(startUnix, 0))
+		Isolated: true,
+	}, time.Unix(startUnix, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -438,10 +448,11 @@ func TestSupersedesValidationAndCompaction(t *testing.T) {
 		Workspace: testWorkspace, Code: text(plain, "invitations", "Worker A"),
 	}, startUnix).Result, "token")
 
-	iso, err := handler.CreateRoom(context.Background(), &wire.Create{
+	iso, err := handler.Member(context.Background(), &wire.Create{
 		Workspace: testWorkspace, Brief: "Isolated supersedes", Initiator: "Lead",
 		Invitees: []wire.Slot{{Name: "Worker A"}},
-	}, true, time.Unix(startUnix, 0))
+		Isolated: true,
+	}, time.Unix(startUnix, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,46 +462,51 @@ func TestSupersedesValidationAndCompaction(t *testing.T) {
 	}, startUnix).Result, "token")
 
 	// Post initial message in plain room.
-	m1Out, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	m1Out, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: plainLead, SubmissionID: "m1",
 		Body: "Draft v1", Kind: "note",
-	}, 0, time.Unix(startUnix+1, 0))
+	}, time.Unix(startUnix+1, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	m1ID, _ := field(m1Out.Result, "message_id").IntOf()
 
 	// Negative target rejected.
-	if _, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	if _, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: plainLead, SubmissionID: "bad-neg", Body: "x", Kind: "note",
-	}, -1, time.Unix(startUnix+2, 0)); !isRejection(err) {
+		Supersedes: int64Ptr(-1),
+	}, time.Unix(startUnix+2, 0)); !isRejection(err) {
 		t.Fatalf("negative supersedes err = %v, want rejection", err)
 	}
 	// Unknown target rejected.
-	if _, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	if _, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: plainLead, SubmissionID: "bad-unknown", Body: "x", Kind: "note",
-	}, 999999, time.Unix(startUnix+2, 0)); !isRejection(err) {
+		Supersedes: int64Ptr(999999),
+	}, time.Unix(startUnix+2, 0)); !isRejection(err) {
 		t.Fatalf("unknown supersedes err = %v, want rejection", err)
 	}
 	// Cross-room target rejected.
-	if _, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	if _, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: isoLead, SubmissionID: "bad-cross", Body: "x", Kind: "note",
-	}, m1ID, time.Unix(startUnix+2, 0)); !isRejection(err) {
+		Supersedes: int64Ptr(m1ID),
+	}, time.Unix(startUnix+2, 0)); !isRejection(err) {
 		t.Fatalf("cross-room supersedes err = %v, want rejection", err)
 	}
 	// Different author rejected.
-	if _, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	if _, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: plainWorker, SubmissionID: "bad-author", Body: "x", Kind: "note",
-	}, m1ID, time.Unix(startUnix+2, 0)); !isRejection(err) {
+		Supersedes: int64Ptr(m1ID),
+	}, time.Unix(startUnix+2, 0)); !isRejection(err) {
 		t.Fatalf("different-author supersedes err = %v, want rejection", err)
 	}
 
 	// Same author supersedes m1 with m2, then supersedes m2 with m3 (chained compaction).
 	// Also test posting the same body with supersedes does NOT deduplicate to m1.
-	m2Out, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	m2Out, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: plainLead, SubmissionID: "m2",
 		Body: "Draft v1", Kind: "note",
-	}, m1ID, time.Unix(startUnix+3, 0))
+		Supersedes: int64Ptr(m1ID),
+	}, time.Unix(startUnix+3, 0))
 	if err != nil {
 		t.Fatalf("supersede m1: %v", err)
 	}
@@ -500,10 +516,11 @@ func TestSupersedesValidationAndCompaction(t *testing.T) {
 	}
 
 	// Retry with same submission_id and same supersedes is idempotent.
-	m2Retry, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	m2Retry, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: plainLead, SubmissionID: "m2",
 		Body: "Draft v1", Kind: "note",
-	}, m1ID, time.Unix(startUnix+4, 0))
+		Supersedes: int64Ptr(m1ID),
+	}, time.Unix(startUnix+4, 0))
 	if err != nil {
 		t.Fatalf("idempotent retry failed: %v", err)
 	}
@@ -512,17 +529,19 @@ func TestSupersedesValidationAndCompaction(t *testing.T) {
 	}
 
 	// Reusing submission_id with a different supersedes target is rejected.
-	if _, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	if _, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: plainLead, SubmissionID: "m2",
 		Body: "Draft v1", Kind: "note",
-	}, m2ID, time.Unix(startUnix+5, 0)); !isRejection(err) {
+		Supersedes: int64Ptr(m2ID),
+	}, time.Unix(startUnix+5, 0)); !isRejection(err) {
 		t.Fatalf("reused submission_id with different supersedes err = %v, want rejection", err)
 	}
 
-	m3Out, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	m3Out, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: plainLead, SubmissionID: "m3",
 		Body: "Final v3", Kind: "note",
-	}, m2ID, time.Unix(startUnix+6, 0))
+		Supersedes: int64Ptr(m2ID),
+	}, time.Unix(startUnix+6, 0))
 	if err != nil {
 		t.Fatalf("supersede m2: %v", err)
 	}
@@ -542,18 +561,19 @@ func TestSupersedesValidationAndCompaction(t *testing.T) {
 	}
 
 	// In isolated room: BOTH after==0 and after>0 omit superseded messages.
-	isoM1Out, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	isoM1Out, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: isoLead, SubmissionID: "im1",
 		Body: "Old guidance", Kind: "note", To: stringPtr("Worker A"),
-	}, 0, time.Unix(startUnix+9, 0))
+	}, time.Unix(startUnix+9, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	isoM1ID, _ := field(isoM1Out.Result, "message_id").IntOf()
-	isoM2Out, err := handler.PostWithSupersedes(context.Background(), &wire.Post{
+	isoM2Out, err := handler.Member(context.Background(), &wire.Post{
 		Workspace: testWorkspace, Token: isoLead, SubmissionID: "im2",
 		Body: "Updated guidance", Kind: "note", To: stringPtr("Worker A"),
-	}, isoM1ID, time.Unix(startUnix+10, 0))
+		Supersedes: int64Ptr(isoM1ID),
+	}, time.Unix(startUnix+10, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,10 +607,11 @@ func TestPoolTasksLifecycleAndRules(t *testing.T) {
 	}
 
 	// Isolated room allows unassigned pool tasks from lead/co-lead with due_minutes.
-	iso, err := handler.CreateRoom(context.Background(), &wire.Create{
+	iso, err := handler.Member(context.Background(), &wire.Create{
 		Workspace: testWorkspace, Brief: "Pool tasks", Initiator: "Lead",
 		Invitees: []wire.Slot{{Name: "Worker A"}, {Name: "Worker B"}},
-	}, true, time.Unix(startUnix, 0))
+		Isolated: true,
+	}, time.Unix(startUnix, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -614,7 +635,7 @@ func TestPoolTasksLifecycleAndRules(t *testing.T) {
 		t.Fatalf("pool task without due_minutes err = %v, want rejection", err)
 	}
 	// Claiming when pool is empty rejected.
-	if _, err := handler.ClaimTask(context.Background(), testWorkspace, workerAToken, 0, startUnix+3); !isRejection(err) {
+	if _, err := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: workerAToken}, time.Unix(startUnix+3, 0)); !isRejection(err) {
 		t.Fatalf("claim empty pool err = %v, want rejection", err)
 	}
 
@@ -649,9 +670,9 @@ func TestPoolTasksLifecycleAndRules(t *testing.T) {
 	}
 
 	// Worker A claims earliest unassigned task (taskID=0 -> gets t1ID).
-	claim1, err := handler.ClaimTask(context.Background(), testWorkspace, workerAToken, 0, startUnix+7)
+	claim1, err := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: workerAToken}, time.Unix(startUnix+7, 0))
 	if err != nil {
-		t.Fatalf("ClaimTask(0): %v", err)
+		t.Fatalf("claim earliest task: %v", err)
 	}
 	if !field(claim1.Result, "claimed").Truthy() {
 		t.Fatalf("expected claimed=true")
@@ -670,13 +691,13 @@ func TestPoolTasksLifecycleAndRules(t *testing.T) {
 	}
 
 	// Worker B trying to claim already-claimed t1ID is rejected.
-	if _, err := handler.ClaimTask(context.Background(), testWorkspace, workerBToken, t1ID, startUnix+8); !isRejection(err) {
+	if _, err := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: workerBToken, TaskID: int64Ptr(t1ID)}, time.Unix(startUnix+8, 0)); !isRejection(err) {
 		t.Fatalf("double claim t1 err = %v, want rejection", err)
 	}
 	// Worker B claims explicit t2ID.
-	claim2, err := handler.ClaimTask(context.Background(), testWorkspace, workerBToken, t2ID, startUnix+9)
+	claim2, err := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: workerBToken, TaskID: int64Ptr(t2ID)}, time.Unix(startUnix+9, 0))
 	if err != nil {
-		t.Fatalf("ClaimTask(t2): %v", err)
+		t.Fatalf("claim t2: %v", err)
 	}
 	if gotID, _ := field(claim2.Result, "task_id").IntOf(); gotID != t2ID {
 		t.Fatalf("claimed task_id = %d, want %d", gotID, t2ID)
@@ -715,30 +736,30 @@ func TestPoolTasksLifecycleAndRules(t *testing.T) {
 	}, startUnix+14)
 
 	// Claiming a done task returns "Task is already closed".
-	_, err = handler.ClaimTask(context.Background(), testWorkspace, workerBToken, t1ID, startUnix+15)
+	_, err = handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: workerBToken, TaskID: int64Ptr(t1ID)}, time.Unix(startUnix+15, 0))
 	var rej *core.Rejection
 	if !errors.As(err, &rej) || rej.Message != "Task is already closed" {
 		t.Fatalf("claim closed task err = %v, want Task is already closed", err)
 	}
 
 	// Security negative checks on ClaimTask.
-	if _, err := handler.ClaimTask(context.Background(), testWorkspace, "invalid-token", 0, startUnix+16); !isRejection(err) {
+	if _, err := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: "invalid-token"}, time.Unix(startUnix+16, 0)); !isRejection(err) {
 		t.Fatalf("invalid token claim err = %v, want rejection", err)
 	}
-	if _, err := handler.ClaimTask(context.Background(), testWorkspace, workerAToken, -5, startUnix+16); !isRejection(err) {
+	if _, err := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: workerAToken, TaskID: int64Ptr(-5)}, time.Unix(startUnix+16, 0)); !isRejection(err) {
 		t.Fatalf("negative taskID claim err = %v, want rejection", err)
 	}
-	if _, err := handler.ClaimTask(context.Background(), testWorkspace, workerAToken, 999999, startUnix+16); !isRejection(err) {
+	if _, err := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: workerAToken, TaskID: int64Ptr(999999)}, time.Unix(startUnix+16, 0)); !isRejection(err) {
 		t.Fatalf("unknown taskID claim err = %v, want rejection", err)
 	}
 
 	// Retiring Worker B and closing conversation prevent claiming.
 	mustMember(t, handler, &wire.Retire{Workspace: testWorkspace, Token: leadToken, Name: "Worker B"}, startUnix+17)
-	if _, err := handler.ClaimTask(context.Background(), testWorkspace, workerBToken, 0, startUnix+18); !isRejection(err) {
+	if _, err := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: workerBToken}, time.Unix(startUnix+18, 0)); !isRejection(err) {
 		t.Fatalf("retired worker claim err = %v, want rejection", err)
 	}
 	mustMember(t, handler, &wire.Close{Workspace: testWorkspace, Token: leadToken}, startUnix+19)
-	if _, err := handler.ClaimTask(context.Background(), testWorkspace, workerAToken, 0, startUnix+20); !isRejection(err) {
+	if _, err := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: workerAToken}, time.Unix(startUnix+20, 0)); !isRejection(err) {
 		t.Fatalf("closed room claim err = %v, want rejection", err)
 	}
 }
@@ -751,9 +772,10 @@ func TestClaimTaskConcurrentAtomicity(t *testing.T) {
 	for i := range workers {
 		slots = append(slots, wire.Slot{Name: fmt.Sprintf("Worker %d", i+1)})
 	}
-	iso, err := handler.CreateRoom(context.Background(), &wire.Create{
+	iso, err := handler.Member(context.Background(), &wire.Create{
 		Workspace: testWorkspace, Brief: "Concurrent pool", Initiator: "Lead", Invitees: slots,
-	}, true, time.Unix(startUnix, 0))
+		Isolated: true,
+	}, time.Unix(startUnix, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -786,7 +808,7 @@ func TestClaimTaskConcurrentAtomicity(t *testing.T) {
 		go func(idx int, token string) {
 			defer wg.Done()
 			<-start
-			out, claimErr := handler.ClaimTask(context.Background(), testWorkspace, token, 0, startUnix+100+int64(idx))
+			out, claimErr := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: token}, time.Unix(startUnix+100+int64(idx), 0))
 			mu.Lock()
 			defer mu.Unlock()
 			if claimErr != nil {
@@ -835,7 +857,7 @@ func TestClaimTaskConcurrentAtomicity(t *testing.T) {
 		go func(idx int, token string) {
 			defer wg.Done()
 			<-start2
-			_, claimErr := handler.ClaimTask(context.Background(), testWorkspace, token, singleID, startUnix+300+int64(idx))
+			_, claimErr := handler.Member(context.Background(), &wire.ClaimTask{Workspace: testWorkspace, Token: token, TaskID: int64Ptr(singleID)}, time.Unix(startUnix+300+int64(idx), 0))
 			mu.Lock()
 			defer mu.Unlock()
 			if claimErr != nil {
@@ -889,10 +911,11 @@ func TestIsolatedDaemonWaitingReadSkipsPeerNoiseAndWakesOnPoolTask(t *testing.T)
 		return dialer.DialContext(ctx, "unix", socket)
 	}}
 
-	iso, err := handler.CreateRoom(context.Background(), &wire.Create{
+	iso, err := handler.Member(context.Background(), &wire.Create{
 		Workspace: testWorkspace, Brief: "Daemon isolated wake", Initiator: "Lead",
 		Invitees: []wire.Slot{{Name: "Worker A"}, {Name: "Worker B"}},
-	}, true, time.Now())
+		Isolated: true,
+	}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -960,17 +983,18 @@ func TestIsolatedDaemonWaitingReadSkipsPeerNoiseAndWakesOnPoolTask(t *testing.T)
 func TestOperatorCreateIsolatedAndDeprecatePoolTasks(t *testing.T) {
 	handler := newTestHandler(t)
 	checkout := t.TempDir()
-	created, err := handler.OperatorCreateRoom(context.Background(), &wire.OperatorCreate{
+	created, err := handler.Operator(context.Background(), &wire.OperatorCreate{
 		CheckoutHeader: wire.CheckoutHeader{Directory: checkout},
 		Brief:          "Operator isolated room",
 		Lead:           "Lead",
 		Invitees:       []wire.Slot{{Name: "Worker A"}, {Name: "Worker B"}},
-	}, true, time.Unix(startUnix, 0))
+		Isolated:       true,
+	}, time.Unix(startUnix, 0))
 	if err != nil {
-		t.Fatalf("OperatorCreateRoom: %v", err)
+		t.Fatalf("operator create isolated: %v", err)
 	}
 	if !field(created.Result, "isolated").Truthy() {
-		t.Fatalf("OperatorCreateRoom result missing isolated=true")
+		t.Fatalf("operator create result missing isolated=true")
 	}
 	room := text(created.Result, "conversation")
 	workspace, err := handler.checkoutWorkspace(checkout)
@@ -1008,7 +1032,7 @@ func TestOperatorCreateIsolatedAndDeprecatePoolTasks(t *testing.T) {
 	if len(items) != 1 || text(items[0], "state") != "deprecated" {
 		t.Fatalf("expected deprecated task, got %v", tasksOut.Result)
 	}
-	if _, err := handler.ClaimTask(context.Background(), workspace, workerAToken, taskID, startUnix+4); !isRejection(err) {
+	if _, err := handler.Member(context.Background(), &wire.ClaimTask{Workspace: workspace, Token: workerAToken, TaskID: int64Ptr(taskID)}, time.Unix(startUnix+4, 0)); !isRejection(err) {
 		t.Fatalf("claim on closed/deprecated room err = %v, want rejection", err)
 	}
 }

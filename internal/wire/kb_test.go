@@ -55,18 +55,18 @@ func TestAdditiveFieldsOnExistingRequests(t *testing.T) {
 		t.Fatalf("expected isolated:true in %s", encodedOp)
 	}
 
-	// Post.Supersedes: omitted/null -> 0 (omitted), >= 1 -> round-trips, 0/-1/string rejected.
+	// Post.Supersedes: omitted/null -> nil (omitted), >= 1 -> round-trips, 0/-1/string rejected.
 	rawPoolTask := `{"workspace":"` + testKBWorkspace + `","token":"tok","action":"post","submission_id":"s1","body":"Do work","kind":"task","due_minutes":30}`
 	req, err = DecodeRequest([]byte(rawPoolTask))
 	if err != nil {
 		t.Fatalf("decode unassigned pool task: %v", err)
 	}
 	post := req.(*Post)
-	if post.To != nil || post.Supersedes != 0 {
+	if post.To != nil || post.Supersedes != nil {
 		t.Fatalf("unexpected post fields: %+v", post)
 	}
 	if encodedPost := Encode(post).Compact(); strings.Contains(encodedPost, `"supersedes"`) {
-		t.Fatalf("zero supersedes should be omitted, got %s", encodedPost)
+		t.Fatalf("absent supersedes should be omitted, got %s", encodedPost)
 	}
 
 	rawSupersede := `{"workspace":"` + testKBWorkspace + `","token":"tok","action":"post","submission_id":"s2","body":"Updated","supersedes":7}`
@@ -75,8 +75,8 @@ func TestAdditiveFieldsOnExistingRequests(t *testing.T) {
 		t.Fatalf("decode post supersedes: %v", err)
 	}
 	post = req.(*Post)
-	if post.Supersedes != 7 {
-		t.Fatalf("got supersedes=%d, want 7", post.Supersedes)
+	if post.Supersedes == nil || *post.Supersedes != 7 {
+		t.Fatalf("got supersedes=%v, want 7", post.Supersedes)
 	}
 	encodedPost := Encode(post).Compact()
 	if !strings.Contains(encodedPost, `"supersedes":7`) {
@@ -86,10 +86,10 @@ func TestAdditiveFieldsOnExistingRequests(t *testing.T) {
 		t.Fatalf("round-trip post supersedes: %v", err)
 	}
 
-	// Null supersedes is accepted as absent (0).
+	// Null supersedes is accepted as absent.
 	rawNullSupersede := `{"workspace":"` + testKBWorkspace + `","token":"tok","action":"post","submission_id":"s3","body":"Hi","supersedes":null}`
 	req, err = DecodeRequest([]byte(rawNullSupersede))
-	if err != nil || req.(*Post).Supersedes != 0 {
+	if err != nil || req.(*Post).Supersedes != nil {
 		t.Fatalf("null supersedes: req=%+v err=%v", req, err)
 	}
 
@@ -243,16 +243,16 @@ func TestSearchKBRequestKBAndClaimTask(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode claim_task: %v", err)
 	}
-	if req.(*ClaimTask).TaskID != 0 {
-		t.Fatalf("expected task_id=0, got %d", req.(*ClaimTask).TaskID)
+	if req.(*ClaimTask).TaskID != nil {
+		t.Fatalf("expected no task_id, got %d", *req.(*ClaimTask).TaskID)
 	}
 	if enc := Encode(req).Compact(); strings.Contains(enc, `"task_id"`) {
-		t.Fatalf("expected task_id omitted when 0, got %s", enc)
+		t.Fatalf("expected task_id omitted when absent, got %s", enc)
 	}
 
 	claimSpecific := `{"workspace":"` + testKBWorkspace + `","token":"tok","action":"claim_task","task_id":9}`
 	req, err = DecodeRequest([]byte(claimSpecific))
-	if err != nil || req.(*ClaimTask).TaskID != 9 {
+	if err != nil || req.(*ClaimTask).TaskID == nil || *req.(*ClaimTask).TaskID != 9 {
 		t.Fatalf("decode specific claim_task: req=%+v err=%v", req, err)
 	}
 	if _, err := DecodeRequest([]byte(Encode(req).Compact())); err != nil {

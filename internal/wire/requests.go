@@ -71,7 +71,7 @@ type Post struct {
 	To           *string
 	ReplyTo      *int64
 	DueMinutes   *int64
-	Supersedes   int64
+	Supersedes   *int64
 	Workspace    string
 	Token        string
 }
