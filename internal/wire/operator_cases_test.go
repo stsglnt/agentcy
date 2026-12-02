@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"testing"
 )
 
@@ -84,10 +85,21 @@ func TestDecodeIncomingAcceptsEveryOperatorExample(t *testing.T) {
 		}
 		actions[example.Action] = true
 	}
-	if len(actions) != len(operatorRequests) {
-		t.Errorf("examples cover %d actions, decoders know %d", len(actions), len(operatorRequests))
+	for action := range operatorRequests {
+		if !actions[action] && !slices.Contains(additiveOperatorActions, action) {
+			t.Errorf("no v1 example covers %s", action)
+		}
+	}
+	for _, action := range additiveOperatorActions {
+		if actions[action] {
+			t.Errorf("the v1 examples cover the additive action %s", action)
+		}
 	}
 }
+
+// additiveOperatorActions are the operator actions that only the Go core knows. The v1
+// examples leave them out; protocol/README.md describes them.
+var additiveOperatorActions = []string{"operator_kb_list", "operator_kb_approve", "operator_kb_reject", "operator_repo_group"}
 
 func TestOperatorEncodeRoundTrips(t *testing.T) {
 	for _, entry := range loadCases(t, "../../protocol/operator.v1.cases.json") {

@@ -65,21 +65,3 @@ func (request *OperatorRepoGroup) schema() requestSchema {
 		&textField{key: "group", target: &request.Group, rule: checkClearableRepoGroup},
 	)}
 }
-
-// operatorKBRequests maps the additive Go-core knowledge-base operator actions. Kept
-// separate from operatorRequests so v1 example-coverage tests remain pinned to v1.
-var operatorKBRequests = map[string]func() OperatorRequest{
-	"operator_kb_list":    func() OperatorRequest { return &OperatorKBList{} },
-	"operator_kb_approve": func() OperatorRequest { return &OperatorKBApprove{} },
-	"operator_kb_reject":  func() OperatorRequest { return &OperatorKBReject{} },
-	"operator_repo_group": func() OperatorRequest { return &OperatorRepoGroup{} },
-}
-
-// lookupOperatorRequest resolves either a v1 or additive KB operator action.
-func lookupOperatorRequest(action string) (func() OperatorRequest, bool) {
-	if newRequest, known := operatorRequests[action]; known {
-		return newRequest, true
-	}
-	newRequest, known := operatorKBRequests[action]
-	return newRequest, known
-}

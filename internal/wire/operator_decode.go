@@ -38,7 +38,7 @@ func DecodeIncoming(line []byte) (Incoming, error) {
 	if err != nil {
 		return Incoming{}, err
 	}
-	if newRequest, known := lookupOperatorRequest(action); known {
+	if newRequest, known := operatorRequests[action]; known {
 		request, err := decodeOperator(object, newRequest())
 		return Incoming{Operator: request}, err
 	}
@@ -126,4 +126,8 @@ var operatorRequests = map[string]func() OperatorRequest{
 	"operator_search":            func() OperatorRequest { return &OperatorSearch{} },
 	"operator_plugins":           func() OperatorRequest { return &OperatorPlugins{} },
 	"operator_set_member_budget": func() OperatorRequest { return &OperatorSetMemberBudget{} },
+	"operator_kb_list":           func() OperatorRequest { return &OperatorKBList{} },
+	"operator_kb_approve":        func() OperatorRequest { return &OperatorKBApprove{} },
+	"operator_kb_reject":         func() OperatorRequest { return &OperatorKBReject{} },
+	"operator_repo_group":        func() OperatorRequest { return &OperatorRepoGroup{} },
 }
