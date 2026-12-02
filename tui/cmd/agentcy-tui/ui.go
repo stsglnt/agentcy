@@ -163,7 +163,8 @@ type model struct {
 	kb           kbState
 	inviteWindow inviteState
 	contextMenu  contextMenuState
-	rename       renameState
+	// prompt is the text prompt dialog over the screen, such as rename or set group.
+	prompt textPrompt
 	// cores is the window that lists and stops the running agentcy cores.
 	cores coresState
 	// processes finds and stops core processes; dataDir is the data directory of this UI's
@@ -205,7 +206,6 @@ func newModel(client Operator, directory string) model {
 		teamCols:          teamWidth,
 		archivedCollapsed: true,
 		search:            newSearch(),
-		kb:                newKB(),
 		processes:         systemCores{},
 		invitations:       map[string]map[string]JoinInvitation{},
 		openInvites:       map[string]OpenInviteInvitation{},
@@ -330,11 +330,8 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.contextMenu.open {
 		return m.contextMenuKey(msg)
 	}
-	if m.rename.open {
-		return m.renameKey(msg)
-	}
-	if m.kb.editingGroup {
-		return m.kbGroupKey(msg)
+	if m.prompt.isOpen() {
+		return m.promptKey(msg)
 	}
 	switch m.screen {
 	case screenNew:
@@ -360,12 +357,8 @@ func (m model) updateFocusedInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.cores.open {
 		return m, nil
 	}
-	if m.rename.open {
-		m.rename.input, command = m.rename.input.Update(msg)
-		return m, command
-	}
-	if m.kb.editingGroup {
-		m.kb.groupInput, command = m.kb.groupInput.Update(msg)
+	if m.prompt.isOpen() {
+		m.prompt.input, command = m.prompt.input.Update(msg)
 		return m, command
 	}
 	switch m.screen {
@@ -409,7 +402,7 @@ func (m model) onTick() (tea.Model, tea.Cmd) {
 	}
 	if m.ticks%listRefreshTicks == 0 {
 		commands = append(commands, m.loadList())
-		if m.screen == screenKB && !m.kb.editingGroup {
+		if m.screen == screenKB && !m.prompt.isOpen() {
 			var pollKB tea.Cmd
 			m, pollKB = m.loadKB()
 			commands = append(commands, pollKB)
@@ -472,11 +465,8 @@ func (m *model) resizeInputs() {
 		m.chat.summary.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Summary ")-1, 10))
 	}
 	m.search.input.SetWidth(max(center-6, 10))
-	if m.rename.open {
-		m.rename.input.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Title ")-1, 10))
-	}
-	if m.kb.editingGroup {
-		m.kb.groupInput.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Group ")-1, 10))
+	if m.prompt.isOpen() {
+		m.prompt.input.SetWidth(m.promptInputWidth())
 	}
 }
 
@@ -520,13 +510,9 @@ func (m model) View() tea.View {
 	if m.screen == screenChat && (m.chat.closing || m.chat.retiring != "") {
 		body = m.drawConfirm(body)
 	}
-	if m.rename.open {
-		body = m.drawRename(body)
-		help = []hint{{"⏎", "rename"}, {"esc", "cancel"}}
-	}
-	if m.kb.editingGroup {
-		body = m.drawKBGroupModal(body)
-		help = m.kbHelp()
+	if m.prompt.isOpen() {
+		body = m.drawPrompt(body)
+		help = m.promptHelp()
 	}
 	if m.cores.open {
 		body = m.drawCores(body)

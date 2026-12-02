@@ -282,11 +282,11 @@ func TestKBKeyHandlingSelectApproveRejectAndSetGroup(t *testing.T) {
 
 	// Press g to open the group editor modal, cancel with esc.
 	m, _ = press(t, m, "g")
-	if !m.kb.editingGroup || !strings.Contains(ansi.Strip(m.View().Content), "Set repository group") {
+	if m.prompt.kind != promptRepoGroup || !strings.Contains(ansi.Strip(m.View().Content), "Set repository group") {
 		t.Fatalf("group modal did not open")
 	}
 	m, _ = press(t, m, "esc")
-	if m.kb.editingGroup || len(fake.repoGroupCalls) != 0 {
+	if m.prompt.kind == promptRepoGroup || len(fake.repoGroupCalls) != 0 {
 		t.Fatalf("esc should cancel group modal without calling RepoGroup")
 	}
 
@@ -351,7 +351,7 @@ func TestKBOlderCoreFallbackShowsUnavailable(t *testing.T) {
 	m = drive(t, m, cmd)
 	m, cmd = press(t, m, "g")
 	m = drive(t, m, cmd)
-	if len(fake.kbApproveCalls) != 0 || len(fake.kbRejectCalls) != 0 || len(fake.repoGroupCalls) != 0 || m.kb.editingGroup {
+	if len(fake.kbApproveCalls) != 0 || len(fake.kbRejectCalls) != 0 || len(fake.repoGroupCalls) != 0 || m.prompt.kind == promptRepoGroup {
 		t.Fatalf("unexpected mutations while KB unavailable")
 	}
 }

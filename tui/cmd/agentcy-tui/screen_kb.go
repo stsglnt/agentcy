@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -20,7 +19,7 @@ const (
 	kbHeaderRows = 3
 )
 
-// kbState holds the Knowledge Base & Federation view and its repository group editor modal.
+// kbState holds the Knowledge Base & Federation view.
 type kbState struct {
 	repo         string
 	repoKey      string
@@ -35,8 +34,6 @@ type kbState struct {
 	selected     int
 	detailScroll int
 	returnTo     screen
-	editingGroup bool
-	groupInput   textinput.Model
 }
 
 // Messages returned by Knowledge Base operator commands.
@@ -61,23 +58,12 @@ type (
 	}
 )
 
-// newKB returns an initialized Knowledge Base screen state.
-func newKB() kbState {
-	input := textinput.New()
-	input.Prompt = ""
-	input.Placeholder = "Group name (empty clears group)"
-	input.CharLimit = maxGroupNameLength
-	return kbState{groupInput: input}
-}
-
 // openKB opens the Knowledge Base screen and loads claims and open knowledge gaps.
 func (m model) openKB() (tea.Model, tea.Cmd) {
 	if m.screen != screenKB {
 		m.kb.returnTo = m.screen
 	}
 	m.screen = screenKB
-	m.kb.editingGroup = false
-	m.kb.groupInput.Blur()
 	m.chat.input.Blur()
 	m.search.input.Blur()
 	m.status = ""
@@ -87,8 +73,6 @@ func (m model) openKB() (tea.Model, tea.Cmd) {
 
 // closeKB returns to the chat or home screen that opened the Knowledge Base view.
 func (m model) closeKB() (tea.Model, tea.Cmd) {
-	m.kb.editingGroup = false
-	m.kb.groupInput.Blur()
 	if m.kb.returnTo == screenChat && m.chat.id != "" {
 		m.screen = screenChat
 		var refresh tea.Cmd
@@ -310,43 +294,24 @@ func (m model) failKBAction(err error) model {
 	return m.fail(err)
 }
 
-// startEditGroup opens the repository group editor modal pre-filled with the current group.
+// startEditGroup opens the repository group editor dialog filled with the current group.
 func (m model) startEditGroup() (tea.Model, tea.Cmd) {
 	if m.kb.unavailable || m.kb.acting {
 		return m, nil
 	}
-	input := textinput.New()
-	input.Prompt = ""
-	input.Placeholder = "Group name (empty clears group)"
-	input.CharLimit = maxGroupNameLength
-	input.SetValue(cleanLine(m.kb.group))
-	input.CursorEnd()
-	m.kb.groupInput = input
-	m.kb.editingGroup = true
-	m.resizeInputs()
-	return m, m.kb.groupInput.Focus()
+	return m.openPrompt(textPrompt{
+		kind:        promptRepoGroup,
+		title:       "Set repository group",
+		description: "Repositories in the same group share verified claims and knowledge gaps. Leave empty to remove this repository from its group.",
+		label:       "Group",
+		boxHint:     "save",
+		barHint:     "save group",
+		input:       newPromptInput("Group name (empty clears group)", maxGroupNameLength, m.kb.group),
+	})
 }
 
-// kbGroupKey handles keys inside the repository group editor modal.
-func (m model) kbGroupKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
-		m.kb.editingGroup = false
-		m.kb.groupInput.Blur()
-		return m, nil
-	case "enter":
-		return m.submitRepoGroup()
-	}
-	var command tea.Cmd
-	m.kb.groupInput, command = m.kb.groupInput.Update(msg)
-	return m, command
-}
-
-// submitRepoGroup sends operator_repo_group with the trimmed group name.
-func (m model) submitRepoGroup() (tea.Model, tea.Cmd) {
-	group := strings.TrimSpace(m.kb.groupInput.Value())
-	m.kb.editingGroup = false
-	m.kb.groupInput.Blur()
+// sendRepoGroup sends operator_repo_group with the trimmed group name.
+func (m model) sendRepoGroup(group string) (model, tea.Cmd) {
 	m.kb.acting = true
 	request := RepoGroupRequest{Directory: m.directory, Group: group}
 	client := m.client
@@ -376,9 +341,6 @@ func (m model) onKBGroupUpdated(msg kbGroupUpdatedMsg) (tea.Model, tea.Cmd) {
 
 // kbHelp returns the bottom-bar key hints for the Knowledge Base screen.
 func (m model) kbHelp() []hint {
-	if m.kb.editingGroup {
-		return []hint{{"⏎", "save group"}, {"esc", "cancel"}}
-	}
 	return []hint{
 		{"j/k", "select"}, {"a", "approve md"}, {"x", "reject"},
 		{"g", "set group"}, {"r", "refresh"}, {"esc", "back"},
@@ -714,21 +676,6 @@ func kbGapRow(gap KBGap, width int) string {
 	}
 	room := max(width-2-ansi.StringWidth(prefix), 10)
 	return " " + prefix + textStyle.Render(ansi.Truncate(body, room, "…"))
-}
-
-// drawKBGroupModal places the repository group editor modal in the center of the body.
-func (m model) drawKBGroupModal(body []string) []string {
-	width := popupWidth(m.width, popupMaxWidth)
-	description := "Repositories in the same group share verified claims and knowledge gaps. Leave empty to remove this repository from its group."
-	var lines []string
-	for _, line := range wrapLines(description, width-4, "") {
-		lines = append(lines, textStyle.Render(line))
-	}
-	lines = append(lines, "", dimStyle.Render("Group ")+m.kb.groupInput.View())
-	lines = append(lines, "", keyHints("⏎", "save", "esc", "cancel"))
-	box := framedBox(" Set repository group ", accentStyle, lines, width)
-	row := max((len(body)-len(box))/2, 0)
-	return overlay(body, box, row, max((m.width-width)/2, 0), m.width)
 }
 
 // kbClaimRowAt maps a body row in the center column to a claim index on screenKB.

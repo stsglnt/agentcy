@@ -1019,16 +1019,16 @@ func TestRenameKeySendsTheEditedTitleAndUpdatesTheList(t *testing.T) {
 	m, _ = press(t, m, "enter")
 	m, _ = press(t, m, "down")
 	m, _ = press(t, m, "e")
-	if !m.rename.open || m.rename.input.Value() != "Done" {
-		t.Fatalf("rename dialog open %v with %q", m.rename.open, m.rename.input.Value())
+	if !m.prompt.isOpen() || m.prompt.input.Value() != "Done" {
+		t.Fatalf("rename dialog open %v with %q", m.prompt.isOpen(), m.prompt.input.Value())
 	}
 	if !strings.Contains(m.View().Content, "Rename this chat") {
 		t.Fatal("the rename dialog is not drawn")
 	}
 	// Keys go to the title field, so n and q neither open the form nor quit.
 	m = typeText(t, m, " nq")
-	if m.screen != screenHome || m.rename.input.Value() != "Done nq" {
-		t.Fatalf("screen %v, title %q", m.screen, m.rename.input.Value())
+	if m.screen != screenHome || m.prompt.input.Value() != "Done nq" {
+		t.Fatalf("screen %v, title %q", m.screen, m.prompt.input.Value())
 	}
 	fake.list.Conversations[1].Title = "Done nq"
 	m, command := press(t, m, "enter")
@@ -1038,8 +1038,8 @@ func TestRenameKeySendsTheEditedTitleAndUpdatesTheList(t *testing.T) {
 		fake.renames[0].Title == nil || *fake.renames[0].Title != "Done nq" {
 		t.Fatalf("renames = %+v", fake.renames)
 	}
-	if m.rename.open || m.list.items[1].Title != "Done nq" || !strings.Contains(m.popup.text, "renamed") {
-		t.Fatalf("open %v, items %+v, popup %q", m.rename.open, m.list.items, m.popup.text)
+	if m.prompt.isOpen() || m.list.items[1].Title != "Done nq" || !strings.Contains(m.popup.text, "renamed") {
+		t.Fatalf("open %v, items %+v, popup %q", m.prompt.isOpen(), m.list.items, m.popup.text)
 	}
 }
 
@@ -1056,12 +1056,12 @@ func TestRenameEscCancelsAndAnEmptyTitleClearsIt(t *testing.T) {
 	m = typeText(t, m, "x")
 	m, command := press(t, m, "esc")
 	m = drive(t, m, command)
-	if m.rename.open || len(fake.renames) != 0 {
-		t.Fatalf("esc left the dialog open %v or renamed: %+v", m.rename.open, fake.renames)
+	if m.prompt.isOpen() || len(fake.renames) != 0 {
+		t.Fatalf("esc left the dialog open %v or renamed: %+v", m.prompt.isOpen(), fake.renames)
 	}
 
 	m, _ = press(t, m, "e")
-	m.rename.input.SetValue("   ")
+	m.prompt.input.SetValue("   ")
 	m, command = press(t, m, "enter")
 	m = drive(t, m, command)
 	if len(fake.renames) != 1 || fake.renames[0].Title != nil {
