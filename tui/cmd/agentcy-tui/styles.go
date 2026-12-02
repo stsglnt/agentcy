@@ -213,6 +213,49 @@ func rule(width int) string {
 	return borderStyle.Render(strings.Repeat("─", max(width, 0)))
 }
 
+// sectionDivider draws a horizontal rule with a title near its left end.
+func sectionDivider(title string, width int) string {
+	label := " " + title + " "
+	fillWidth := max(width-ansi.StringWidth(label)-3, 0)
+	return borderStyle.Render("───") + headStyle.Render(label) + borderStyle.Render(strings.Repeat("─", fillWidth))
+}
+
+// splitListDetail divides avail rows between a list pane and a detail pane. The list gets
+// listPercent of the rows, or half when that leaves the detail fewer than minDetail rows.
+func splitListDetail(avail int, listPercent int, minDetail int) (listHeight int, detailHeight int) {
+	listHeight = max(avail*listPercent/100, 3)
+	if listHeight > avail-minDetail {
+		listHeight = max(avail/2, 1)
+	}
+	detailHeight = max(avail-listHeight, 1)
+	return listHeight, detailHeight
+}
+
+// scrolledRows draws height rows of a list of count rows, scrolled to keep selected in
+// view. Rows past the end of the list are blank.
+func scrolledRows(count int, selected int, height int, row func(index int) string) []string {
+	lines := make([]string, 0, height)
+	first := scrollFirst(count, selected, height)
+	for offset := 0; offset < height; offset++ {
+		index := first + offset
+		if index >= count {
+			lines = append(lines, "")
+			continue
+		}
+		lines = append(lines, row(index))
+	}
+	return lines
+}
+
+// detailWindow returns the height lines of detail that start at scroll, with scroll kept
+// within bounds.
+func detailWindow(detail []string, scroll int, height int) []string {
+	maxScroll := max(len(detail)-height, 0)
+	start := min(max(scroll, 0), maxScroll)
+	end := min(start+height, len(detail))
+	return detail[start:end]
+}
+
 // overlay draws box over base with its top left corner at row and col.
 func overlay(base []string, box []string, row int, col int, width int) []string {
 	out := slices.Clone(base)

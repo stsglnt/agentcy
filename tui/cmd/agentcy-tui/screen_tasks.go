@@ -275,13 +275,7 @@ func (m model) taskJumpButton() (string, []span) {
 // tasksLayout returns the row count of the list pane and the detail pane inside tasksView.
 func tasksLayout(contentHeight int) (listHeight int, detailHeight int) {
 	// Rows: 0 = toolbar, 1 = blank, 2..2+listHeight-1 = list, next = divider, rest = detail.
-	avail := max(contentHeight-3, 2)
-	listHeight = max(avail*38/100, 3)
-	if listHeight > avail-3 {
-		listHeight = max(avail/2, 1)
-	}
-	detailHeight = max(avail-listHeight, 1)
-	return listHeight, detailHeight
+	return splitListDetail(max(contentHeight-3, 2), 38, 3)
 }
 
 // scrollTaskDetail shifts the detail pane scroll offset within valid bounds.
@@ -332,26 +326,12 @@ func (m model) tasksView(width int, height int) []string {
 	}
 	listHeight, detailHeight := tasksLayout(height)
 	selected, selectedIdx, _ := m.selectedTask()
-	first := scrollFirst(len(visible), selectedIdx, listHeight)
-	for offset := 0; offset < listHeight; offset++ {
-		index := first + offset
-		if index >= len(visible) {
-			lines = append(lines, "")
-			continue
-		}
-		lines = append(lines, m.taskRowLine(visible[index], index == selectedIdx, width))
-	}
-	dividerTitle := fmt.Sprintf(" Task #%d · %s ", selected.ID, cleanLine(selected.Owner))
-	fillWidth := max(width-ansi.StringWidth(dividerTitle)-3, 0)
-	lines = append(lines,
-		borderStyle.Render("───")+headStyle.Render(dividerTitle)+borderStyle.Render(strings.Repeat("─", fillWidth)))
-
+	lines = append(lines, scrolledRows(len(visible), selectedIdx, listHeight, func(index int) string {
+		return m.taskRowLine(visible[index], index == selectedIdx, width)
+	})...)
+	lines = append(lines, sectionDivider(fmt.Sprintf("Task #%d · %s", selected.ID, cleanLine(selected.Owner)), width))
 	detail := m.taskDetailLines(selected, width)
-	maxScroll := max(len(detail)-detailHeight, 0)
-	start := min(max(m.chat.tasks.detailScroll, 0), maxScroll)
-	end := min(start+detailHeight, len(detail))
-	lines = append(lines, detail[start:end]...)
-	return lines
+	return append(lines, detailWindow(detail, m.chat.tasks.detailScroll, detailHeight)...)
 }
 
 // taskRowLine renders one compact row in the Tasks list pane.

@@ -374,13 +374,7 @@ func kbSectionHeights(contentHeight int, gapCount int) (int, int) {
 	if gapCount > 0 {
 		gapRows = min(gapCount, 4) + 2
 	}
-	avail := max(contentHeight-gapRows-2, 2)
-	listHeight := max(avail*42/100, 3)
-	if listHeight > avail-2 {
-		listHeight = max(avail/2, 1)
-	}
-	detailHeight := max(avail-listHeight, 1)
-	return listHeight, detailHeight
+	return splitListDetail(max(contentHeight-gapRows-2, 2), 42, 2)
 }
 
 // kbView draws the Knowledge Base & Federation view in the center column.
@@ -432,36 +426,19 @@ func (m model) kbEmptyLines() []string {
 // kbPopulatedLines draws the claims list, selected claim details, and open knowledge gaps.
 func (m model) kbPopulatedLines(width int, contentHeight int) []string {
 	listHeight, detailHeight := kbSectionHeights(contentHeight, len(m.kb.gaps))
-	lines := make([]string, 0, contentHeight)
-	first := scrollFirst(len(m.kb.claims), m.kb.selected, listHeight)
-	for offset := 0; offset < listHeight; offset++ {
-		index := first + offset
-		if index >= len(m.kb.claims) {
-			lines = append(lines, "")
-			continue
-		}
-		lines = append(lines, m.kbClaimRow(m.kb.claims[index], index == m.kb.selected, index, width))
-	}
+	lines := scrolledRows(len(m.kb.claims), m.kb.selected, listHeight, func(index int) string {
+		return m.kbClaimRow(m.kb.claims[index], index == m.kb.selected, index, width)
+	})
 	if claim, ok := m.selectedKBClaim(); ok {
-		lines = append(lines, kbDivider("Claim "+cleanLine(claim.ID), width))
+		lines = append(lines, sectionDivider("Claim "+cleanLine(claim.ID), width))
 		detail := m.kbClaimDetailLines(claim, width)
-		maxScroll := max(len(detail)-detailHeight, 0)
-		start := min(max(m.kb.detailScroll, 0), maxScroll)
-		end := min(start+detailHeight, len(detail))
-		lines = append(lines, detail[start:end]...)
+		lines = append(lines, detailWindow(detail, m.kb.detailScroll, detailHeight)...)
 	}
 	if len(m.kb.gaps) > 0 {
 		gapBudget := max(contentHeight-len(lines), 2)
 		lines = append(lines, m.kbGapLines(width, gapBudget)...)
 	}
 	return lines
-}
-
-// kbDivider draws a horizontal section divider with an inline title.
-func kbDivider(title string, width int) string {
-	label := " " + title + " "
-	fillWidth := max(width-ansi.StringWidth(label)-3, 0)
-	return borderStyle.Render("───") + headStyle.Render(label) + borderStyle.Render(strings.Repeat("─", fillWidth))
 }
 
 // kbTierLabel returns the tier or status badge text of a claim and the style to draw it in.
@@ -625,7 +602,7 @@ func kbEvidenceLines(item KBEvidence, width int) []string {
 
 // kbGapLines renders the open cross-repo knowledge gaps section within maxRows lines.
 func (m model) kbGapLines(width int, maxRows int) []string {
-	header := kbDivider(fmt.Sprintf("OPEN KNOWLEDGE GAPS (%d)", len(m.kb.gaps)), width)
+	header := sectionDivider(fmt.Sprintf("OPEN KNOWLEDGE GAPS (%d)", len(m.kb.gaps)), width)
 	lines := []string{header}
 	limit := max(maxRows-1, 1)
 	for index, gap := range m.kb.gaps {
