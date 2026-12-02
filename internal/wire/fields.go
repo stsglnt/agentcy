@@ -259,17 +259,24 @@ func CheckKey(text string) *FieldError {
 // NormalizeLabel strips a participant name and validates it like models.Label: 1 to 64
 // code points, no hidden characters, and NFKC normal form.
 func NormalizeLabel(text string) (string, *FieldError) {
+	return normalizeName(text, MaxLabelLength, "Name")
+}
+
+// normalizeName strips text and validates it like models.Label with a maximum of
+// maximum code points: no control or format characters and NFKC normal form. noun names
+// the field in the error text.
+func normalizeName(text string, maximum int, noun string) (string, *FieldError) {
 	stripped := strings.TrimSpace(text)
-	if err := CheckLength(stripped, 1, MaxLabelLength); err != nil {
+	if err := CheckLength(stripped, 1, maximum); err != nil {
 		return "", err
 	}
 	for _, character := range stripped {
 		if isHiddenCharacter(character) {
-			return "", problem("Value error, Name must not contain control or format characters", "value_error")
+			return "", problem("Value error, "+noun+" must not contain control or format characters", "value_error")
 		}
 	}
 	if norm.NFKC.String(stripped) != stripped {
-		return "", problem("Value error, Name must be in Unicode NFKC normal form", "value_error")
+		return "", problem("Value error, "+noun+" must be in Unicode NFKC normal form", "value_error")
 	}
 	return stripped, nil
 }
@@ -277,13 +284,19 @@ func NormalizeLabel(text string) (string, *FieldError) {
 // NormalizeBody strips a message text and validates it like models.Body: 1 to 8192 code
 // points and no control characters other than newline, tab, and carriage return.
 func NormalizeBody(text string) (string, *FieldError) {
+	return normalizeText(text, MaxBodyLength, "Body")
+}
+
+// normalizeText strips text and validates it like models.Body with a maximum of maximum
+// code points. noun names the field in the error text.
+func normalizeText(text string, maximum int, noun string) (string, *FieldError) {
 	stripped := strings.TrimSpace(text)
-	if err := CheckLength(stripped, 1, MaxBodyLength); err != nil {
+	if err := CheckLength(stripped, 1, maximum); err != nil {
 		return "", err
 	}
 	for _, character := range stripped {
 		if unicode.Is(unicode.Cc, character) && character != '\n' && character != '\t' && character != '\r' {
-			return "", problem("Value error, Body must not contain control characters", "value_error")
+			return "", problem("Value error, "+noun+" must not contain control characters", "value_error")
 		}
 	}
 	return stripped, nil

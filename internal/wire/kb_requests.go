@@ -5,8 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-
-	"golang.org/x/text/unicode/norm"
 )
 
 // Limits for cross-repo knowledge base and isolated task wire fields.
@@ -306,21 +304,6 @@ func NormalizeScope(text string) (string, *FieldError) {
 	return stripped, nil
 }
 
-// NormalizeBoundedBody strips surrounding whitespace and validates text up to maximum
-// code points using Body control-character rules (only \n, \t, \r allowed).
-func NormalizeBoundedBody(text string, maximum int) (string, *FieldError) {
-	stripped := strings.TrimSpace(text)
-	if err := CheckLength(stripped, 1, maximum); err != nil {
-		return "", err
-	}
-	for _, character := range stripped {
-		if unicode.Is(unicode.Cc, character) && character != '\n' && character != '\t' && character != '\r' {
-			return "", problem("Value error, Body must not contain control characters", "value_error")
-		}
-	}
-	return stripped, nil
-}
-
 // NormalizeKBQuery strips surrounding whitespace and validates a knowledge-base search
 // query: 1 to 500 code points without control characters.
 func NormalizeKBQuery(text string) (string, *FieldError) {
@@ -340,22 +323,10 @@ func NormalizeKBQuery(text string) (string, *FieldError) {
 // name using Label rules up to 80 code points. When allowEmpty is true, an empty string
 // is accepted to clear the group assignment.
 func NormalizeRepoGroup(text string, allowEmpty bool) (string, *FieldError) {
-	stripped := strings.TrimSpace(text)
-	if stripped == "" && allowEmpty {
+	if allowEmpty && strings.TrimSpace(text) == "" {
 		return "", nil
 	}
-	if err := CheckLength(stripped, 1, MaxRepoGroupLength); err != nil {
-		return "", err
-	}
-	for _, character := range stripped {
-		if isHiddenCharacter(character) {
-			return "", problem("Value error, Group must not contain control or format characters", "value_error")
-		}
-	}
-	if norm.NFKC.String(stripped) != stripped {
-		return "", problem("Value error, Group must be in Unicode NFKC normal form", "value_error")
-	}
-	return stripped, nil
+	return normalizeName(text, MaxRepoGroupLength, "Group")
 }
 
 // CheckKBID validates a knowledge-base claim or gap identifier (1 to 64 code points,
@@ -403,13 +374,13 @@ func checkScope(errors *fieldErrors, location string, text *string) {
 
 func checkClaim(errors *fieldErrors, location string, text *string) {
 	normalize(errors, location, text, func(value string) (string, *FieldError) {
-		return NormalizeBoundedBody(value, MaxClaimLength)
+		return normalizeText(value, MaxClaimLength, "Claim")
 	})
 }
 
 func checkQuestion(errors *fieldErrors, location string, text *string) {
 	normalize(errors, location, text, func(value string) (string, *FieldError) {
-		return NormalizeBoundedBody(value, MaxQuestionLength)
+		return normalizeText(value, MaxQuestionLength, "Question")
 	})
 }
 

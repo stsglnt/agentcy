@@ -339,3 +339,31 @@ func TestOperatorKBRequestsAndCheckOrder(t *testing.T) {
 		}
 	}
 }
+
+// The shared text and name rules name the field that broke them.
+func TestNormalizersNameTheirField(t *testing.T) {
+	cases := []struct {
+		name string
+		got  func() *FieldError
+		want string
+	}{
+		{"body", func() *FieldError { _, err := NormalizeBody("a\u0007b"); return err }, "Value error, Body must not contain control characters"},
+		{"claim", func() *FieldError { _, err := normalizeText("a\u0007b", MaxClaimLength, "Claim"); return err }, "Value error, Claim must not contain control characters"},
+		{"label", func() *FieldError { _, err := NormalizeLabel("a​b"); return err }, "Value error, Name must not contain control or format characters"},
+		{"label NFKC", func() *FieldError { _, err := NormalizeLabel("Ａ"); return err }, "Value error, Name must be in Unicode NFKC normal form"},
+		{"group", func() *FieldError { _, err := NormalizeRepoGroup("a​b", false); return err }, "Value error, Group must not contain control or format characters"},
+		{"group NFKC", func() *FieldError { _, err := NormalizeRepoGroup("Ａ", false); return err }, "Value error, Group must be in Unicode NFKC normal form"},
+	}
+	for _, tc := range cases {
+		err := tc.got()
+		if err == nil || err.Message != tc.want {
+			t.Errorf("%s: got %+v, want %q", tc.name, err, tc.want)
+		}
+	}
+	if group, err := NormalizeRepoGroup("  ", true); err != nil || group != "" {
+		t.Errorf("clearable empty group: %q %+v", group, err)
+	}
+	if _, err := NormalizeRepoGroup(strings.Repeat("g", MaxRepoGroupLength+1), false); err == nil {
+		t.Error("group over the limit was accepted")
+	}
+}
