@@ -19,7 +19,7 @@ import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 gi.require_version("Vte", "2.91")
-from gi.repository import Gdk, GLib, Gtk, Vte  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, Vte
 
 # The launcher file name, icon name, and StartupWMClass all use this same string.
 APP_ID = "io.github.witseko.agentcy"
