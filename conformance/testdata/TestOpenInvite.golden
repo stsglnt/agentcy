@@ -5,15 +5,16 @@
     "conversation": "<room-1>",
     "token": "<token-1>",
     "invitations": {},
-    "join_prompt": "Investigate flaky build: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"Investigate flaky build\".",
+    "join_prompt": "[<room-1>] Investigate flaky build: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Investigate flaky build\".",
     "role": "lead",
     "roster": {
       "Lead": "lead"
     },
     "open_invite": {
       "code": "<code-1>",
-      "join_prompt": "worker - Investigate flaky build: Use agentcy to join with CODE (pass your preferred name if you want one). It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"worker - Investigate flaky build\"."
-    }
+      "join_prompt": "[<room-1>] worker - Investigate flaky build: Use agentcy to join with CODE (pass your preferred name if you want one). It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] worker - Investigate flaky build\"."
+    },
+    "next": "If your app lets you rename this session, set its title to \"[<room-1>] Lead - Investigate flaky build\"."
   }
 }
 
@@ -409,6 +410,7 @@
     "more": false,
     "cursor": 7,
     "wake": true,
+    "_conversation": "<room-1>",
     "brief": "Investigate flaky build",
     "role": "lead",
     "roster": {
@@ -481,7 +483,7 @@
   "result": {
     "open_invite": true,
     "code": "<code-2>",
-    "join_prompt": "worker - Investigate flaky build: Use agentcy to join with CODE (pass your preferred name if you want one). It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"worker - Investigate flaky build\"."
+    "join_prompt": "[<room-1>] worker - Investigate flaky build: Use agentcy to join with CODE (pass your preferred name if you want one). It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] worker - Investigate flaky build\"."
   }
 }
 
@@ -519,7 +521,7 @@
   "result": {
     "open_invite": true,
     "code": "<code-3>",
-    "join_prompt": "worker - Investigate flaky build: Use agentcy to join with CODE (pass your preferred name if you want one). It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"worker - Investigate flaky build\"."
+    "join_prompt": "[<room-1>] worker - Investigate flaky build: Use agentcy to join with CODE (pass your preferred name if you want one). It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] worker - Investigate flaky build\"."
   }
 }
 
@@ -612,6 +614,7 @@
     "more": false,
     "cursor": 10,
     "wake": true,
+    "_conversation": "<room-1>",
     "brief": "Investigate flaky build",
     "role": "lead",
     "roster": {

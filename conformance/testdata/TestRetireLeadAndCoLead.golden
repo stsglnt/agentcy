@@ -8,13 +8,18 @@
       "Alpha": "<code-1>",
       "Bravo": "<code-2>"
     },
-    "join_prompt": "Review retries: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"Review retries\".",
+    "join_prompt": "[<room-1>] Review retries: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Review retries\".",
+    "join_prompts": {
+      "Alpha": "[<room-1>] Alpha (worker) - Review retries: Use agentcy to join with <code-1>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Alpha (worker) - Review retries\".",
+      "Bravo": "[<room-1>] Bravo (worker) - Review retries: Use agentcy to join with <code-2>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Bravo (worker) - Review retries\"."
+    },
     "role": "lead",
     "roster": {
       "Alpha": "worker",
       "Bravo": "worker",
       "Lead": "lead"
-    }
+    },
+    "next": "If your app lets you rename this session, set its title to \"[<room-1>] Lead - Review retries\"."
   }
 }
 
@@ -269,6 +274,7 @@
     "more": false,
     "cursor": 7,
     "wake": true,
+    "_conversation": "<room-1>",
     "brief": "Review retries",
     "role": "lead",
     "roster": {

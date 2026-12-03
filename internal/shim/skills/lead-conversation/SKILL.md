@@ -25,7 +25,7 @@ Create one conversation per team task. Write one brief per conversation.
 3. Set `open_invite=True` for one reusable code that anyone can use. You may omit `invitees` when you do.
 4. Set `sealed=True` for independent proposals. Add `deadline_minutes` (1 to 60, default 10) only with `sealed=True`.
 5. Set `isolated=True` for isolated task lanes: workers only see their own tasks and leader updates, worker-to-worker peer chat is disabled, and you can post unassigned pool tasks.
-6. Give each existing chat the `join_prompt` with `CODE` replaced by its code.
+6. Give each existing chat its ready prompt from `join_prompts`. If your app lets you rename this session, set its title as `next` says.
 7. To add a slot later, or to replace an unused code, call `invite_participant`. Use `open_invite` to rotate or disable the shared code.
 8. A conversation holds up to 17 participants.
 

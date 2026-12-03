@@ -43,7 +43,7 @@ func TestResultFieldOrderFollowsPython(t *testing.T) {
 	f := newFixture(t)
 	minutes := int64(20)
 	created := f.createRoom(wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}, Sealed: true, DeadlineMinutes: &minutes}, startUnix)
-	wantCreate := "conversation,token,invitations,join_prompt,role,roster,round,round_deadline"
+	wantCreate := "conversation,token,invitations,join_prompt,join_prompts,role,roster,round,round_deadline,next"
 	if got := strings.Join(created.Keys(), ","); got != wantCreate {
 		t.Errorf("create keys = %s, want %s", got, wantCreate)
 	}

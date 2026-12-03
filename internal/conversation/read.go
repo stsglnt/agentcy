@@ -122,6 +122,10 @@ func readPage(ctx context.Context, tx *sql.Tx, member *participant, after int64)
 	if blockers := taskBlockers(rows[:len(messages)]); len(blockers) > 0 {
 		result.Set("_task_blockers", wire.ListValue(blockers))
 	}
+	if len(messages) > 0 {
+		// The shim titles a new task's session with the conversation ID and strips this field.
+		result.Set("_conversation", wire.TextValue(member.Room))
+	}
 	if err := catchUpFields(ctx, tx, member, after, result); err != nil {
 		return core.WaitPage{}, nil, err
 	}
