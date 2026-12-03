@@ -64,7 +64,7 @@ func (f *fixture) pageWakes(token string, after int64) bool {
 		if err != nil {
 			return wire.Value{}, err
 		}
-		page, _, err := readPage(ctx, tx, member, after)
+		page, _, err := readPage(ctx, tx, member, after, kbDeltas{})
 		return page.Page, err
 	})
 	return field(page, "wake").Truthy()

@@ -99,6 +99,9 @@ func (shim *shimServer) memberTools() map[string]toolFunction {
 		"reopen_conversation":       shim.sender(func() wire.Request { return &wire.Reopen{Workspace: shim.workspace} }, reopenArguments),
 		"list_closed_conversations": shim.sender(func() wire.Request { return &wire.ListClosed{Workspace: shim.workspace} }, listClosedArguments),
 		"read_closed_conversation":  shim.sender(func() wire.Request { return &wire.ReadClosed{Workspace: shim.workspace} }, readClosedArguments),
+		"record_finding":            shim.recordFinding,
+		"search_kb":                 shim.searchKB,
+		"request_kb":                shim.requestKB,
 		"claim_task":                shim.claimTask,
 	}
 }

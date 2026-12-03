@@ -78,6 +78,9 @@ func (handler *Handler) operator(ctx context.Context, request wire.OperatorReque
 		result, err := handler.pluginNames()
 		return core.Outcome{Result: result}, err
 	}
+	if outcome, handled, err := handler.dispatchOperatorKB(ctx, request, now.Unix()); handled {
+		return outcome, err
+	}
 	meta := describeOperatorRequest(request)
 	workspace, err := handler.checkoutWorkspace(meta.directory)
 	if err != nil {

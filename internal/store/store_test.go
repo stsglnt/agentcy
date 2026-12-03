@@ -81,12 +81,12 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 	return result
 }
 
-// version17Fixture is the sqlite_master dump of a new version 17 workspace store: the
+// version18Fixture is the sqlite_master dump of a new version 18 workspace store: the
 // Python version 15 schema followed by the workspace migrations.
-const version17Fixture = "workspace_v17_master.jsonl"
+const version18Fixture = "workspace_v18_master.jsonl"
 
 // fixtureRows reads a checked-in sqlite_master dump: one the Python core wrote at commit
-// 17eb9ce, or version17Fixture.
+// 17eb9ce, or a workspace store after the workspace migrations.
 func fixtureRows(t *testing.T, name string) [][]any {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", name))
@@ -137,9 +137,9 @@ func TestVersion15SchemaMatchesPythonSchema(t *testing.T) {
 	compareRows(t, masterRows(t, database), fixtureRows(t, "python_master.jsonl"))
 }
 
-// TestNewStoreMatchesVersion17Schema compares a new store with the checked-in version 17
+// TestNewStoreMatchesVersion18Schema compares a new store with the checked-in version 18
 // dump.
-func TestNewStoreMatchesVersion17Schema(t *testing.T) {
+func TestNewStoreMatchesVersion18Schema(t *testing.T) {
 	directory := newDataDir(t)
 	store, err := newRegistry(t, directory).Open(context.Background(), testKey)
 	if err != nil {
@@ -149,7 +149,7 @@ func TestNewStoreMatchesVersion17Schema(t *testing.T) {
 		t.Errorf("Path = %s", store.Path())
 	}
 	database := openRaw(t, store.Path())
-	compareRows(t, masterRows(t, database), fixtureRows(t, version17Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
 	}
@@ -222,7 +222,7 @@ func TestFullTextTriggersFire(t *testing.T) {
 // newer store, and a newer ledger.
 func TestOtherVersionsAreRefused(t *testing.T) {
 	ctx := context.Background()
-	for _, version := range []int{14, 1, 18, -1} {
+	for _, version := range []int{14, 1, SchemaVersion + 1, -1} {
 		directory := newDataDir(t)
 		path := filepath.Join(directory, testKey+".sqlite3")
 		if _, err := openRaw(t, path).Exec("PRAGMA user_version=" + strconv.Itoa(version)); err != nil {
@@ -309,7 +309,7 @@ func TestConcurrentFirstOpenCreatesOnce(t *testing.T) {
 		defer stores[index].close()
 	}
 	database := openRaw(t, path)
-	compareRows(t, masterRows(t, database), fixtureRows(t, version17Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d", version)
 	}
@@ -560,10 +560,10 @@ func columnValues(t *testing.T, database *sql.DB, query string) []any {
 	return values
 }
 
-// TestVersion15StoreMigratesToVersion17 opens a version 15 store with data and checks
-// that it gets the version 17 schema and keeps its rows, with the new columns at their
+// TestVersion15StoreMigratesToVersion18 opens a version 15 store with data and checks
+// that it gets the version 18 schema and keeps its rows, with the new columns at their
 // defaults.
-func TestVersion15StoreMigratesToVersion17(t *testing.T) {
+func TestVersion15StoreMigratesToVersion18(t *testing.T) {
 	directory := newDataDir(t)
 	path := filepath.Join(directory, testKey+".sqlite3")
 	writeVersion15Store(t, path)
@@ -573,7 +573,7 @@ func TestVersion15StoreMigratesToVersion17(t *testing.T) {
 	}
 
 	database := openRaw(t, path)
-	compareRows(t, masterRows(t, database), fixtureRows(t, version17Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
 	}
@@ -582,6 +582,9 @@ func TestVersion15StoreMigratesToVersion17(t *testing.T) {
 	}
 	if got := columnValues(t, database, "SELECT supersedes FROM message ORDER BY id"); !reflect.DeepEqual(got, []any{nil, nil}) {
 		t.Errorf("supersedes = %v", got)
+	}
+	if got := columnValues(t, database, "SELECT kb_delivered_seq FROM participant ORDER BY id"); !reflect.DeepEqual(got, []any{int64(0), int64(0)}) {
+		t.Errorf("kb_delivered_seq = %v", got)
 	}
 }
 
@@ -604,7 +607,7 @@ func TestVersion15SideTablesMoveIntoColumns(t *testing.T) {
 	}
 
 	database := openRaw(t, path)
-	compareRows(t, masterRows(t, database), fixtureRows(t, version17Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
 	if got := columnValues(t, database, "SELECT isolated FROM conversation ORDER BY id"); !reflect.DeepEqual(got, []any{int64(1), int64(0)}) {
 		t.Errorf("isolated = %v, want [1 0]", got)
 	}
@@ -633,11 +636,34 @@ func TestVersion16StoreKeepsPoolAndLifecycleAudiences(t *testing.T) {
 	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
 		t.Fatal(err)
 	}
-	compareRows(t, masterRows(t, database), fixtureRows(t, version17Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
 	if got := columnValues(t, database, "SELECT isolated_broadcast FROM message ORDER BY id"); !reflect.DeepEqual(got, []any{int64(1), int64(0), int64(1), int64(0)}) {
 		t.Errorf("audiences = %v, want [1 0 1 0]", got)
 	}
 	if got := columnValues(t, database, "SELECT claim_selector FROM submission"); !reflect.DeepEqual(got, []any{nil}) {
 		t.Errorf("existing submission = %v, want [<nil>]", got)
+	}
+}
+
+// TestVersion17StoreGetsKnowledgeDeltaCursor checks that a released version 17 store
+// keeps its rows and gets the knowledge base delta cursor at its default.
+func TestVersion17StoreGetsKnowledgeDeltaCursor(t *testing.T) {
+	directory := newDataDir(t)
+	path := filepath.Join(directory, testKey+".sqlite3")
+	writeVersion15Store(t, path, version16Columns, version17Changes)
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, "workspace_v17_master.jsonl"))
+	if _, err := database.Exec("PRAGMA user_version=17"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
+	if version := userVersion(t, database); version != SchemaVersion {
+		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
+	}
+	if got := columnValues(t, database, "SELECT kb_delivered_seq FROM participant ORDER BY id"); !reflect.DeepEqual(got, []any{int64(0), int64(0)}) {
+		t.Errorf("kb_delivered_seq = %v, want [0 0]", got)
 	}
 }

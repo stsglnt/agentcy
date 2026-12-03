@@ -41,7 +41,7 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 ## 4. Post well
 
 - Use `post_message` with a unique `submission_id`. Reuse it on a retry. When replacing your note, question, or finding, pass its ID in `supersedes` and keep the same recipient.
-- In an `isolated=True` conversation, do not address peer workers directly. Address updates only to a lead or omit `to`.
+- In an `isolated=True` conversation, do not address peer workers directly. Share findings through `record_finding` and address updates only to a lead or omit `to`.
 - Write in ASD-STE100 Simplified Technical English:
   - Keep every sentence to 20 words or fewer. A path, an identifier, or a code span counts as one word. Split a longer sentence.
   - Put each fact or condition in its own sentence. Write three or more items as a list, one item per line.
@@ -54,14 +54,21 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 - Report brief progress to the lead from time to time.
 - Call `report_usage` with your exact cumulative `input_tokens` and `output_tokens` when you know them.
 
-## 5. Sealed rounds
+## 5. Knowledge base
+
+1. Call `search_kb` before re-reading unrelated files or asking another repository's agent.
+2. Call `record_finding` with verified `path`, `start_line`, `end_line`, and verbatim `excerpt` lines from this checkout. Use `kind='contract'` for cross-repo interfaces and `propose_markdown=True` for durable facts awaiting human approval.
+3. Call `request_kb` to query another repository and open a `g_...` gap when unanswered. Pass `resolves_gap` to `record_finding` when your finding answers an open gap.
+4. Watch `kb_deltas` on isolated `read_messages` and `claim_task` results for updated claims and open gaps.
+
+## 6. Sealed rounds
 
 1. Post exactly one `kind='proposal'`. Do not set `to` or `reply_to`.
 2. Keep the returned `proposal_id` only as a receipt.
 3. Wait for release. If the result says `accepted` is false, the round has already released.
 4. After release, critique the proposals with ordinary messages.
 
-## 6. Before you go idle
+## 7. Before you go idle
 
 1. Check `peer_blockers` in the waiting read. If a peer is blocked, help with evidence if you can.
 2. Use `conversation_status` to see who is active and what tasks are open.

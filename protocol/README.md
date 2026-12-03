@@ -78,6 +78,22 @@ takes no `directory` or extra fields, follows the same four-step key and argumen
 the 17 v1 actions, and returns `{"version": "<release-version>"}`. An older core rejects it with
 `Invalid bridge arguments`; the terminal UI falls back cleanly when talking to an older core.
 
+### Go core only: knowledge base operator actions
+
+Four operator actions exist only in the Go core (`agentcy core`) to manage the cross-repo
+knowledge base (`knowledge.sqlite3`) and Tier 2 Markdown publication. All four carry `version: 1`,
+`key`, and `directory` (an absolute path starting with `/`, no NUL) and follow the same four-step
+key and argument check order as the 17 v1 actions.
+
+| Action | Fields (besides `version`, `key`, `directory`) | Operation |
+| --- | --- | --- |
+| `operator_kb_list` | Optional `group`, optional `tier` (`live_verified`, `pending_publish`, `published`, `rejected`), optional `include_stale` (bool) | List verified claims and open cross-repo knowledge gaps for the checkout's repository and its federated `group`. |
+| `operator_kb_approve` | `claim_id` (1..64), optional `target_path` (1..500, relative path inside enrolled knowledge locations) | Journal and atomically publish a verified claim under `## Verified claims` in the target enrolled Markdown file, preserving human prose byte for byte, and mark its tier `published`. |
+| `operator_kb_reject` | `claim_id` (1..64) | Mark a claim's tier `rejected` without modifying Markdown files. |
+| `operator_repo_group` | `group` (0..80 label characters; empty string clears the group) | Assign or clear the checkout repository's federation group in `knowledge.sqlite3`. |
+
+These actions are additive and leave the 17 v1 actions in [operator.v1.cases.json](operator.v1.cases.json) unchanged. An older core rejects them with `Invalid bridge arguments`; the terminal UI falls back cleanly when talking to an older core.
+
 # Member protocol
 
 The stdio shim of each chat (`agentcy --workspace DIR`) sends member requests to the core
@@ -182,18 +198,20 @@ Change the schema by hand together with the Go validator. The cases are not rege
 command: change a case only when the rule it pins changes on purpose, and check each changed
 `valid` and `normalised` against the validator.
 
-### Go core only: isolated tasks and message compaction
+### Go core only: knowledge base and isolated tasks
 
-One member action (`claim_task`) and two optional fields on existing member actions exist only in
-the Go core (`agentcy core`). All are additive so every case in [member.v1.cases.json](member.v1.cases.json)
+Four member actions and two optional fields on existing member actions exist only in the Go core
+(`agentcy core`). All are additive so every case in [member.v1.cases.json](member.v1.cases.json)
 remains valid and older shims receive unchanged v1 responses.
 
 #### Additive fields on `create` and `post`
 
 - `create` accepts optional `isolated` (bool, default `false`). When `true`, non-leader workers
   read and wake only for the brief, their own tasks and replies, unassigned pool tasks, and leader
-  or human lifecycle guidance; worker-to-worker `post` is rejected. Non-isolated conversations
-  (`isolated: false`) stay byte-identical to v1.
+  or human lifecycle guidance; worker-to-worker `post` is rejected; and `read`, `listen`, and
+  `claim_task` responses piggyback `kb_deltas` (new, stale, or contested claims and open gaps for
+  the repo or its group). Non-isolated conversations (`isolated: false`) never emit `kb_deltas`
+  and stay byte-identical to v1.
 - `post` accepts optional `supersedes` (integer >= 1). A note, question, or finding can replace
   an earlier message of those kinds by the same author, in the same conversation, with the same
   recipient. Catch-up reads (`after > 0`) and isolated reads omit validly replaced messages.
@@ -204,10 +222,13 @@ remains valid and older shims receive unchanged v1 responses.
 
 | Action | Fields | Operation |
 | --- | --- | --- |
+| `record_finding` | `workspace` (64-hex), `directory` (abs path starting with `/`, no NUL), optional `token`, `submission_id` (required key), optional `repo`, optional `group`, `scope` (1..200 stripped text, no control chars), `kind` (`fact`, `contract`, or `decision`, default `fact`), `claim` (Body rules, 1..1000 code points), `evidence` (1..8 objects `{path, start_line, end_line, excerpt, commit?}` with `path` 1..500 no NUL, `start_line >= 1`, `end_line >= start_line`), optional `propose_markdown` (bool, default `false`), optional `supersedes` (1..64), optional `contradicts` (1..64), optional `resolves_gap` (1..64) | Verify every evidence excerpt deterministically against disk or Git inside the checkout root (`<1 ms`, rejecting traversal or symlink escapes) and store a Tier 1 `live_verified` (or `pending_publish` when `propose_markdown: true`) claim in `knowledge.sqlite3`, indexed across the repo group. |
+| `search_kb` | `workspace` (64-hex), optional `directory`, optional `token`, `query` (1..500 code points), optional `repo`, optional `group`, optional `scope`, optional `kind` (`fact`, `contract`, or `decision`), optional `after_seq` (int >= 0) | Search claims and enrolled Markdown sections across the caller's repository and its federated `group` (or named `repo`), lazily re-verifying modified cited files and marking diverged Tier 1 claims `stale`. |
+| `request_kb` | `workspace` (64-hex), optional `directory`, optional `token`, `submission_id` (required key), `target_repo` (1..200), optional `scope` (1..200), `question` (Body rules, 1..1000 code points) | Search `target_repo`'s knowledge base immediately and idempotently open a routable `knowledge_gap` (`g_<hex>`) resolved when a verified claim cites `resolves_gap`. |
 | `claim_task` | `workspace` (64-hex), `token`, `submission_id`, optional `task_id` (int >= 1) | Claim the specified task or the earliest open pool task. The core records the `accept` reply and receipt together. Retry with the same `submission_id` and arguments to get the original receipt. |
 
-The shim and the fresh worker serve the MCP tool for `claim_task`, and the new `isolated` and `supersedes` tool arguments, from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json) and [mcp-tools.fresh-worker.additions.golden.json](mcp-tools.fresh-worker.additions.golden.json), appended to the recorded tool lists of both eras. `go test ./internal/shim` checks their limits against the wire limits.
+The shim and the fresh worker serve the MCP tools for these actions, and the new `isolated` and `supersedes` tool arguments, from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json) and [mcp-tools.fresh-worker.additions.golden.json](mcp-tools.fresh-worker.additions.golden.json), appended to the recorded tool lists of both eras. `go test ./internal/shim` checks their limits against the wire limits.
 
 The shim applies the `descriptions` updates in its additions file to both eras. The `create_conversation` description supports creation through the configured bridge, including stdio in a VM.
 
-An older core rejects these additive actions or fields with `Invalid bridge arguments`. `go test ./internal/wire` replays every case in `member.v1.cases.json` and `operator.v1.cases.json` unchanged alongside dedicated unit tests for the isolated-task requests.
+An older core rejects these additive actions or fields with `Invalid bridge arguments`. `go test ./internal/wire` replays every case in `member.v1.cases.json` and `operator.v1.cases.json` unchanged alongside dedicated unit tests for the knowledge base and isolated-task requests.

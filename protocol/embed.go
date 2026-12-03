@@ -24,7 +24,8 @@ var (
 	FreshWorkerToolsLegacy []byte
 )
 
-// The updates to the recorded tool lists, the same in both eras. "descriptions" replaces
+// The updates to the recorded tool lists, the same in both eras: the knowledge-base and
+// pool-task tools, and new optional arguments of recorded tools. "descriptions" replaces
 // recorded tool descriptions. "addedProperties" appends input schema properties to
 // recorded tools. "tools" appends tools to the list.
 var (

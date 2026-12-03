@@ -36,6 +36,9 @@ func TestToolArgumentsFollowTheGoldenSignatures(t *testing.T) {
 		"reopen_conversation":       {&wire.Reopen{}, reopenArguments},
 		"list_closed_conversations": {&wire.ListClosed{}, listClosedArguments},
 		"read_closed_conversation":  {&wire.ReadClosed{}, readClosedArguments},
+		"record_finding":            {&wire.RecordFinding{}, recordFindingArguments},
+		"search_kb":                 {&wire.SearchKB{}, searchKBArguments},
+		"request_kb":                {&wire.RequestKB{}, requestKBArguments},
 		"claim_task":                {&wire.ClaimTask{}, claimTaskArguments},
 	}
 	fresh := map[string]toolBinding{
@@ -43,6 +46,9 @@ func TestToolArgumentsFollowTheGoldenSignatures(t *testing.T) {
 		"post_message":        {&wire.Post{}, freshPostArguments},
 		"read_messages":       {&wire.Read{}, freshReadArguments},
 		"conversation_status": {&wire.Status{}, nil},
+		"record_finding":      {&wire.RecordFinding{}, freshRecordFindingArguments},
+		"search_kb":           {&wire.SearchKB{}, freshSearchKBArguments},
+		"request_kb":          {&wire.RequestKB{}, freshRequestKBArguments},
 		"claim_task":          {&wire.ClaimTask{}, freshClaimTaskArguments},
 	}
 	checkBindings(t, protocol.MCPTools, protocol.MCPToolsAdditions, main)

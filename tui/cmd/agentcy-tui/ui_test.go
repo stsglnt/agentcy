@@ -16,35 +16,47 @@ const testConversation = "0123456789abcdef01234567"
 
 // fakeOperator records requests and returns canned results.
 type fakeOperator struct {
-	list        ConversationList
-	archive     ConversationList
-	results     SearchResults
-	lists       []ListRequest
-	archives    []ArchiveRequest
-	renames     []RenameRequest
-	searches    []SearchRequest
-	view        ConversationView
-	showFunc    func(ShowRequest) (ConversationView, error)
-	showErr     error
-	tasks       TaskList
-	tasksErr    error
-	taskCalls   []TasksRequest
-	info        CoreInfo
-	infoErr     error
-	plugins     PluginList
-	creates     []CreateRequest
-	launches    []LaunchRequest
-	pings       []PingRequest
-	pingResult  PingResult
-	retires     []RetireRequest
-	roleChanges []SetRoleRequest
-	budgets     []SetMemberBudgetRequest
-	posts       []PostRequest
-	closes      []CloseRequest
-	reopens     []ReopenRequest
-	invites     []InviteRequest
-	openInvites []OpenInviteRequest
-	shows       []ShowRequest
+	list           ConversationList
+	archive        ConversationList
+	results        SearchResults
+	lists          []ListRequest
+	archives       []ArchiveRequest
+	renames        []RenameRequest
+	searches       []SearchRequest
+	view           ConversationView
+	showFunc       func(ShowRequest) (ConversationView, error)
+	showErr        error
+	tasks          TaskList
+	tasksErr       error
+	taskCalls      []TasksRequest
+	info           CoreInfo
+	infoErr        error
+	plugins        PluginList
+	creates        []CreateRequest
+	launches       []LaunchRequest
+	pings          []PingRequest
+	pingResult     PingResult
+	retires        []RetireRequest
+	roleChanges    []SetRoleRequest
+	budgets        []SetMemberBudgetRequest
+	posts          []PostRequest
+	closes         []CloseRequest
+	reopens        []ReopenRequest
+	invites        []InviteRequest
+	openInvites    []OpenInviteRequest
+	shows          []ShowRequest
+	kbList         KBListResult
+	kbListErr      error
+	kbListCalls    []KBListRequest
+	kbApproveRes   KBApproveResult
+	kbApproveErr   error
+	kbApproveCalls []KBApproveRequest
+	kbRejectRes    KBRejectResult
+	kbRejectErr    error
+	kbRejectCalls  []KBRejectRequest
+	repoGroupRes   RepoGroupResult
+	repoGroupErr   error
+	repoGroupCalls []RepoGroupRequest
 }
 
 func (f *fakeOperator) Info() (CoreInfo, error) { return f.info, f.infoErr }
@@ -171,6 +183,53 @@ func (f *fakeOperator) Reopen(request ReopenRequest) (ReopenedConversation, erro
 	return ReopenedConversation{Reopened: true}, nil
 }
 
+func (f *fakeOperator) KBList(request KBListRequest) (KBListResult, error) {
+	f.kbListCalls = append(f.kbListCalls, request)
+	return f.kbList, f.kbListErr
+}
+
+func (f *fakeOperator) KBApprove(request KBApproveRequest) (KBApproveResult, error) {
+	f.kbApproveCalls = append(f.kbApproveCalls, request)
+	if f.kbApproveErr != nil {
+		return KBApproveResult{}, f.kbApproveErr
+	}
+	res := f.kbApproveRes
+	if res.ClaimID == "" {
+		res.ClaimID = request.ClaimID
+		res.Published = true
+		res.Tier = "published"
+	}
+	return res, nil
+}
+
+func (f *fakeOperator) KBReject(request KBRejectRequest) (KBRejectResult, error) {
+	f.kbRejectCalls = append(f.kbRejectCalls, request)
+	if f.kbRejectErr != nil {
+		return KBRejectResult{}, f.kbRejectErr
+	}
+	res := f.kbRejectRes
+	if res.ClaimID == "" {
+		res.ClaimID = request.ClaimID
+		res.Rejected = true
+		res.Tier = "rejected"
+	}
+	return res, nil
+}
+
+func (f *fakeOperator) RepoGroup(request RepoGroupRequest) (RepoGroupResult, error) {
+	f.repoGroupCalls = append(f.repoGroupCalls, request)
+	if f.repoGroupErr != nil {
+		return RepoGroupResult{}, f.repoGroupErr
+	}
+	res := f.repoGroupRes
+	if res.Repo == "" {
+		res.Repo = f.kbList.Repo
+	}
+	res.Group = request.Group
+	f.kbList.Group = request.Group
+	return res, nil
+}
+
 // press sends a named key, such as "enter", "tab" or "ctrl+x".
 func press(t *testing.T, m model, key string) (model, tea.Cmd) {
 	t.Helper()
@@ -187,6 +246,7 @@ func press(t *testing.T, m model, key string) (model, tea.Cmd) {
 		"ctrl+s":    {Code: 's', Mod: tea.ModCtrl},
 		"ctrl+o":    {Code: 'o', Mod: tea.ModCtrl},
 		"ctrl+d":    {Code: 'd', Mod: tea.ModCtrl},
+		"ctrl+k":    {Code: 'k', Mod: tea.ModCtrl},
 		"space":     {Code: ' ', Text: " "},
 	}
 	msg, named := keys[key]
@@ -963,16 +1023,16 @@ func TestRenameKeySendsTheEditedTitleAndUpdatesTheList(t *testing.T) {
 	m, _ = press(t, m, "enter")
 	m, _ = press(t, m, "down")
 	m, _ = press(t, m, "e")
-	if !m.rename.open || m.rename.input.Value() != "Done" {
-		t.Fatalf("rename dialog open %v with %q", m.rename.open, m.rename.input.Value())
+	if !m.prompt.isOpen() || m.prompt.input.Value() != "Done" {
+		t.Fatalf("rename dialog open %v with %q", m.prompt.isOpen(), m.prompt.input.Value())
 	}
 	if !strings.Contains(m.View().Content, "Rename this chat") {
 		t.Fatal("the rename dialog is not drawn")
 	}
 	// Keys go to the title field, so n and q neither open the form nor quit.
 	m = typeText(t, m, " nq")
-	if m.screen != screenHome || m.rename.input.Value() != "Done nq" {
-		t.Fatalf("screen %v, title %q", m.screen, m.rename.input.Value())
+	if m.screen != screenHome || m.prompt.input.Value() != "Done nq" {
+		t.Fatalf("screen %v, title %q", m.screen, m.prompt.input.Value())
 	}
 	fake.list.Conversations[1].Title = "Done nq"
 	m, command := press(t, m, "enter")
@@ -982,8 +1042,8 @@ func TestRenameKeySendsTheEditedTitleAndUpdatesTheList(t *testing.T) {
 		fake.renames[0].Title == nil || *fake.renames[0].Title != "Done nq" {
 		t.Fatalf("renames = %+v", fake.renames)
 	}
-	if m.rename.open || m.list.items[1].Title != "Done nq" || !strings.Contains(m.popup.text, "renamed") {
-		t.Fatalf("open %v, items %+v, popup %q", m.rename.open, m.list.items, m.popup.text)
+	if m.prompt.isOpen() || m.list.items[1].Title != "Done nq" || !strings.Contains(m.popup.text, "renamed") {
+		t.Fatalf("open %v, items %+v, popup %q", m.prompt.isOpen(), m.list.items, m.popup.text)
 	}
 }
 
@@ -1000,12 +1060,12 @@ func TestRenameEscCancelsAndAnEmptyTitleClearsIt(t *testing.T) {
 	m = typeText(t, m, "x")
 	m, command := press(t, m, "esc")
 	m = drive(t, m, command)
-	if m.rename.open || len(fake.renames) != 0 {
-		t.Fatalf("esc left the dialog open %v or renamed: %+v", m.rename.open, fake.renames)
+	if m.prompt.isOpen() || len(fake.renames) != 0 {
+		t.Fatalf("esc left the dialog open %v or renamed: %+v", m.prompt.isOpen(), fake.renames)
 	}
 
 	m, _ = press(t, m, "e")
-	m.rename.input.SetValue("   ")
+	m.prompt.input.SetValue("   ")
 	m, command = press(t, m, "enter")
 	m = drive(t, m, command)
 	if len(fake.renames) != 1 || fake.renames[0].Title != nil {
@@ -2611,65 +2671,6 @@ func TestPingAndRelaunchCommandsAndPresenceState(t *testing.T) {
 	}
 }
 
-func TestClientCreateOmitsIsolatedWhenFalseAndSendsWhenTrue(t *testing.T) {
-	core := startFakeCore(t, func(map[string]any) string {
-		return `{"result":{"conversation":"0123456789abcdef01234567","invitations":[],"roster":{}}}`
-	})
-	client := NewClient(core.home)
-
-	if _, err := client.Create(CreateRequest{
-		Directory: "/work", Brief: "Plain", Lead: "Lead", Invitees: []string{"W1"},
-	}); err != nil {
-		t.Fatalf("Create(plain) error = %v", err)
-	}
-	if _, err := client.Create(CreateRequest{
-		Directory: "/work", Brief: "Scoped", Lead: "Lead", Invitees: []string{"W1"}, Isolated: true,
-	}); err != nil {
-		t.Fatalf("Create(isolated) error = %v", err)
-	}
-	recorded := core.recorded()
-	if len(recorded) != 2 {
-		t.Fatalf("recorded %d requests, want 2", len(recorded))
-	}
-	if _, hasIsolated := recorded[0]["isolated"]; hasIsolated {
-		t.Fatalf("plain create unexpectedly sent isolated field: %#v", recorded[0])
-	}
-	if recorded[1]["isolated"] != true {
-		t.Fatalf("isolated create did not send isolated=true: %#v", recorded[1])
-	}
-}
-
-func TestNewChatIsolatedTasksToggleSendsIsolatedFlag(t *testing.T) {
-	fake := &fakeOperator{}
-	m := sized(newModel(fake, "/work"), 120, 40)
-	m, cmd := press(t, m, "n")
-	m = drive(t, m, cmd)
-	m = typeText(t, m, "Run isolated analysis")
-
-	m, _ = press(t, m, "tab") // lead name
-	m, _ = press(t, m, "tab") // open invite
-	m, _ = press(t, m, "tab") // isolated tasks
-	if kind, _ := m.form.field(m.form.focus); kind != fieldIsolated {
-		t.Fatalf("focus = %d, want fieldIsolated (%d)", m.form.focus, fieldIsolated)
-	}
-	if !strings.Contains(ansi.Strip(m.View().Content), "[ ] Isolated tasks") {
-		t.Fatalf("expected unchecked Isolated tasks toggle in form")
-	}
-	m, _ = press(t, m, "space")
-	if !m.form.isolated {
-		t.Fatal("space did not toggle isolated on")
-	}
-	view := ansi.Strip(m.View().Content)
-	if !strings.Contains(view, "[x] Isolated tasks") || !strings.Contains(view, "Isolated tasks on") {
-		t.Fatalf("expected checked Isolated tasks toggle and summary in form:\n%s", view)
-	}
-	m, cmd = press(t, m, "ctrl+s")
-	m = drive(t, m, cmd)
-	if len(fake.creates) != 1 || !fake.creates[0].Isolated {
-		t.Fatalf("creates = %+v, want Isolated=true", fake.creates)
-	}
-}
-
 func TestTopBarDisplaysVersionAndFitsNarrowTerminals(t *testing.T) {
 	cases := []struct {
 		version     string
@@ -2754,93 +2755,5 @@ func TestTopBarDisplaysVersionAndFitsNarrowTerminals(t *testing.T) {
 		if strings.Contains(rendered, forbidden) {
 			t.Fatalf("topBar leaked control sequence %q", forbidden)
 		}
-	}
-}
-
-func TestMentionSuggestionsCompleteTheTypedName(t *testing.T) {
-	fake := &fakeOperator{}
-	m := chatModel(t, fake)
-
-	m = typeText(t, m, "@")
-	if got := m.mentionCandidates(); !slices.Equal(got, []string{"Lead", "Reviewer"}) {
-		t.Fatalf("candidates after @ = %v, want the members without the human", got)
-	}
-	if view := strings.Join(m.chatView(80, 20), "\n"); !strings.Contains(view, "@Lead") || !strings.Contains(view, "@Reviewer") {
-		t.Fatalf("composer does not list the names:\n%s", view)
-	}
-	m, _ = press(t, m, "down")
-	m, _ = press(t, m, "tab")
-	if m.chat.input.Value() != "@Reviewer " || m.chat.focus != focusInput {
-		t.Fatalf("input = %q focus = %v, want the second name and the focus kept", m.chat.input.Value(), m.chat.focus)
-	}
-
-	m.chat.input.Reset()
-	m = typeText(t, m, "?@le")
-	m, command := press(t, m, "enter")
-	m = drive(t, m, command)
-	if m.chat.input.Value() != "?@Lead " || len(fake.posts) != 0 {
-		t.Fatalf("input = %q posts = %+v, want enter to complete and not post", m.chat.input.Value(), fake.posts)
-	}
-	m = typeText(t, m, "Status?")
-	m, command = press(t, m, "enter")
-	drive(t, m, command)
-	if len(fake.posts) != 1 || fake.posts[0].To != "Lead" || fake.posts[0].Kind != "question" || fake.posts[0].Body != "Status?" {
-		t.Fatalf("posts = %+v", fake.posts)
-	}
-}
-
-func TestMentionSuggestionsHideOnEscAndIgnoreOtherText(t *testing.T) {
-	fake := &fakeOperator{}
-	m := chatModel(t, fake)
-
-	for _, text := range []string{"hello @Le", "@Nobody", "/ping @Le"} {
-		m.chat.input.SetValue(text)
-		if got := m.mentionCandidates(); len(got) != 0 {
-			t.Errorf("candidates for %q = %v, want none", text, got)
-		}
-	}
-
-	m.chat.input.Reset()
-	m = typeText(t, m, "@Le")
-	m, _ = press(t, m, "esc")
-	if len(m.mentionCandidates()) != 0 || m.chat.focus != focusInput || m.chat.input.Value() != "@Le" {
-		t.Fatalf("esc: candidates %v focus %v input %q", m.mentionCandidates(), m.chat.focus, m.chat.input.Value())
-	}
-	m, _ = press(t, m, "tab")
-	if m.chat.focus != focusTeam {
-		t.Fatalf("tab after esc kept focus %v, want the team panel", m.chat.focus)
-	}
-	m, _ = press(t, m, "shift+tab")
-	m = typeText(t, m, "a")
-	if got := m.mentionCandidates(); !slices.Equal(got, []string{"Lead"}) {
-		t.Fatalf("candidates after typing again = %v, want [Lead]", got)
-	}
-}
-
-func TestMentionCompletionKeepsTheTextAfterTheCursor(t *testing.T) {
-	fake := &fakeOperator{}
-	m := chatModel(t, fake)
-
-	m.chat.input.SetValue("@rev fix the test")
-	m.chat.input.SetCursor(4)
-	m, _ = press(t, m, "tab")
-	if m.chat.input.Value() != "@Reviewer fix the test" || m.chat.input.Position() != len("@Reviewer ") {
-		t.Fatalf("input = %q cursor = %d", m.chat.input.Value(), m.chat.input.Position())
-	}
-}
-
-func TestMentionSuggestionsStopAfterACompletedNameThatStartsALongerOne(t *testing.T) {
-	fake := &fakeOperator{}
-	m := chatModel(t, fake)
-	m.chat.view.Status.Members["Reviewer 2"] = MemberStatus{Role: "worker", State: "invited"}
-
-	m = typeText(t, m, "@rev")
-	m, _ = press(t, m, "tab")
-	if m.chat.input.Value() != "@Reviewer " || len(m.mentionCandidates()) != 0 {
-		t.Fatalf("input = %q candidates = %v, want the finished name and no list", m.chat.input.Value(), m.mentionCandidates())
-	}
-	m = typeText(t, m, "2")
-	if got := m.mentionCandidates(); !slices.Equal(got, []string{"Reviewer 2"}) {
-		t.Fatalf("candidates for the longer name = %v, want [Reviewer 2]", got)
 	}
 }

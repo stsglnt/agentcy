@@ -8,12 +8,14 @@ import (
 )
 
 // SchemaVersion is the current workspace store version.
-const SchemaVersion = 17
+const SchemaVersion = 18
 
-// The embedded Python schema and the first isolated conversation schema.
+// The embedded Python schema, the first isolated conversation schema, and the schema that
+// records isolated broadcast audiences.
 const (
-	pythonSchemaVersion   = 15
-	isolatedSchemaVersion = 16
+	pythonSchemaVersion    = 15
+	isolatedSchemaVersion  = 16
+	broadcastSchemaVersion = 17
 )
 
 // LedgerSchemaVersion is the only token ledger version this package opens.
@@ -99,9 +101,18 @@ func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, version17Changes)
+	if current < broadcastSchemaVersion {
+		if _, err := tx.ExecContext(ctx, version17Changes); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, version18Changes)
 	return err
 }
+
+// version18Changes adds the last knowledge base delta sequence delivered to each
+// participant.
+const version18Changes = `ALTER TABLE participant ADD COLUMN kb_delivered_seq INTEGER NOT NULL DEFAULT 0;`
 
 // Version 16 did not store the audience of lifecycle events. Use the best available
 // author role for those events. An unaddressed task was always a pool broadcast.

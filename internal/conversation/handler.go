@@ -9,6 +9,7 @@ import (
 
 	"github.com/witseko/agentcy/internal/core"
 	"github.com/witseko/agentcy/internal/fresh"
+	"github.com/witseko/agentcy/internal/memory"
 	"github.com/witseko/agentcy/internal/paths"
 	"github.com/witseko/agentcy/internal/store"
 	"github.com/witseko/agentcy/internal/tokens"
@@ -21,6 +22,8 @@ import (
 // which every use checks against the store. It is safe for concurrent use.
 type Handler struct {
 	stores        *store.Registry
+	memory        *memory.Service
+	kb            *kbState
 	book          *usageBook
 	plugins       *fresh.SettingsFile
 	workspaceKeys *paths.WorkspaceKeyCache
@@ -75,6 +78,8 @@ func (shared Shared) newUsageBook() *usageBook {
 func NewHandler(shared Shared, environment []string, freshRuns FreshRuns) *Handler {
 	return &Handler{
 		stores:        shared.Stores,
+		memory:        memory.NewService(shared.Stores, environment),
+		kb:            newKBState(),
 		book:          shared.newUsageBook(),
 		plugins:       shared.Plugins,
 		workspaceKeys: paths.NewWorkspaceKeyCache(environment, nil),
@@ -201,7 +206,7 @@ func (handler *Handler) ReadPage(ctx context.Context, request *wire.Read, now ti
 		if err != nil {
 			return wire.Value{}, err
 		}
-		page, _, err := readPage(ctx, tx, member, request.After)
+		page, _, err := readPage(ctx, tx, member, request.After, handler.kbDeltas(request.Workspace))
 		if err != nil {
 			return wire.Value{}, err
 		}
@@ -223,7 +228,8 @@ func (handler *Handler) RecordDelivery(ctx context.Context, request *wire.Read, 
 	return err
 }
 
-// recordDelivery records the estimated input tokens of a delivered page in tx.
+// recordDelivery records the estimated input tokens and the kb_deltas of a delivered
+// page in tx.
 func (handler *Handler) recordDelivery(ctx context.Context, tx *sql.Tx, request *wire.Read, page wire.Value, now int64) error {
 	messages, _ := page.Get("messages")
 	bodies := make([]string, 0, len(messages.Items))
@@ -237,7 +243,10 @@ func (handler *Handler) recordDelivery(ctx context.Context, tx *sql.Tx, request 
 		return err
 	}
 	scope := writeScope{tx: tx, book: handler.book, workspace: request.Workspace, now: now}
-	return recordReadUsage(ctx, scope, member, bodies, brief.StringOf())
+	if err := recordReadUsage(ctx, scope, member, bodies, brief.StringOf()); err != nil {
+		return err
+	}
+	return recordKBDelivery(ctx, tx, member.ID, page)
 }
 
 // FinishListen records the delivery of a listen's page, when deliver is true, and
@@ -250,6 +259,9 @@ func (handler *Handler) FinishListen(ctx context.Context, request *wire.Read, pa
 		return handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 			member, err := refreshParticipant(ctx, tx, request.Token, true, unix)
 			if err != nil {
+				return wire.Value{}, err
+			}
+			if err := recordKBDelivery(ctx, tx, member.ID, page); err != nil {
 				return wire.Value{}, err
 			}
 			current, err := status(ctx, tx, handler.book, member, unix)

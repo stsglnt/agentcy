@@ -57,6 +57,10 @@ type Operator interface {
 	Archive(request ArchiveRequest) (ArchivedConversation, error)
 	Rename(request RenameRequest) (RenamedConversation, error)
 	Search(request SearchRequest) (SearchResults, error)
+	KBList(request KBListRequest) (KBListResult, error)
+	KBApprove(request KBApproveRequest) (KBApproveResult, error)
+	KBReject(request KBRejectRequest) (KBRejectResult, error)
+	RepoGroup(request RepoGroupRequest) (RepoGroupResult, error)
 }
 
 // InfoRequest asks the running core daemon for its version. It takes no fields besides

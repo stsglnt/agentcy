@@ -654,7 +654,7 @@ func (m model) createSummary() []string {
 	}
 	if f.isolated {
 		lines = append(lines, bar+accentStyle.Render("Isolated tasks on")+
-			textStyle.Render(": workers see only their own tasks, leader updates, and claimable pool tasks."))
+			textStyle.Render(": workers share findings through the knowledge base and claim pool tasks."))
 	}
 	return append(lines, bar+dimStyle.Render("Named slot codes work once and expire in one hour."))
 }
@@ -689,7 +689,7 @@ func (m model) openInviteLine(width int) string {
 	return line
 }
 
-// isolatedLine draws the toggle for isolated task lanes and claimable pool tasks.
+// isolatedLine draws the toggle for isolated task lanes and KB-mediated sharing.
 func (m model) isolatedLine(width int) string {
 	focused := m.form.focus == int(fieldIsolated)
 	marker := "  "
@@ -702,7 +702,7 @@ func (m model) isolatedLine(width int) string {
 	}
 	line := marker + pad(textStyle.Render(check+" Isolated tasks"), nameFieldWidth) + "  " +
 		dimStyle.Render(fmt.Sprintf("%-8s", "mode")) + "  " + choice(state, focused) + "  " +
-		dimStyle.Render("workers see own tasks, claim pool tasks")
+		dimStyle.Render("workers share via KB, claim pool tasks")
 	if focused {
 		return fill(line, width, colorSelect)
 	}

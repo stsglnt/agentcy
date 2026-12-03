@@ -319,13 +319,14 @@ func (field *optionalBoolField) encode() Value {
 
 // intField is an integer in limits with a default of zero, unless required is set. A
 // strict field accepts only integer literals; a lax one (the cursor) also accepts
-// integral floats, booleans and decimal strings.
+// integral floats, booleans and decimal strings. A nullable field also reads null as zero.
 type intField struct {
 	key      string
 	target   *int64
 	limits   IntRange
 	lax      bool
 	required bool
+	nullable bool
 }
 
 func (field *intField) name() string { return field.key }
@@ -335,7 +336,7 @@ func (field *intField) read(errors *fieldErrors, location string, value Value, f
 		missingField(errors, location)
 		return false
 	}
-	if !found {
+	if !found || field.nullable && value.Kind == Null {
 		*field.target = 0
 		return true
 	}

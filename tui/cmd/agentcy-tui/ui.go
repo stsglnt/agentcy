@@ -22,6 +22,8 @@ const (
 	screenChat
 	// screenSearch shows the search box and its results in the center.
 	screenSearch
+	// screenKB shows the live cross-repo Knowledge Base & Markdown publication approvals.
+	screenKB
 )
 
 const (
@@ -166,9 +168,11 @@ type model struct {
 	form         formState
 	chat         chatState
 	search       searchState
+	kb           kbState
 	inviteWindow inviteState
 	contextMenu  contextMenuState
-	rename       renameState
+	// prompt is the text prompt dialog over the screen, such as rename or set group.
+	prompt textPrompt
 	// cores is the window that lists and stops the running agentcy cores.
 	cores coresState
 	// processes finds and stops core processes; dataDir is the data directory of this UI's
@@ -299,6 +303,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onRenamed(msg)
 	case searchedMsg:
 		return m.onSearched(msg), nil
+	case kbListMsg:
+		return m.onKBList(msg), nil
+	case kbApprovedMsg:
+		return m.onKBApproved(msg)
+	case kbRejectedMsg:
+		return m.onKBRejected(msg)
+	case kbGroupUpdatedMsg:
+		return m.onKBGroupUpdated(msg)
 	case coresMsg:
 		return m.onCores(msg), nil
 	case coreStoppedMsg:
@@ -329,14 +341,16 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.contextMenu.open {
 		return m.contextMenuKey(msg)
 	}
-	if m.rename.open {
-		return m.renameKey(msg)
+	if m.prompt.isOpen() {
+		return m.promptKey(msg)
 	}
 	switch m.screen {
 	case screenNew:
 		return m.formKey(msg)
 	case screenSearch:
 		return m.searchKey(msg)
+	case screenKB:
+		return m.kbKey(msg)
 	case screenChat:
 		if m.inviteWindow.open {
 			return m.inviteKey(msg)
@@ -354,8 +368,8 @@ func (m model) updateFocusedInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.cores.open {
 		return m, nil
 	}
-	if m.rename.open {
-		m.rename.input, command = m.rename.input.Update(msg)
+	if m.prompt.isOpen() {
+		m.prompt.input, command = m.prompt.input.Update(msg)
 		return m, command
 	}
 	switch m.screen {
@@ -401,6 +415,11 @@ func (m model) onTick() (tea.Model, tea.Cmd) {
 		commands = append(commands, m.loadList())
 		if !m.offline && (!m.infoLoaded || m.ticks%(listRefreshTicks*5) == 0) {
 			commands = append(commands, m.loadInfo())
+		}
+		if m.screen == screenKB && !m.prompt.isOpen() {
+			var pollKB tea.Cmd
+			m, pollKB = m.loadKB()
+			commands = append(commands, pollKB)
 		}
 	}
 	return m, tea.Batch(commands...)
@@ -482,8 +501,8 @@ func (m *model) resizeInputs() {
 		m.chat.summary.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Summary ")-1, 10))
 	}
 	m.search.input.SetWidth(max(center-6, 10))
-	if m.rename.open {
-		m.rename.input.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Title ")-1, 10))
+	if m.prompt.isOpen() {
+		m.prompt.input.SetWidth(m.promptInputWidth())
 	}
 }
 
@@ -519,15 +538,17 @@ func (m model) View() tea.View {
 		body, help = column(m.formView(bodyHeight), m.width, bodyHeight), m.formHelp()
 	case screenSearch:
 		body, help = m.mainView(bodyHeight), m.searchHelp()
+	case screenKB:
+		body, help = m.mainView(bodyHeight), m.kbHelp()
 	default:
 		body, help = m.mainView(bodyHeight), m.mainHelp()
 	}
 	if m.screen == screenChat && (m.chat.closing || m.chat.retiring != "") {
 		body = m.drawConfirm(body)
 	}
-	if m.rename.open {
-		body = m.drawRename(body)
-		help = []hint{{"⏎", "rename"}, {"esc", "cancel"}}
+	if m.prompt.isOpen() {
+		body = m.drawPrompt(body)
+		help = m.promptHelp()
 	}
 	if m.cores.open {
 		body = m.drawCores(body)
@@ -567,6 +588,8 @@ func (m model) mainView(height int) []string {
 		center = m.chatView(centerWidth, height)
 	case screenSearch:
 		center = m.searchView(centerWidth, height)
+	case screenKB:
+		center = m.kbView(centerWidth, height)
 	default:
 		center = m.homeView(centerWidth, height)
 	}

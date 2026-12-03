@@ -94,7 +94,8 @@ func laterWake(ctx context.Context, tx *sql.Tx, member *participant, after, last
 // readPage returns the full view from cursor zero, and only other members' new messages
 // after it, without recording usage (read in repository.py with record_usage=False). It
 // also returns the page's typed readiness metadata and message bodies for usage estimation.
-func readPage(ctx context.Context, tx *sql.Tx, member *participant, after int64) (core.WaitPage, []string, error) {
+// A page of an isolated room ends with the kb_deltas from deltas.
+func readPage(ctx context.Context, tx *sql.Tx, member *participant, after int64, deltas kbDeltas) (core.WaitPage, []string, error) {
 	scope, err := loadReadScope(ctx, tx, member.Room, after)
 	if err != nil {
 		return core.WaitPage{}, nil, err
@@ -134,6 +135,11 @@ func readPage(ctx context.Context, tx *sql.Tx, member *participant, after int64)
 	}
 	if member.Retired {
 		result.Set("retired", wire.BoolValue(true))
+	}
+	if scope.isolated {
+		if err := deltas.attach(ctx, tx, member, after == 0, result); err != nil {
+			return core.WaitPage{}, nil, err
+		}
 	}
 	var roundDeadline *int64
 	if member.Round.Valid && member.RoundDeadline.Valid {
@@ -205,9 +211,10 @@ func recordReadUsage(ctx context.Context, scope writeScope, member *participant,
 	return scope.book.sync(ctx, scope.workspace, snapshot)
 }
 
-// read is a member read that records the usage of the page it returns.
-func read(ctx context.Context, tx *sql.Tx, book *usageBook, member *participant, request *wire.Read, now int64) (wire.Value, error) {
-	page, bodies, err := readPage(ctx, tx, member, request.After)
+// read is a member read that records the usage and the delivered kb_deltas of the page
+// it returns.
+func (handler *Handler) read(ctx context.Context, tx *sql.Tx, member *participant, request *wire.Read, now int64) (wire.Value, error) {
+	page, bodies, err := readPage(ctx, tx, member, request.After, handler.kbDeltas(request.Workspace))
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -215,9 +222,9 @@ func read(ctx context.Context, tx *sql.Tx, book *usageBook, member *participant,
 	if request.After == 0 {
 		brief = member.Brief
 	}
-	scope := writeScope{tx: tx, book: book, workspace: request.Workspace, now: now}
+	scope := writeScope{tx: tx, book: handler.book, workspace: request.Workspace, now: now}
 	if err := recordReadUsage(ctx, scope, member, bodies, brief); err != nil {
 		return wire.Value{}, err
 	}
-	return page.Page, nil
+	return page.Page, recordKBDelivery(ctx, tx, member.ID, page.Page)
 }

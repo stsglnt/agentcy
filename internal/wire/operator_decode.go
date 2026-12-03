@@ -127,4 +127,8 @@ var operatorRequests = map[string]func() OperatorRequest{
 	"operator_info":              func() OperatorRequest { return &OperatorInfo{} },
 	"operator_plugins":           func() OperatorRequest { return &OperatorPlugins{} },
 	"operator_set_member_budget": func() OperatorRequest { return &OperatorSetMemberBudget{} },
+	"operator_kb_list":           func() OperatorRequest { return &OperatorKBList{} },
+	"operator_kb_approve":        func() OperatorRequest { return &OperatorKBApprove{} },
+	"operator_kb_reject":         func() OperatorRequest { return &OperatorKBReject{} },
+	"operator_repo_group":        func() OperatorRequest { return &OperatorRepoGroup{} },
 }

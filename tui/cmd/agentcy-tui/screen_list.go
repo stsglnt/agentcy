@@ -33,6 +33,8 @@ func (m model) homeKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openForm()
 	case "c":
 		return m.openCores()
+	case "k":
+		return m.openKB()
 	case "/", "a", "v", "e":
 		return m.listAction(msg.String())
 	case "r":
@@ -438,7 +440,11 @@ func (m model) viewButtons() (string, []span) {
 
 // listButtons draws the buttons under the list.
 func (m model) listButtons() (string, []span) {
-	return m.buttons(button{id: "new", label: "+ New chat"}, button{id: "search", label: "Search"})
+	return m.buttons(
+		button{id: "new", label: "+ New chat"},
+		button{id: "search", label: "Search"},
+		button{id: "kb", label: "KB", primary: m.screen == screenKB},
+	)
 }
 
 // homeView fills the center while no conversation is open.
@@ -461,5 +467,6 @@ func (m model) homeView(width int, height int) []string {
 		"  "+brightStyle.Render("No chat open."),
 		"",
 		"  "+accentStyle.Render("↑ ↓")+dimStyle.Render(" choose a chat   ")+accentStyle.Render("⏎")+dimStyle.Render(" open   ")+
-			accentStyle.Render("n")+dimStyle.Render(" new chat   ")+accentStyle.Render("/")+dimStyle.Render(" search"))
+			accentStyle.Render("n")+dimStyle.Render(" new chat   ")+accentStyle.Render("/")+dimStyle.Render(" search   ")+
+			accentStyle.Render("k")+dimStyle.Render(" knowledge base"))
 }

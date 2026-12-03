@@ -100,7 +100,7 @@ func TestDecodeIncomingAcceptsEveryOperatorExample(t *testing.T) {
 
 // additiveOperatorActions are the operator actions that only the Go core knows. The v1
 // examples leave them out; protocol/README.md describes them.
-var additiveOperatorActions = []string{"operator_info"}
+var additiveOperatorActions = []string{"operator_info", "operator_kb_list", "operator_kb_approve", "operator_kb_reject", "operator_repo_group"}
 
 func TestOperatorInfoValidationAndCheckOrder(t *testing.T) {
 	raw := `{"version":1,"key":"` + operatorCaseKey + `","action":"operator_info"}`

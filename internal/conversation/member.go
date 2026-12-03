@@ -28,6 +28,9 @@ func (handler *Handler) Member(ctx context.Context, request wire.Request, now ti
 
 // member dispatches one member request.
 func (handler *Handler) member(ctx context.Context, request wire.Request, unix int64) (core.Outcome, error) {
+	if outcome, handled, err := handler.dispatchMemberKB(ctx, request, unix); handled {
+		return outcome, err
+	}
 	switch typed := request.(type) {
 	case *wire.Create:
 		result, err := handler.writeResult(ctx, typed.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
@@ -230,9 +233,12 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 	case *wire.ClaimTask:
 		scope := writeScope{tx: tx, book: handler.book, workspace: typed.Workspace, now: now}
 		res, err := claimTask(ctx, scope, member, typed)
-		return res, nil, err
+		if err != nil {
+			return wire.Value{}, nil, err
+		}
+		return res, nil, handler.deliverClaimKBDeltas(ctx, tx, typed.Workspace, member, res)
 	case *wire.Read:
-		res, err := read(ctx, tx, handler.book, member, typed, now)
+		res, err := handler.read(ctx, tx, member, typed, now)
 		return res, nil, err
 	case *wire.Close:
 		res, err := closeConversation(ctx, tx, member, typed.Summary, now)
