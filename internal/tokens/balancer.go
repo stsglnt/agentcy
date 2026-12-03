@@ -24,17 +24,20 @@ const (
 
 // MemberUsage is one member's public usage summary (the "usage" entry of a status
 // member). Model is "" when the slot has none. Budget is nil when no initial budget is
-// known.
+// known. ConversationTokens includes cache tokens; ModelTokensUsed and Budget count
+// input and output only.
 type MemberUsage struct {
-	ConversationTokens int64
-	InputTokens        int64
-	OutputTokens       int64
-	ModelTokensUsed    int64
-	EstimatedTokens    int64
-	Source             string
-	ActualTokens       *int64
-	Model              string
-	Budget             *BudgetUsage
+	ConversationTokens  int64
+	InputTokens         int64
+	OutputTokens        int64
+	CacheReadTokens     int64
+	CacheCreationTokens int64
+	ModelTokensUsed     int64
+	EstimatedTokens     int64
+	Source              string
+	ActualTokens        *int64
+	Model               string
+	Budget              *BudgetUsage
 }
 
 // BudgetUsage is the part of a usage summary that needs an initial budget.
@@ -46,12 +49,19 @@ type BudgetUsage struct {
 	Status           string
 }
 
-// Value returns the summary as a JSON object in Python's field order.
+// Value returns the summary as a JSON object in Python's field order. The cache counts
+// appear only when non-zero.
 func (usage *MemberUsage) Value() wire.Value {
 	entry := wire.NewObject()
 	entry.Set("conversation_tokens", wire.IntValue(usage.ConversationTokens))
 	entry.Set("input_tokens", wire.IntValue(usage.InputTokens))
 	entry.Set("output_tokens", wire.IntValue(usage.OutputTokens))
+	if usage.CacheReadTokens != 0 {
+		entry.Set("cache_read_tokens", wire.IntValue(usage.CacheReadTokens))
+	}
+	if usage.CacheCreationTokens != 0 {
+		entry.Set("cache_creation_tokens", wire.IntValue(usage.CacheCreationTokens))
+	}
 	entry.Set("model_tokens_used", wire.IntValue(usage.ModelTokensUsed))
 	entry.Set("estimated_tokens", wire.IntValue(usage.EstimatedTokens))
 	entry.Set("source", wire.TextValue(usage.Source))
@@ -101,25 +111,26 @@ func BuildMemberUsage(raw SlotUsage, settings *Settings, ledgerSpend map[string]
 	if settings != nil {
 		initial = settings.InitialTokensFor(model, raw.TokenBudget)
 	}
-	source := sourceOrDefault(raw.Source)
-	hasExact := source == SourceReported || source == SourcePlugin
-	trackingActive := settings != nil || raw.Model != nil || initial != nil || hasExact
+	trackingActive := settings != nil || raw.Model != nil || initial != nil || raw.HasExact
 	if !trackingActive || (!raw.HasUsage && initial == nil) {
 		return nil
 	}
-	modelUsed := raw.ConversationTokens
+	budgetTokens := raw.InputTokens + raw.OutputTokens
+	modelUsed := budgetTokens
 	if model != "" {
-		modelUsed = max(ledgerSpend[model], raw.ConversationTokens)
+		modelUsed = max(ledgerSpend[model], budgetTokens)
 	}
 	usage := &MemberUsage{
-		ConversationTokens: raw.ConversationTokens,
-		InputTokens:        raw.InputTokens,
-		OutputTokens:       raw.OutputTokens,
-		ModelTokensUsed:    modelUsed,
-		EstimatedTokens:    raw.EstimatedTokens,
-		Source:             source,
-		ActualTokens:       raw.ActualTokens,
-		Model:              model,
+		ConversationTokens:  raw.ConversationTokens,
+		InputTokens:         raw.InputTokens,
+		OutputTokens:        raw.OutputTokens,
+		CacheReadTokens:     raw.CacheReadTokens,
+		CacheCreationTokens: raw.CacheCreationTokens,
+		ModelTokensUsed:     modelUsed,
+		EstimatedTokens:     raw.EstimatedTokens,
+		Source:              sourceOrDefault(raw.Source),
+		ActualTokens:        raw.ActualTokens,
+		Model:               model,
 	}
 	if initial != nil && *initial > 0 {
 		usage.Budget = budgetUsage(*initial, modelUsed, settings, model)
@@ -155,17 +166,20 @@ func maxZero(number float64) float64 {
 }
 
 // ConversationUsage is the token spend of all slots of one conversation:
-// TotalTokens = ActualTokens + EstimatedTokens, where a slot with exact usage counts its
-// actual total and a slot without counts its bridge estimate.
+// TotalTokens = ActualTokens + EstimatedTokens, where a slot with effective exact usage
+// counts its actual total (cache included) and any other slot counts its bridge estimate.
+// CachedTokens is the cache read and cache creation part of ActualTokens.
 type ConversationUsage struct {
 	TotalTokens      int64
 	ActualTokens     int64
 	EstimatedTokens  int64
 	ActualMembers    int64
 	EstimatedMembers int64
+	CachedTokens     int64
 }
 
-// Value returns the spend as a JSON object in Python's field order.
+// Value returns the spend as a JSON object in Python's field order. cached_tokens
+// appears only when non-zero.
 func (usage *ConversationUsage) Value() wire.Value {
 	entry := wire.NewObject()
 	entry.Set("total_tokens", wire.IntValue(usage.TotalTokens))
@@ -173,6 +187,9 @@ func (usage *ConversationUsage) Value() wire.Value {
 	entry.Set("estimated_tokens", wire.IntValue(usage.EstimatedTokens))
 	entry.Set("actual_members", wire.IntValue(usage.ActualMembers))
 	entry.Set("estimated_members", wire.IntValue(usage.EstimatedMembers))
+	if usage.CachedTokens != 0 {
+		entry.Set("cached_tokens", wire.IntValue(usage.CachedTokens))
+	}
 	return entry
 }
 
@@ -186,6 +203,7 @@ func SumConversationUsage(slots []SlotUsage) *ConversationUsage {
 		}
 		if slot.ActualTokens != nil {
 			usage.ActualTokens += *slot.ActualTokens
+			usage.CachedTokens += slot.CacheReadTokens + slot.CacheCreationTokens
 			usage.ActualMembers++
 		} else {
 			usage.EstimatedTokens += slot.EstimatedTokens

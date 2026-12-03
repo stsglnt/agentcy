@@ -81,12 +81,12 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 	return result
 }
 
-// version17Fixture is the sqlite_master dump of a new version 17 workspace store: the
+// version18Fixture is the sqlite_master dump of a new version 18 workspace store: the
 // Python version 15 schema followed by the workspace migrations.
-const version17Fixture = "workspace_v17_master.jsonl"
+const version18Fixture = "workspace_v18_master.jsonl"
 
 // fixtureRows reads a checked-in sqlite_master dump: one the Python core wrote at commit
-// 17eb9ce, or version17Fixture.
+// 17eb9ce, or one of an earlier or current Go workspace schema.
 func fixtureRows(t *testing.T, name string) [][]any {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", name))
@@ -137,9 +137,9 @@ func TestVersion15SchemaMatchesPythonSchema(t *testing.T) {
 	compareRows(t, masterRows(t, database), fixtureRows(t, "python_master.jsonl"))
 }
 
-// TestNewStoreMatchesVersion17Schema compares a new store with the checked-in version 17
+// TestNewStoreMatchesVersion18Schema compares a new store with the checked-in version 18
 // dump.
-func TestNewStoreMatchesVersion17Schema(t *testing.T) {
+func TestNewStoreMatchesVersion18Schema(t *testing.T) {
 	directory := newDataDir(t)
 	store, err := newRegistry(t, directory).Open(context.Background(), testKey)
 	if err != nil {
@@ -149,7 +149,7 @@ func TestNewStoreMatchesVersion17Schema(t *testing.T) {
 		t.Errorf("Path = %s", store.Path())
 	}
 	database := openRaw(t, store.Path())
-	compareRows(t, masterRows(t, database), fixtureRows(t, version17Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
 	}
@@ -222,7 +222,7 @@ func TestFullTextTriggersFire(t *testing.T) {
 // newer store, and a newer ledger.
 func TestOtherVersionsAreRefused(t *testing.T) {
 	ctx := context.Background()
-	for _, version := range []int{14, 1, 18, -1} {
+	for _, version := range []int{14, 1, SchemaVersion + 1, -1} {
 		directory := newDataDir(t)
 		path := filepath.Join(directory, testKey+".sqlite3")
 		if _, err := openRaw(t, path).Exec("PRAGMA user_version=" + strconv.Itoa(version)); err != nil {
@@ -309,7 +309,7 @@ func TestConcurrentFirstOpenCreatesOnce(t *testing.T) {
 		defer stores[index].close()
 	}
 	database := openRaw(t, path)
-	compareRows(t, masterRows(t, database), fixtureRows(t, version17Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d", version)
 	}
@@ -560,10 +560,10 @@ func columnValues(t *testing.T, database *sql.DB, query string) []any {
 	return values
 }
 
-// TestVersion15StoreMigratesToVersion17 opens a version 15 store with data and checks
-// that it gets the version 17 schema and keeps its rows, with the new columns at their
+// TestVersion15StoreMigratesToVersion18 opens a version 15 store with data and checks
+// that it gets the version 18 schema and keeps its rows, with the new columns at their
 // defaults.
-func TestVersion15StoreMigratesToVersion17(t *testing.T) {
+func TestVersion15StoreMigratesToVersion18(t *testing.T) {
 	directory := newDataDir(t)
 	path := filepath.Join(directory, testKey+".sqlite3")
 	writeVersion15Store(t, path)
@@ -573,7 +573,7 @@ func TestVersion15StoreMigratesToVersion17(t *testing.T) {
 	}
 
 	database := openRaw(t, path)
-	compareRows(t, masterRows(t, database), fixtureRows(t, version17Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
 	}
@@ -604,7 +604,7 @@ func TestVersion15SideTablesMoveIntoColumns(t *testing.T) {
 	}
 
 	database := openRaw(t, path)
-	compareRows(t, masterRows(t, database), fixtureRows(t, version17Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
 	if got := columnValues(t, database, "SELECT isolated FROM conversation ORDER BY id"); !reflect.DeepEqual(got, []any{int64(1), int64(0)}) {
 		t.Errorf("isolated = %v, want [1 0]", got)
 	}
@@ -633,11 +633,65 @@ func TestVersion16StoreKeepsPoolAndLifecycleAudiences(t *testing.T) {
 	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
 		t.Fatal(err)
 	}
-	compareRows(t, masterRows(t, database), fixtureRows(t, version17Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
 	if got := columnValues(t, database, "SELECT isolated_broadcast FROM message ORDER BY id"); !reflect.DeepEqual(got, []any{int64(1), int64(0), int64(1), int64(0)}) {
 		t.Errorf("audiences = %v, want [1 0 1 0]", got)
 	}
 	if got := columnValues(t, database, "SELECT claim_selector FROM submission"); !reflect.DeepEqual(got, []any{nil}) {
 		t.Errorf("existing submission = %v, want [<nil>]", got)
+	}
+}
+
+// TestVersion17StoreMovesExactUsageIntoSessions checks that the migration to version 18
+// copies each exact usage row into the session key its live session keeps using (run key
+// for a plugin report, join key for a member report, legacy otherwise) and skips
+// estimate-only rows.
+func TestVersion17StoreMovesExactUsageIntoSessions(t *testing.T) {
+	directory := newDataDir(t)
+	path := filepath.Join(directory, testKey+".sqlite3")
+	writeVersion15Store(t, path, version16Columns, version17Changes,
+		"UPDATE participant SET token_hash = '0123456789abcdef0123456789abcdef' WHERE id = 1",
+		"INSERT INTO participant (id, room, label, role, token_hash) VALUES (3, 'r1', 'Plugin', 3, 'ffffffffffffffffffff'), (4, 'r1', 'Plain', 3, NULL), (5, 'r1', 'Idle', 3, NULL)",
+		"INSERT INTO assignment (id, slot, room, plugin, invite_hash, state, deadline) VALUES ('assign-1', 3, 'r1', 'claude', 'h', 'running', 99)",
+		"INSERT INTO participant_usage (slot, room, estimated_input, estimated_output, reported_input, reported_output, source, updated) VALUES (1, 'r1', 5, 6, 100, 20, 'reported', 9), (2, 'r1', 7, 8, NULL, NULL, 'estimated', 10), (3, 'r1', 0, 0, 30, 4, 'plugin', 11), (4, 'r1', 0, 0, 50, 6, 'reported', 12)",
+	)
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, "workspace_v17_master.jsonl"))
+	if _, err := database.Exec("PRAGMA user_version=17"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
+	if version := userVersion(t, database); version != SchemaVersion {
+		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
+	}
+
+	rows, err := database.Query(`SELECT slot, session, room, input_tokens, output_tokens,
+	cache_read_tokens, cache_creation_tokens, source, updated FROM session_usage ORDER BY slot`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got [][]any
+	for rows.Next() {
+		var slot, input, output, cacheRead, cacheCreation, updated int64
+		var session, room, source string
+		if err := rows.Scan(&slot, &session, &room, &input, &output, &cacheRead, &cacheCreation, &source, &updated); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, []any{slot, session, room, input, output, cacheRead, cacheCreation, source, updated})
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	want := [][]any{
+		{int64(1), "join:0123456789abcdef", "r1", int64(100), int64(20), int64(0), int64(0), "reported", int64(9)},
+		{int64(3), "run:assign-1", "r1", int64(30), int64(4), int64(0), int64(0), "plugin", int64(11)},
+		{int64(4), "legacy", "r1", int64(50), int64(6), int64(0), int64(0), "reported", int64(12)},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("session_usage = %v, want %v", got, want)
 	}
 }

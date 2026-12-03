@@ -161,12 +161,15 @@ const updateAssignmentState = `UPDATE assignment SET state=?, exit_code=?, updat
 const expireRunInvitation = `UPDATE participant SET expires=? WHERE participant.id = ? AND participant.token_hash IS NULL AND participant.invite_hash = ?`
 
 // recordRunState saves a state transition, the plugin's usage when it reported both
-// counts, and the event of a stop (assignments.record). It reports whether an event was
+// input and output counts (cache counts default to 0), and the event of a stop (assignments.record). It reports whether an event was
 // added. scope.book may be nil when result carries no usage.
 func recordRunState(ctx context.Context, scope writeScope, run fresh.Run, state string, result fresh.RunResult) (bool, error) {
 	if result.InputTokens != nil && result.OutputTokens != nil && scope.book != nil {
+		// The assignment ID changes on relaunch, so each run is its own usage session.
 		snapshot, err := tokens.RecordExact(ctx, scope.tx, run.Room, run.Slot, tokens.ExactUsage{
-			InputTokens: *result.InputTokens, OutputTokens: *result.OutputTokens, Source: tokens.SourcePlugin,
+			InputTokens: *result.InputTokens, OutputTokens: *result.OutputTokens,
+			CacheReadTokens: valueOrZero(result.CacheReadTokens), CacheCreationTokens: valueOrZero(result.CacheCreationTokens),
+			Source: tokens.SourcePlugin, Session: "run:" + run.ID,
 		}, scope.now)
 		if err != nil {
 			return false, err
@@ -195,4 +198,12 @@ func recordRunState(ctx context.Context, scope writeScope, run fresh.Run, state 
 		return false, nil
 	}
 	return true, recordEvent(ctx, scope.tx, run.Room, run.Slot, run.Label+" "+text+".", scope.now)
+}
+
+// valueOrZero reads an optional count that defaults to 0.
+func valueOrZero(count *int64) int64 {
+	if count == nil {
+		return 0
+	}
+	return *count
 }

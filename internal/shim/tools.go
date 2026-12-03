@@ -60,7 +60,7 @@ var (
 	setRoleArguments    = sameNames("token", "name", "role")
 	tokenArguments      = sameNames("token")
 	joinArguments       = sameNames("code", "name", "model", "token_budget")
-	usageArguments      = sameNames("token", "input_tokens", "output_tokens", "model")
+	usageArguments      = sameNames("token", "input_tokens", "output_tokens", "model", "cache_read_tokens", "cache_creation_tokens", "session")
 	postArguments       = sameNames("token", "submission_id", "body", "kind", "to", "reply_to", "due_minutes", "supersedes")
 	freshPostArguments  = sameNames("submission_id", "body", "kind", "to", "reply_to", "supersedes")
 	readArguments       = sameNames("token", "after", "wait_seconds")

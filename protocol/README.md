@@ -20,7 +20,17 @@ consecutive failures. Both paths use the same assignment ID.
 Provider credentials belong to the plugin environment. Keep credentials and join codes
 out of arguments to subprocesses, persistent state, and logs. Join codes are passed to
 the local worker at launch. The worker redeems the code through a bridge shim. The plugin
-returns only run state and optional exit code.
+returns only run state, an optional exit code, and optional token counts.
+
+A result may carry `input_tokens`, `output_tokens`, `cache_read_tokens`, and
+`cache_creation_tokens`. `input_tokens` is uncached input; cache reads and cache creation
+are separate counts. The core records usage only when a result has both `input_tokens`
+and `output_tokens`; a missing cache count counts as 0. Counts are cumulative for the run
+(a lower count never reduces what the core already has for that run), and each run of an
+assignment adds to the slot's total. A count above 1,000,000,000 makes the core reject the
+whole result. `cache_read_tokens` and `cache_creation_tokens` arrived after the first
+release of version 1: send them only to a core at or above the release that added them,
+because an older core rejects unknown fields in a result.
 
 Plugins that declare support for a cap must enforce it locally. A cap that the provider
 cannot enforce causes the bridge to reject launch.
@@ -211,3 +221,9 @@ The shim and the fresh worker serve the MCP tool for `claim_task`, and the new `
 The shim applies the `descriptions` updates in its additions file to both eras. The `create_conversation` description supports creation through the configured bridge, including stdio in a VM.
 
 An older core rejects these additive actions or fields with `Invalid bridge arguments`. `go test ./internal/wire` replays every case in `member.v1.cases.json` and `operator.v1.cases.json` unchanged alongside dedicated unit tests for the isolated-task requests.
+
+#### Additive fields on `report_usage`
+
+- `report_usage` accepts optional `cache_read_tokens` and `cache_creation_tokens` (integers from 0 to 1,000,000,000, default 0) and an optional `session` (null or 1 to 128 characters matching the `model` pattern). `input_tokens` means uncached input. A request without the new fields encodes as before.
+- Usage is stored per session and summed per slot. Inside one session each count keeps its highest reported value, so a lower report never reduces the total. The core stores a given `session` as `agent:<session>`. Without `session` it stores `join:` followed by the first 16 characters of the member's token hash, which changes on every join, so a reinvited agent that restarts from zero adds to the slot.
+- The shim serves the new arguments and the "adds per session" description from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json). The recorded goldens stay unchanged. An older core rejects the new fields with `Invalid bridge arguments`.

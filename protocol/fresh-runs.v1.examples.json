@@ -24,6 +24,6 @@
   {
     "name": "cancel",
     "arguments": {"assignment_id": "00000000000000000000000000000001"},
-    "structuredContent": {"state": "cancelled"}
+    "structuredContent": {"state": "cancelled", "input_tokens": 1200, "output_tokens": 340, "cache_read_tokens": 56000, "cache_creation_tokens": 4800}
   }
 ]
