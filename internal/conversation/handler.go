@@ -170,13 +170,12 @@ func (handler *Handler) readResult(ctx context.Context, workspace string, work f
 }
 
 // OpenWait authenticates the token of a waiting read and returns its room and sealed
-// round deadline (the first transaction of wait_for_read). It replaces the request's
-// workspace with the key of the store that holds the token, so ReadPage, RecordDelivery
-// and FinishListen, which get the same request, use that store too.
+// round deadline (the first transaction of wait_for_read). The room names the store that
+// holds the token; the daemon passes it to ReadPage, RecordDelivery and FinishListen.
 func (handler *Handler) OpenWait(ctx context.Context, request *wire.Read, now time.Time) (core.WaitStart, error) {
-	handler.routeRequest(ctx, request)
+	workspace := handler.storeKey(ctx, describeMemberRequest(request))
 	var member *participant
-	_, err := handler.readResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+	_, err := handler.readResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 		var authErr error
 		member, authErr = authenticate(ctx, tx, request.Token)
 		return wire.Value{}, authErr
@@ -185,7 +184,7 @@ func (handler *Handler) OpenWait(ctx context.Context, request *wire.Read, now ti
 		return core.WaitStart{}, err
 	}
 	start := core.WaitStart{
-		Room:     core.Room{Workspace: request.Workspace, Conversation: member.Room},
+		Room:     core.Room{Workspace: workspace, Conversation: member.Room},
 		MemberID: member.ID,
 	}
 	if member.RoundDeadline.Valid {
@@ -195,11 +194,12 @@ func (handler *Handler) OpenWait(ctx context.Context, request *wire.Read, now ti
 	return start, nil
 }
 
-// ReadPage refreshes the participant and loads one page without recording usage
-// (read_page in concurrency.py). The filter describes the reader as it read the page.
-func (handler *Handler) ReadPage(ctx context.Context, request *wire.Read, now time.Time) (core.WaitPage, error) {
+// ReadPage refreshes the participant and loads one page in the store of the room that
+// OpenWait returned, without recording usage (read_page in concurrency.py). The filter
+// describes the reader as it read the page.
+func (handler *Handler) ReadPage(ctx context.Context, room core.Room, request *wire.Read, now time.Time) (core.WaitPage, error) {
 	var waitPage core.WaitPage
-	_, err := handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+	_, err := handler.writeResult(ctx, room.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 		member, err := refreshParticipant(ctx, tx, request.Token, true, now.Unix())
 		if err != nil {
 			return wire.Value{}, err
@@ -218,16 +218,18 @@ func (handler *Handler) ReadPage(ctx context.Context, request *wire.Read, now ti
 }
 
 // RecordDelivery records the estimated input tokens of a page that a waiting read
-// delivers (_record_delivered_usage in concurrency.py).
-func (handler *Handler) RecordDelivery(ctx context.Context, request *wire.Read, page wire.Value, now time.Time) error {
-	_, err := handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		return wire.Value{}, handler.recordDelivery(ctx, tx, request, page, now.Unix())
+// delivers, in the store of the room that OpenWait returned (_record_delivered_usage in
+// concurrency.py).
+func (handler *Handler) RecordDelivery(ctx context.Context, room core.Room, request *wire.Read, page wire.Value, now time.Time) error {
+	_, err := handler.writeResult(ctx, room.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+		scope := writeScope{tx: tx, book: handler.book, workspace: room.Workspace, now: now.Unix()}
+		return wire.Value{}, handler.recordDelivery(ctx, scope, request, page)
 	})
 	return err
 }
 
-// recordDelivery records the estimated input tokens of a delivered page in tx.
-func (handler *Handler) recordDelivery(ctx context.Context, tx *sql.Tx, request *wire.Read, page wire.Value, now int64) error {
+// recordDelivery records the estimated input tokens of a delivered page in scope's store.
+func (handler *Handler) recordDelivery(ctx context.Context, scope writeScope, request *wire.Read, page wire.Value) error {
 	messages, _ := page.Get("messages")
 	bodies := make([]string, 0, len(messages.Items))
 	for _, message := range messages.Items {
@@ -235,22 +237,21 @@ func (handler *Handler) recordDelivery(ctx context.Context, tx *sql.Tx, request 
 		bodies = append(bodies, body.StringOf())
 	}
 	brief, _ := page.Get("brief")
-	member, err := authenticate(ctx, tx, request.Token)
+	member, err := authenticate(ctx, scope.tx, request.Token)
 	if err != nil {
 		return err
 	}
-	scope := writeScope{tx: tx, book: handler.book, workspace: request.Workspace, now: now}
 	return recordReadUsage(ctx, scope, member, bodies, brief.StringOf())
 }
 
 // FinishListen records the delivery of a listen's page, when deliver is true, and
-// returns the caller's status. When deliver is true, the delivery write commits and
-// flushes the token ledger before reading status so model_tokens_used and token_balance
-// reflect the delivered page.
-func (handler *Handler) FinishListen(ctx context.Context, request *wire.Read, page wire.Value, deliver bool, now time.Time) (wire.Value, error) {
+// returns the caller's status, in the store of the room that OpenWait returned. When
+// deliver is true, the delivery write commits and flushes the token ledger before reading
+// status so model_tokens_used and token_balance reflect the delivered page.
+func (handler *Handler) FinishListen(ctx context.Context, room core.Room, request *wire.Read, page wire.Value, deliver bool, now time.Time) (wire.Value, error) {
 	unix := now.Unix()
 	if !deliver {
-		return handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+		return handler.writeResult(ctx, room.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 			member, err := refreshParticipant(ctx, tx, request.Token, true, unix)
 			if err != nil {
 				return wire.Value{}, err
@@ -259,8 +260,9 @@ func (handler *Handler) FinishListen(ctx context.Context, request *wire.Read, pa
 			return current.value, err
 		})
 	}
-	if _, err := handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		if err := handler.recordDelivery(ctx, tx, request, page, unix); err != nil {
+	if _, err := handler.writeResult(ctx, room.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+		scope := writeScope{tx: tx, book: handler.book, workspace: room.Workspace, now: unix}
+		if err := handler.recordDelivery(ctx, scope, request, page); err != nil {
 			return wire.Value{}, err
 		}
 		_, err := refreshParticipant(ctx, tx, request.Token, true, unix)
@@ -268,7 +270,7 @@ func (handler *Handler) FinishListen(ctx context.Context, request *wire.Read, pa
 	}); err != nil {
 		return wire.Value{}, err
 	}
-	return handler.readResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+	return handler.readResult(ctx, room.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 		member, err := authenticate(ctx, tx, request.Token)
 		if err != nil {
 			return wire.Value{}, err

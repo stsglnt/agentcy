@@ -16,7 +16,8 @@ import (
 type storeRead func(ctx context.Context, tx *sql.Tx) (wire.Value, error)
 
 // operatorAcrossStores answers an operator list or search that sets all. Search ranks are
-// not comparable between stores, so merged hits are ordered by time like list entries.
+// not comparable between stores, so each store returns its newest hits and the merged
+// hits are ordered by time like list entries.
 func (handler *Handler) operatorAcrossStores(ctx context.Context, request wire.OperatorRequest) (core.Outcome, error) {
 	switch typed := request.(type) {
 	case *wire.OperatorList:
@@ -25,12 +26,13 @@ func (handler *Handler) operatorAcrossStores(ctx context.Context, request wire.O
 		})
 		return core.Outcome{Result: singleField("conversations", wire.ListValue(newestFirst(entries, listLimit)))}, nil
 	case *wire.OperatorSearch:
-		// Reject a query without words once, before any store runs it.
-		if _, err := matchExpression(typed.Query); err != nil {
+		// Compile the query once, and reject a query without words before any store runs it.
+		expression, err := matchExpression(typed.Query)
+		if err != nil {
 			return core.Outcome{}, err
 		}
 		hits := handler.collect(ctx, "hits", func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-			return searchConversations(ctx, tx, typed.Query)
+			return searchConversations(ctx, tx, selectNewestMatches, expression)
 		})
 		return core.Outcome{Result: singleField("hits", wire.ListValue(newestFirst(hits, searchLimit)))}, nil
 	}

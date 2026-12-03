@@ -50,7 +50,10 @@ Fresh runs are sandboxed and cannot read the file. Keep the key out of logs and 
 
 Requests name the checkout with `directory`, an absolute path. The core derives the store
 from it. The stdio shim uses its current folder the same way. A request that names a
-`conversation` runs in the store that holds that conversation, from any checkout. List entries,
+`conversation` runs in the store that holds that conversation, from any checkout, even one that
+no longer exists. A list or search with `all: true` does not resolve the checkout. Only
+`operator_create`, a list or search without `all`, and a request for a conversation that no
+store holds fail when the checkout does not resolve. List entries,
 search hits, and `operator_show` carry `directory`: the conversation's project folder, or `null`
 when the chat that created it had none.
 
@@ -72,7 +75,7 @@ when the chat that created it had none.
 | `operator_reopen` | Reopen a closed conversation (unarchiving it if archived). An optional note becomes the human's message. Previously expired join codes stay expired. |
 | `operator_archive` | Archive a closed conversation with `archived: true`, or return it to the active list with `archived: false`. Members keep read access. `deprecate_tasks: true` works as in `operator_close`. |
 | `operator_rename` | Set a custom `title` of up to 80 characters on one line, at any conversation state. Pass `title: null` to use the first line of the brief again. Returns the title that lists now show. Join prompts keep the topic from the brief. |
-| `operator_search` | Find every word of `query` in the briefs and published messages of all conversations, archived ones included. Each word also matches longer words. Returns up to 50 hits, best first, each with the conversation, title, project folder, archived flag, message ID, author, time, and a short snippet. A brief hit has no message ID or author. Pass `all: true` (Go core only) to search every store: the 50 newest hits come first, because match ranks of different stores do not compare. |
+| `operator_search` | Find every word of `query` in the briefs and published messages of all conversations, archived ones included. Each word also matches longer words. Returns up to 50 hits, best first, each with the conversation, title, project folder, archived flag, message ID, author, time, and a short snippet. A brief hit has no message ID or author. Pass `all: true` (Go core only) to search every store: the result holds the 50 newest hits of all stores, newest first, because match ranks of different stores do not compare. |
 
 The human is the member `Human` with role and state `human`. No model can take that name. The
 human holds no token, does not count toward the 17 participant slots, and cannot own a task.

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/witseko/agentcy/internal/core"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -59,7 +60,7 @@ func TestFinishListenFlushesLedgerBeforeStatus(t *testing.T) {
 	}
 
 	readReq := &wire.Read{Workspace: testWorkspace, Token: workerToken, After: 0, WaitSeconds: 1}
-	waitPage, err := handler.ReadPage(ctx, readReq, now)
+	waitPage, err := handler.ReadPage(ctx, core.Room{Workspace: testWorkspace}, readReq, now)
 	if err != nil {
 		t.Fatalf("ReadPage: %v", err)
 	}
@@ -67,7 +68,7 @@ func TestFinishListenFlushesLedgerBeforeStatus(t *testing.T) {
 		t.Fatalf("expected ready page with messages")
 	}
 
-	listenStatus, err := handler.FinishListen(ctx, readReq, waitPage.Page, true, now)
+	listenStatus, err := handler.FinishListen(ctx, core.Room{Workspace: testWorkspace}, readReq, waitPage.Page, true, now)
 	if err != nil {
 		t.Fatalf("FinishListen: %v", err)
 	}
@@ -128,7 +129,7 @@ func TestFinishListenRefreshesParticipantWithoutDelivery(t *testing.T) {
 	// After the deadline passes, FinishListen with deliver=false must still release the sealed round.
 	afterDeadline := now.Add(2 * time.Minute)
 	readReq := &wire.Read{Workspace: testWorkspace, Token: workerToken, After: 0, WaitSeconds: 1}
-	statusValue, err := handler.FinishListen(ctx, readReq, wire.Value{}, false, afterDeadline)
+	statusValue, err := handler.FinishListen(ctx, core.Room{Workspace: testWorkspace}, readReq, wire.Value{}, false, afterDeadline)
 	if err != nil {
 		t.Fatalf("FinishListen(deliver=false): %v", err)
 	}

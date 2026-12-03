@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +96,30 @@ func TestJoinFromAForeignHintRunsInTheStoreItsTagNames(t *testing.T) {
 	status := mustMember(t, handler, &wire.Status{Workspace: foreignWorkspace, Token: text(outcome.Result, "token")}, startUnix)
 	if got := text(status.Result, "participant"); got != "Worker" {
 		t.Errorf("status participant = %q, want Worker", got)
+	}
+}
+
+// Every member request type with a participant token must find the token's store from a
+// foreign hint, so a new token request routes across folders without a second edit.
+func TestEveryTokenRequestRoutesToTheTokensStore(t *testing.T) {
+	handler := newTestHandler(t)
+	lead := text(routedRoom(t, handler), "token")
+	for _, request := range wire.MemberRequests() {
+		fields := reflect.ValueOf(request).Elem()
+		token := fields.FieldByName("Token")
+		if !token.IsValid() {
+			continue
+		}
+		token.SetString(lead)
+		fields.FieldByName("Workspace").SetString(foreignWorkspace)
+		meta := describeMemberRequest(request)
+		if meta.credential != participantToken || meta.secret != lead {
+			t.Errorf("%s: the dispatcher does not describe its token", request.Action())
+			continue
+		}
+		if got := handler.storeKey(context.Background(), meta); got != testWorkspace {
+			t.Errorf("%s: store %s, want the token's store", request.Action(), got)
+		}
 	}
 }
 

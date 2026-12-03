@@ -90,7 +90,7 @@ func (fake *fakeHandler) ResolveOperatorPing(_ context.Context, request *wire.Op
 	return PingTarget{Room: testRoom, MemberID: 1, Label: "Worker", State: "joined"}, nil
 }
 
-func (fake *fakeHandler) ReadPage(_ context.Context, request *wire.Read, _ time.Time) (WaitPage, error) {
+func (fake *fakeHandler) ReadPage(_ context.Context, _ Room, request *wire.Read, _ time.Time) (WaitPage, error) {
 	if fake.readPage == nil {
 		return waitPageFromValue(pageWith(0), fake.filter), nil
 	}
@@ -131,14 +131,14 @@ func waitPageFromValue(page wire.Value, filter WakeFilter) WaitPage {
 	}
 }
 
-func (fake *fakeHandler) FinishListen(_ context.Context, _ *wire.Read, page wire.Value, deliver bool, _ time.Time) (wire.Value, error) {
+func (fake *fakeHandler) FinishListen(_ context.Context, _ Room, _ *wire.Read, page wire.Value, deliver bool, _ time.Time) (wire.Value, error) {
 	if fake.finishListen != nil {
 		return fake.finishListen(page, deliver)
 	}
 	return resultNaming("status").Result, nil
 }
 
-func (fake *fakeHandler) RecordDelivery(_ context.Context, _ *wire.Read, page wire.Value, _ time.Time) error {
+func (fake *fakeHandler) RecordDelivery(_ context.Context, _ Room, _ *wire.Read, page wire.Value, _ time.Time) error {
 	if fake.recordDelivery != nil {
 		return fake.recordDelivery(page)
 	}

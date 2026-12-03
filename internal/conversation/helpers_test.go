@@ -108,7 +108,7 @@ func (f *fixture) createRoom(request wire.Create, now int64) wire.Value {
 func (f *fixture) joinWith(code string, now int64) (wire.Value, string) {
 	f.t.Helper()
 	return f.write(func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		return join(ctx, tx, f.book, &wire.Join{Workspace: testWorkspace, Code: code}, now)
+		return join(ctx, tx, f.book, testWorkspace, &wire.Join{Workspace: testWorkspace, Code: code}, now)
 	})
 }
 

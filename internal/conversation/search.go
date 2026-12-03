@@ -38,19 +38,22 @@ func matchExpression(query string) (string, error) {
 	return strings.Join(quoted, " "), nil
 }
 
-const selectSearchMatches = `SELECT conversation_search.room, ` + titleSourceColumn + `, conversation.directory, conversation.archived, conversation_search.message_id, participant.label AS author, coalesce(message.created, conversation.created) AS created, snippet(conversation_search, ?, ?, ?, ?, ?) AS snippet 
+const selectMatches = `SELECT conversation_search.room, ` + titleSourceColumn + `, conversation.directory, conversation.archived, conversation_search.message_id, participant.label AS author, coalesce(message.created, conversation.created) AS created, snippet(conversation_search, ?, ?, ?, ?, ?) AS snippet 
 FROM conversation_search JOIN conversation ON conversation.id = conversation_search.room LEFT OUTER JOIN message ON message.id = conversation_search.message_id LEFT OUTER JOIN participant ON participant.id = message.author 
-WHERE conversation_search MATCH ? ORDER BY conversation_search.rank
- LIMIT ? OFFSET ?`
+WHERE conversation_search MATCH ? `
 
-// searchConversations finds the query's words in every brief and published message,
-// best match first. A brief match has no message, so its time is the conversation's.
-func searchConversations(ctx context.Context, tx *sql.Tx, query string) (wire.Value, error) {
-	expression, err := matchExpression(query)
-	if err != nil {
-		return wire.Value{}, err
-	}
-	rows, err := tx.QueryContext(ctx, selectSearchMatches, 1, titleLength+1, 0, "", "", "…", snippetTokens, expression, searchLimit, 0)
+// The search orders: best match first within one store, and newest first for a search
+// across stores, whose ranks are not comparable.
+const (
+	selectBestMatches   = selectMatches + `ORDER BY conversation_search.rank LIMIT ? OFFSET ?`
+	selectNewestMatches = selectMatches + `ORDER BY created DESC, conversation_search.rank LIMIT ? OFFSET ?`
+)
+
+// searchConversations finds the words of a compiled FTS5 expression (matchExpression) in
+// every brief and published message, in the order of the query, selectBestMatches or
+// selectNewestMatches. A brief match has no message, so its time is the conversation's.
+func searchConversations(ctx context.Context, tx *sql.Tx, query, expression string) (wire.Value, error) {
+	rows, err := tx.QueryContext(ctx, query, 1, titleLength+1, 0, "", "", "…", snippetTokens, expression, searchLimit, 0)
 	if err != nil {
 		return wire.Value{}, err
 	}

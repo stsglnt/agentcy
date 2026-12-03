@@ -8,8 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"sync"
-
-	"github.com/witseko/agentcy/internal/wire"
 )
 
 // credentialKind names the secret that a request authenticates with.
@@ -36,74 +34,15 @@ var existsQueries = map[credentialKind]string{
 		`UNION ALL SELECT 1 FROM conversation WHERE conversation.open_invite_hash = ?`,
 }
 
-// credential is the secret of one request and the request's workspace field, which holds
-// the caller's key as a hint and receives the key of the store that was found.
-type credential struct {
-	kind      credentialKind
-	secret    string
-	workspace *string
-}
-
-// credentialOf returns the credential of a member request. Create and the tokenless
-// closed-history requests are not routed: they keep the caller's key.
-func credentialOf(request wire.Request) credential {
-	switch typed := request.(type) {
-	case *wire.Join:
-		return credential{invitationCode, typed.Code, &typed.Workspace}
-	case *wire.McpTaskStatus:
-		return credential{mcpTaskID, typed.TaskID, &typed.Workspace}
-	case *wire.McpTaskCancel:
-		return credential{mcpTaskID, typed.TaskID, &typed.Workspace}
-	case *wire.Read:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.Session:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.Ping:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.Launch:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.Plugins:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.Status:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.Post:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.ClaimTask:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.Invite:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.Retire:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.SetRole:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.OpenInvite:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.ReportUsage:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.Close:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.Reopen:
-		return tokenCredential(typed.Token, &typed.Workspace)
-	case *wire.Release:
-		return tokenCredential(typed.Token, &typed.Workspace)
+// storeKey returns the key of the store that a member request runs in: the store that
+// holds its credential, else the caller's key hint. The key is also the room identity,
+// the ledger key and the fresh-run wake key, so the caller passes it to every later step
+// of the request.
+func (handler *Handler) storeKey(ctx context.Context, meta memberMeta) string {
+	if meta.credential == noCredential {
+		return meta.hint
 	}
-	return credential{}
-}
-
-// tokenCredential is the credential of a request that a participant token authenticates.
-func tokenCredential(token string, workspace *string) credential {
-	return credential{participantToken, token, workspace}
-}
-
-// routeRequest replaces the workspace of a routed request with the key of the store that
-// holds its credential. The key is also the room identity, the ledger key and the
-// fresh-run wake key, so every later step of the request uses the found store.
-func (handler *Handler) routeRequest(ctx context.Context, request wire.Request) {
-	found := credentialOf(request)
-	if found.kind == noCredential {
-		return
-	}
-	*found.workspace = handler.locate(ctx, found.kind, found.secret, *found.workspace)
+	return handler.locate(ctx, meta.credential, meta.secret, meta.hint)
 }
 
 // locate returns the key of the store that holds a credential: a cached key, then the

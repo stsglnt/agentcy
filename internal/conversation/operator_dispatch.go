@@ -74,19 +74,20 @@ func describeOperatorRequest(request wire.OperatorRequest) operatorMeta {
 	return operatorMeta{}
 }
 
-// operator dispatches one operator request. A request that names a conversation runs in
-// the store that holds it, whatever checkout it names.
+// operator dispatches one operator request. A list or search across stores never
+// resolves the checkout, and a request that names a conversation runs in the store that
+// holds it, whatever checkout it names.
 func (handler *Handler) operator(ctx context.Context, request wire.OperatorRequest, now time.Time) (core.Outcome, error) {
 	if outcome, handled, err := handler.operatorWithoutCheckout(ctx, request); handled {
 		return outcome, err
 	}
 	meta := describeOperatorRequest(request)
+	if meta.allStores {
+		return handler.operatorAcrossStores(ctx, request)
+	}
 	workspace, err := handler.operatorStore(ctx, meta)
 	if err != nil {
 		return core.Outcome{}, err
-	}
-	if meta.allStores {
-		return handler.operatorAcrossStores(ctx, request)
 	}
 	create, isCreate := request.(*wire.OperatorCreate)
 	if isCreate {
@@ -143,11 +144,23 @@ func (handler *Handler) operatorWithoutCheckout(ctx context.Context, request wir
 // operatorStore returns the key of the store that an operator request runs in: the store
 // that holds the named conversation, else the checkout's store.
 func (handler *Handler) operatorStore(ctx context.Context, meta operatorMeta) (string, error) {
-	workspace, err := handler.checkoutWorkspace(meta.directory)
-	if err != nil || meta.conversation == "" {
-		return workspace, err
+	if meta.conversation == "" {
+		return handler.checkoutWorkspace(meta.directory)
 	}
-	return handler.locate(ctx, conversationID, meta.conversation, workspace), nil
+	return handler.conversationStore(ctx, meta.conversation, meta.directory)
+}
+
+// conversationStore returns the key of the store that holds a conversation. The checkout
+// is only a hint for the lookup: its error counts only when no store holds the
+// conversation, so the request then fails as it did before the lookup. Without a hit and
+// with a valid checkout it returns the checkout's key, where the request fails as unknown.
+func (handler *Handler) conversationStore(ctx context.Context, conversation, directory string) (string, error) {
+	hint, checkoutErr := handler.checkoutWorkspace(directory)
+	workspace := handler.locate(ctx, conversationID, conversation, hint)
+	if workspace == "" {
+		return "", checkoutErr
+	}
+	return workspace, nil
 }
 
 // checkoutWorkspace derives the workspace key from an existing absolute checkout path,
@@ -180,7 +193,11 @@ func (handler *Handler) applyOperatorRead(ctx context.Context, tx *sql.Tx, reque
 	case *wire.OperatorList:
 		return listConversations(ctx, tx, typed.Archived)
 	case *wire.OperatorSearch:
-		return searchConversations(ctx, tx, typed.Query)
+		expression, err := matchExpression(typed.Query)
+		if err != nil {
+			return wire.Value{}, err
+		}
+		return searchConversations(ctx, tx, selectBestMatches, expression)
 	case *wire.OperatorShow:
 		return operatorShow(ctx, tx, handler.book, typed, now)
 	case *wire.OperatorTasks:

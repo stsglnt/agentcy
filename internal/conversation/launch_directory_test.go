@@ -141,3 +141,75 @@ func TestLaunchRefusesAConversationWithoutAFolder(t *testing.T) {
 		t.Errorf("dispatched %d runs, want none", len(test.runs.dispatched))
 	}
 }
+
+// slowGitScript is a fake Git that answers "not a repository". For a folder with a .git
+// entry it first touches a marker file and sleeps, like a slow key lookup.
+const slowGitScript = `#!/bin/sh
+if [ -e "$2/.git" ]; then /usr/bin/touch "%s"; /bin/sleep 2; fi
+exit 1
+`
+
+// An operator launch resolves the project folder's key, which can run Git for seconds,
+// before it takes the store's only writer, so other writes to the store do not wait.
+func TestOperatorLaunchChecksTheFolderOutsideTheWriteLock(t *testing.T) {
+	root, err := paths.RealPath(t.TempDir(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkout, bin, marker := filepath.Join(root, "project"), filepath.Join(root, "bin"), filepath.Join(root, "git-started")
+	for _, directory := range []string{checkout, bin} {
+		if err := os.Mkdir(directory, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(bin, "git"), fmt.Appendf(nil, slowGitScript, marker), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	environment := []string{"PATH=" + bin}
+	workspace, err := paths.WorkspaceKey(checkout, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dataDir, "plugins.json"), []byte(`{"plugins":{"glm":{"command":["/bin/echo"],"model":"zai/glm-5"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runs := &stubFreshRuns{ready: true}
+	test := launchTest{handler: NewHandler(newTestShared(t, dataDir, log.New(io.Discard, "", 0)), environment, runs), runs: runs, checkout: checkout, workspace: workspace}
+	lead, conversation := test.create(t, &checkout)
+	// A new .git entry makes the key cache look the folder up again, through the slow Git.
+	if err := os.Mkdir(filepath.Join(checkout, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	launched := make(chan error, 1)
+	go func() {
+		_, err := test.handler.Operator(context.Background(), &wire.OperatorLaunch{
+			ConversationHeader: wire.ConversationHeader{
+				CheckoutHeader: wire.CheckoutHeader{Directory: bin},
+				Conversation:   conversation,
+			},
+			Name: "Fresh", Plugin: "glm",
+		}, time.Unix(startUnix, 0))
+		launched <- err
+	}()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the launch never looked up the folder's key")
+		}
+	}
+	started := time.Now()
+	mustMember(t, test.handler, &wire.Post{Workspace: workspace, Token: lead, SubmissionID: "s1", Body: "Meanwhile", Kind: "note"}, startUnix)
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Errorf("a post waited %s for the launch's folder check", elapsed)
+	}
+	if err := <-launched; err != nil {
+		t.Fatalf("operator launch: %v", err)
+	}
+	if len(runs.dispatched) != 1 || runs.dispatched[0].Start.Workspace != checkout {
+		t.Errorf("dispatched %+v, want one run in %s", runs.dispatched, checkout)
+	}
+}

@@ -100,9 +100,10 @@ func (handler *Handler) configuredPlugin(name string) (*fresh.Plugin, error) {
 	return settings.Find(name), nil
 }
 
-// memberPlugins lists the plugins for an active lead of an open conversation.
-func (handler *Handler) memberPlugins(ctx context.Context, request *wire.Plugins) (core.Outcome, error) {
-	_, err := handler.readResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+// memberPlugins lists the plugins for an active lead of an open conversation in the store
+// of key workspace.
+func (handler *Handler) memberPlugins(ctx context.Context, workspace string, request *wire.Plugins) (core.Outcome, error) {
+	_, err := handler.readResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 		_, err := launchAuthority(ctx, tx, request.Token)
 		return wire.Value{}, err
 	})
@@ -113,42 +114,71 @@ func (handler *Handler) memberPlugins(ctx context.Context, request *wire.Plugins
 	return core.Outcome{Result: result}, err
 }
 
-// launch binds a requested worker to the conversation's project folder, queues the
-// committed assignment and hands its join code to the worker (Core.launch in core.py).
-// The request's directory is ignored.
-func (handler *Handler) launch(ctx context.Context, request *wire.Launch, now int64) (core.Outcome, error) {
+// launchPlan is what a launch checked before it takes the store's writer: the project
+// folder that the run starts in and the plugin that runs it.
+type launchPlan struct {
+	directory string
+	plugin    *fresh.Plugin
+}
+
+// roomOfLaunch checks the caller of a launch in a read transaction and returns the
+// conversation ID of the launch.
+type roomOfLaunch func(ctx context.Context, tx *sql.Tx) (string, error)
+
+// prepareLaunch runs the checks that both launch paths share before the write
+// transaction: it checks the caller and reads the stored project folder in a read
+// transaction, checks that the worker takes launches, validates the folder, which can
+// run Git, and loads the plugin. No store writer is held meanwhile.
+func (handler *Handler) prepareLaunch(ctx context.Context, workspace, pluginName string, roomOf roomOfLaunch) (launchPlan, error) {
 	var stored sql.NullString
-	_, err := handler.readResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		member, err := launchAuthority(ctx, tx, request.Token)
+	_, err := handler.readResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+		room, err := roomOf(ctx, tx)
 		if err != nil {
 			return wire.Value{}, err
 		}
-		stored, err = storedDirectory(ctx, tx, member.Room)
+		stored, err = storedDirectory(ctx, tx, room)
 		return wire.Value{}, err
+	})
+	if err != nil {
+		return launchPlan{}, err
+	}
+	if !handler.freshRunsReady() {
+		return launchPlan{}, reject(workerNotReady)
+	}
+	directory, err := handler.launchDirectory(stored, workspace)
+	if err != nil {
+		return launchPlan{}, err
+	}
+	plugin, err := handler.configuredPlugin(pluginName)
+	if err != nil {
+		return launchPlan{}, err
+	}
+	return launchPlan{directory: directory, plugin: plugin}, nil
+}
+
+// launch binds a requested worker to the conversation's project folder, queues the
+// committed assignment and hands its join code to the worker (Core.launch in core.py).
+// The request's directory is ignored. The request runs in the store of key workspace.
+func (handler *Handler) launch(ctx context.Context, workspace string, request *wire.Launch, now int64) (core.Outcome, error) {
+	plan, err := handler.prepareLaunch(ctx, workspace, request.Plugin, func(ctx context.Context, tx *sql.Tx) (string, error) {
+		member, err := launchAuthority(ctx, tx, request.Token)
+		if err != nil {
+			return "", err
+		}
+		return member.Room, nil
 	})
 	if err != nil {
 		return core.Outcome{}, err
 	}
-	if !handler.freshRunsReady() {
-		return core.Outcome{}, reject(workerNotReady)
-	}
-	directory, err := handler.launchDirectory(stored, request.Workspace)
-	if err != nil {
-		return core.Outcome{}, err
-	}
-	plugin, err := handler.configuredPlugin(request.Plugin)
-	if err != nil {
-		return core.Outcome{}, err
-	}
 	var queued queuedLaunch
-	_, err = handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+	_, err = handler.writeResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 		member, err := launchAuthority(ctx, tx, request.Token)
 		if err != nil {
 			return wire.Value{}, err
 		}
 		queued, err = queueAssignment(ctx, tx, member, queueRequest{
-			workspace: request.Workspace, name: request.Name, plugin: request.Plugin,
-			timeout: plugin.TimeoutSeconds, model: plugin.Model, mcpTask: request.McpTask,
+			workspace: workspace, name: request.Name, plugin: request.Plugin,
+			timeout: plan.plugin.TimeoutSeconds, model: plan.plugin.Model, mcpTask: request.McpTask,
 			relaunch: request.Relaunch,
 		}, now)
 		return wire.Value{}, err
@@ -156,44 +186,34 @@ func (handler *Handler) launch(ctx context.Context, request *wire.Launch, now in
 	if err != nil {
 		return core.Outcome{}, err
 	}
-	return handler.dispatch(request.Workspace, directory, plugin, queued), nil
+	return handler.dispatch(workspace, plan.directory, plan.plugin, queued), nil
 }
 
-// operatorLaunch queues a fresh run for the human through the same dispatch path as a
-// lead's launch (Core.operator_launch). The run starts in the conversation's project
-// folder, not in the request's checkout. The caller has found the store that holds the
-// conversation and checked that it exists.
+// operatorLaunch queues a fresh run for the human through the same checks and dispatch
+// path as a lead's launch (Core.operator_launch). The run starts in the conversation's
+// project folder, not in the request's checkout. The caller has found the store that
+// holds the conversation and checked that it exists.
 func (handler *Handler) operatorLaunch(ctx context.Context, workspace string, request *wire.OperatorLaunch, now int64) (core.Outcome, error) {
-	if !handler.freshRunsReady() {
-		return core.Outcome{}, reject(workerNotReady)
-	}
-	plugin, err := handler.configuredPlugin(request.Plugin)
-	if err != nil {
-		return core.Outcome{}, err
-	}
-	var queued queuedLaunch
-	var directory string
-	_, err = handler.writeResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		var queueErr error
-		queued, queueErr = operatorQueue(ctx, tx, request, queueRequest{
-			workspace: workspace, name: request.Name, plugin: request.Plugin,
-			timeout: plugin.TimeoutSeconds, model: plugin.Model, relaunch: request.Relaunch,
-		}, now)
-		if queueErr != nil {
-			return wire.Value{}, queueErr
-		}
-		stored, readErr := storedDirectory(ctx, tx, request.Conversation)
-		if readErr != nil {
-			return wire.Value{}, readErr
-		}
-		// A rejection here rolls the queued assignment back.
-		directory, readErr = handler.launchDirectory(stored, workspace)
-		return wire.Value{}, readErr
+	plan, err := handler.prepareLaunch(ctx, workspace, request.Plugin, func(ctx context.Context, tx *sql.Tx) (string, error) {
+		_, err := humanActor(ctx, tx, request.Conversation)
+		return request.Conversation, err
 	})
 	if err != nil {
 		return core.Outcome{}, err
 	}
-	return handler.dispatch(workspace, directory, plugin, queued), nil
+	var queued queuedLaunch
+	_, err = handler.writeResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+		var queueErr error
+		queued, queueErr = operatorQueue(ctx, tx, request, queueRequest{
+			workspace: workspace, name: request.Name, plugin: request.Plugin,
+			timeout: plan.plugin.TimeoutSeconds, model: plan.plugin.Model, relaunch: request.Relaunch,
+		}, now)
+		return wire.Value{}, queueErr
+	})
+	if err != nil {
+		return core.Outcome{}, err
+	}
+	return handler.dispatch(workspace, plan.directory, plan.plugin, queued), nil
 }
 
 // dispatch hands a newly committed assignment and its join code to the worker and wakes

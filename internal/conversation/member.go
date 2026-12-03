@@ -15,8 +15,9 @@ import (
 // write that wakes a room also wakes the fresh-run worker for that workspace, because a
 // close, retire or round release stops runs there.
 func (handler *Handler) Member(ctx context.Context, request wire.Request, now time.Time) (core.Outcome, error) {
-	handler.routeRequest(ctx, request)
-	outcome, err := handler.member(ctx, request, now.Unix())
+	meta := describeMemberRequest(request)
+	workspace := handler.storeKey(ctx, meta)
+	outcome, err := handler.member(ctx, request, workspace, meta, now.Unix())
 	if err == nil {
 		for _, room := range outcome.Notify {
 			handler.wakeFreshRuns(room.Workspace)
@@ -28,68 +29,70 @@ func (handler *Handler) Member(ctx context.Context, request wire.Request, now ti
 	return outcome, err
 }
 
-// member dispatches one member request.
-func (handler *Handler) member(ctx context.Context, request wire.Request, unix int64) (core.Outcome, error) {
+// member dispatches one member request in the store of key workspace, which storeKey
+// found from the request's credential.
+func (handler *Handler) member(ctx context.Context, request wire.Request, workspace string, meta memberMeta, unix int64) (core.Outcome, error) {
 	switch typed := request.(type) {
 	case *wire.Create:
 		if typed.Directory != nil {
-			directory, err := core.CheckCheckout(*typed.Directory, typed.Workspace, core.CreateOutsideWorkspace, handler.workspaceKeys.Key)
+			directory, err := core.CheckCheckout(*typed.Directory, workspace, core.CreateOutsideWorkspace, handler.workspaceKeys.Key)
 			if err != nil {
 				return core.Outcome{}, err
 			}
 			typed.Directory = &directory
 		}
-		result, err := handler.writeResult(ctx, typed.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+		result, err := handler.writeResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 			return create(ctx, tx, typed, unix)
 		})
 		return core.Outcome{Result: result}, err
 	case *wire.Join:
-		result, err := handler.writeResult(ctx, typed.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-			return join(ctx, tx, handler.book, typed, unix)
+		result, err := handler.writeResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+			return join(ctx, tx, handler.book, workspace, typed, unix)
 		})
 		if err != nil {
 			return core.Outcome{}, err
 		}
 		room, _ := result.Get("conversation")
-		return core.Outcome{Result: result, Notify: []core.Room{{Workspace: typed.Workspace, Conversation: room.Text}}}, nil
+		return core.Outcome{Result: result, Notify: []core.Room{{Workspace: workspace, Conversation: room.Text}}}, nil
 	case *wire.ListClosed:
 		return handler.listClosed(ctx, typed)
 	case *wire.ReadClosed:
 		return handler.readClosed(ctx, typed)
 	case *wire.Launch:
-		return handler.launch(ctx, typed, unix)
+		return handler.launch(ctx, workspace, typed, unix)
 	case *wire.McpTaskStatus:
-		return handler.mcpTask(ctx, typed.Workspace, typed.TaskID, true, mcpTaskStatus)
+		return handler.mcpTask(ctx, workspace, typed.TaskID, true, mcpTaskStatus)
 	case *wire.McpTaskCancel:
-		outcome, err := handler.mcpTask(ctx, typed.Workspace, typed.TaskID, false, cancelMcpTask)
+		outcome, err := handler.mcpTask(ctx, workspace, typed.TaskID, false, cancelMcpTask)
 		if err == nil {
-			handler.wakeFreshRuns(typed.Workspace)
+			handler.wakeFreshRuns(workspace)
 		}
 		return outcome, err
 	case *wire.Plugins:
-		return handler.memberPlugins(ctx, typed)
+		return handler.memberPlugins(ctx, workspace, typed)
 	case *wire.ReportUsage:
-		return handler.memberReportUsage(ctx, typed, unix)
+		return handler.memberReportUsage(ctx, workspace, typed, unix)
 	}
-	return handler.participantRequest(ctx, request, unix)
+	return handler.participantRequest(ctx, request, workspace, meta, unix)
 }
 
 // memberReportUsage writes the member's reported usage, flushes the token ledger after
 // commit, and then reads status so same-model peers reflect the updated ledger spend.
-func (handler *Handler) memberReportUsage(ctx context.Context, request *wire.ReportUsage, now int64) (core.Outcome, error) {
+func (handler *Handler) memberReportUsage(ctx context.Context, workspace string, request *wire.ReportUsage, now int64) (core.Outcome, error) {
 	var room string
-	_, err := handler.writeResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+	_, err := handler.writeResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 		member, _, err := refreshParticipantReleasing(ctx, tx, request.Token, false, now)
 		if err != nil {
 			return wire.Value{}, err
 		}
 		room = member.Room
-		return wire.Value{}, recordReportedUsage(ctx, tx, handler.book, member, request, now)
+		scope := writeScope{tx: tx, book: handler.book, workspace: workspace, now: now}
+		return wire.Value{}, recordReportedUsage(ctx, scope, member, request)
 	})
 	if err != nil {
 		return core.Outcome{}, err
 	}
-	result, err := handler.readResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+	result, err := handler.readResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 		member, err := authenticate(ctx, tx, request.Token)
 		if err != nil {
 			return wire.Value{}, err
@@ -99,64 +102,102 @@ func (handler *Handler) memberReportUsage(ctx context.Context, request *wire.Rep
 	if err != nil {
 		return core.Outcome{}, err
 	}
-	return core.Outcome{Result: result, Notify: []core.Room{{Workspace: request.Workspace, Conversation: room}}}, nil
+	return core.Outcome{Result: result, Notify: []core.Room{{Workspace: workspace, Conversation: room}}}, nil
 }
 
-// participantMeta holds the per-request routing metadata extracted once from a
-// token-authenticated member request.
-type participantMeta struct {
-	token            string
-	workspace        string
+// memberMeta holds what the dispatcher reads from one member request: the credential that
+// finds its store, the caller's key as a hint, and the wake behavior of a request that a
+// participant token authenticates.
+type memberMeta struct {
+	credential       credentialKind
+	secret           string
+	hint             string
 	releasesRound    bool
 	addsOnlyMessages bool
 	noWakeOnRead     bool
 	noWake           bool
 }
 
-// describeParticipantRequest extracts credentials and wake behavior in one switch.
-func describeParticipantRequest(request wire.Request) participantMeta {
+// describeMemberRequest is the one place that knows the credential of each member
+// request type. Create and the tokenless closed-history requests carry none and keep the
+// caller's key.
+func describeMemberRequest(request wire.Request) memberMeta {
 	switch typed := request.(type) {
+	case *wire.Create:
+		return memberMeta{hint: typed.Workspace}
+	case *wire.ListClosed:
+		return memberMeta{hint: typed.Workspace}
+	case *wire.ReadClosed:
+		return memberMeta{hint: typed.Workspace}
+	case *wire.Join:
+		return memberMeta{credential: invitationCode, secret: typed.Code, hint: typed.Workspace}
+	case *wire.McpTaskStatus:
+		return memberMeta{credential: mcpTaskID, secret: typed.TaskID, hint: typed.Workspace}
+	case *wire.McpTaskCancel:
+		return memberMeta{credential: mcpTaskID, secret: typed.TaskID, hint: typed.Workspace}
 	case *wire.Status:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace, releasesRound: true, noWake: true}
+		return memberMeta{credential: participantToken, secret: typed.Token, hint: typed.Workspace, releasesRound: true, noWake: true}
 	case *wire.Read:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace, releasesRound: true, noWakeOnRead: true}
+		return memberMeta{credential: participantToken, secret: typed.Token, hint: typed.Workspace, releasesRound: true, noWakeOnRead: true}
 	case *wire.Post:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace, releasesRound: true, addsOnlyMessages: typed.Kind != kindProposal}
+		return memberMeta{credential: participantToken, secret: typed.Token, hint: typed.Workspace, releasesRound: true, addsOnlyMessages: typed.Kind != kindProposal}
 	case *wire.ClaimTask:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace, releasesRound: true, addsOnlyMessages: true}
-	case *wire.Invite:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace}
-	case *wire.Retire:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace}
-	case *wire.SetRole:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace}
-	case *wire.OpenInvite:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace}
-	case *wire.ReportUsage:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace}
-	case *wire.Close:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace}
-	case *wire.Reopen:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace}
-	case *wire.Release:
-		return participantMeta{token: typed.Token, workspace: typed.Workspace}
+		return memberMeta{credential: participantToken, secret: typed.Token, hint: typed.Workspace, releasesRound: true, addsOnlyMessages: true}
 	}
-	return participantMeta{}
+	return describeTokenRequest(request)
+}
+
+// describeTokenRequest describes the token-authenticated member requests whose wake
+// behavior is the default: wake the member's room after the write.
+func describeTokenRequest(request wire.Request) memberMeta {
+	switch typed := request.(type) {
+	case *wire.Listen:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.Session:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.Ping:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.Launch:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.Plugins:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.Invite:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.Retire:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.SetRole:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.OpenInvite:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.ReportUsage:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.Close:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.Reopen:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.Release:
+		return tokenMeta(typed.Token, typed.Workspace)
+	}
+	return memberMeta{}
+}
+
+// tokenMeta describes a request that a participant token authenticates.
+func tokenMeta(token, hint string) memberMeta {
+	return memberMeta{credential: participantToken, secret: token, hint: hint}
 }
 
 // participantRequest applies a request of an authenticated member and wakes its room,
 // except for a status or a read that did not release a sealed round. A post that is not
 // a proposal wakes only the waiting reads that the added messages concern, unless the
 // request released a sealed round (port plan fix L3).
-func (handler *Handler) participantRequest(ctx context.Context, request wire.Request, now int64) (core.Outcome, error) {
-	meta := describeParticipantRequest(request)
+func (handler *Handler) participantRequest(ctx context.Context, request wire.Request, workspace string, meta memberMeta, now int64) (core.Outcome, error) {
 	var room string
 	var added []core.Message
 	var roundReleased bool
 	var revoked []core.SessionTarget
 	targeted := meta.addsOnlyMessages
-	result, err := handler.writeResult(ctx, meta.workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		member, released, err := refreshParticipantReleasing(ctx, tx, meta.token, meta.releasesRound, now)
+	result, err := handler.writeResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+		member, released, err := refreshParticipantReleasing(ctx, tx, meta.secret, meta.releasesRound, now)
 		if err != nil {
 			return wire.Value{}, err
 		}
@@ -164,7 +205,7 @@ func (handler *Handler) participantRequest(ctx context.Context, request wire.Req
 		roundReleased = released
 		targeted = targeted && !released
 		if !targeted {
-			res, targets, applyErr := handler.applyParticipant(ctx, tx, meta.workspace, member, request, now)
+			res, targets, applyErr := handler.applyParticipant(ctx, tx, workspace, member, request, now)
 			revoked = targets
 			return res, applyErr
 		}
@@ -172,7 +213,7 @@ func (handler *Handler) participantRequest(ctx context.Context, request wire.Req
 		if err != nil {
 			return wire.Value{}, err
 		}
-		result, targets, err := handler.applyParticipant(ctx, tx, meta.workspace, member, request, now)
+		result, targets, err := handler.applyParticipant(ctx, tx, workspace, member, request, now)
 		if err != nil {
 			return wire.Value{}, err
 		}
@@ -184,7 +225,7 @@ func (handler *Handler) participantRequest(ctx context.Context, request wire.Req
 		return core.Outcome{}, err
 	}
 	outcome := core.Outcome{Result: result, RevokeSessions: revoked}
-	changed := core.Room{Workspace: meta.workspace, Conversation: room}
+	changed := core.Room{Workspace: workspace, Conversation: room}
 	switch {
 	case meta.noWake:
 	case meta.noWakeOnRead && !roundReleased:
@@ -208,7 +249,7 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		return current.value, nil, err
 	case *wire.Invite:
 		invited, err := invite(ctx, tx, member, inviteRequest{
-			workspace: typed.Workspace, name: typed.Name, role: typed.Role, model: typed.Model,
+			workspace: workspace, name: typed.Name, role: typed.Role, model: typed.Model,
 			tokenBudget: typed.TokenBudget, reinvite: typed.Reinvite,
 		}, now)
 		var revoked []core.SessionTarget
@@ -227,21 +268,22 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		res, err := setRole(ctx, tx, member, typed.Name, typed.Role, now)
 		return res, nil, err
 	case *wire.OpenInvite:
-		opened, err := setOpenInvite(ctx, tx, member, typed.Workspace, typed.Enabled, now)
+		opened, err := setOpenInvite(ctx, tx, member, workspace, typed.Enabled, now)
 		return opened.value(), nil, err
 	case *wire.Post:
-		scope := writeScope{tx: tx, book: handler.book, workspace: typed.Workspace, now: now}
+		scope := writeScope{tx: tx, book: handler.book, workspace: workspace, now: now}
 		res, err := postInRound(ctx, scope, member, submissionRequest{
 			submissionID: typed.SubmissionID, body: typed.Body, kind: typed.Kind, to: typed.To,
 			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes, supersedes: typed.Supersedes,
 		})
 		return res, nil, err
 	case *wire.ClaimTask:
-		scope := writeScope{tx: tx, book: handler.book, workspace: typed.Workspace, now: now}
+		scope := writeScope{tx: tx, book: handler.book, workspace: workspace, now: now}
 		res, err := claimTask(ctx, scope, member, typed)
 		return res, nil, err
 	case *wire.Read:
-		res, err := read(ctx, tx, handler.book, member, typed, now)
+		scope := writeScope{tx: tx, book: handler.book, workspace: workspace, now: now}
+		res, err := read(ctx, scope, member, typed)
 		return res, nil, err
 	case *wire.Close:
 		res, err := closeConversation(ctx, tx, member, typed.Summary, now)
@@ -278,13 +320,14 @@ func (handler *Handler) listClosed(ctx context.Context, request *wire.ListClosed
 // readClosed reads a closed conversation without creating a store. With all set, it reads
 // the conversation from the store that holds it, whatever store the caller names.
 func (handler *Handler) readClosed(ctx context.Context, request *wire.ReadClosed) (core.Outcome, error) {
+	workspace := request.Workspace
 	if request.All {
-		request.Workspace = handler.locate(ctx, conversationID, request.Conversation, request.Workspace)
+		workspace = handler.locate(ctx, conversationID, request.Conversation, workspace)
 	}
-	if !handler.stores.Exists(request.Workspace) {
+	if !handler.stores.Exists(workspace) {
 		return core.Outcome{}, reject(unknownClosed)
 	}
-	result, err := handler.readResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
+	result, err := handler.readResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 		return readClosed(ctx, tx, request.Conversation, request.After)
 	})
 	return core.Outcome{Result: result}, err

@@ -5,6 +5,7 @@ package conversation
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -132,5 +133,83 @@ func TestStoresListsTheMostRecentlyActiveFirst(t *testing.T) {
 	}
 	if strings.Count(logged.String(), "store list skipped store") != 4 {
 		t.Errorf("log %q does not name both skipped stores for both requests", logged.String())
+	}
+}
+
+// operatorError runs an operator request and returns its error text, or "" on success.
+func operatorError(handler *Handler, request wire.OperatorRequest, now int64) string {
+	if _, err := handler.Operator(context.Background(), request, time.Unix(now, 0)); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// A checkout that no longer exists fails only the requests scoped to it: lists across
+// stores, the store list and requests for an existing conversation still answer.
+func TestAMissingCheckoutFailsOnlyCheckoutScopedRequests(t *testing.T) {
+	handler, _ := acrossStoresHandler(t)
+	conversation := createIn(t, handler, testWorkspace, "Gone checkout work", startUnix)
+	missing := wire.CheckoutHeader{Directory: filepath.Join(t.TempDir(), "missing")}
+	inConversation := wire.ConversationHeader{CheckoutHeader: missing, Conversation: conversation}
+
+	listed := mustOperator(t, handler, &wire.OperatorList{CheckoutHeader: missing, All: true}, startUnix+10)
+	if conversations, _ := listed.Get("conversations"); len(conversations.Items) != 1 {
+		t.Errorf("list across stores = %s, want the one conversation", listed.Compact())
+	}
+	found := mustOperator(t, handler, &wire.OperatorSearch{CheckoutHeader: missing, Query: "checkout", All: true}, startUnix+10)
+	if hits, _ := found.Get("hits"); len(hits.Items) != 1 {
+		t.Errorf("search across stores = %s, want one hit", found.Compact())
+	}
+	shown := mustOperator(t, handler, &wire.OperatorShow{ConversationHeader: inConversation}, startUnix+10)
+	if got := text(shown, "conversation"); got != conversation {
+		t.Errorf("show = %s, want the conversation", shown.Compact())
+	}
+	target, err := handler.ResolveOperatorPing(context.Background(), &wire.OperatorPing{ConversationHeader: inConversation, Name: "Worker"}, time.Unix(startUnix+10, 0))
+	if err != nil || target.Room.Workspace != testWorkspace {
+		t.Errorf("operator ping target %+v, error %v, want the Worker of the conversation's store", target, err)
+	}
+
+	const checkoutError = "Directory must be an existing directory"
+	unknown := wire.ConversationHeader{CheckoutHeader: missing, Conversation: strings.Repeat("0", 24)}
+	scoped := map[string]wire.OperatorRequest{
+		"list":                 &wire.OperatorList{CheckoutHeader: missing},
+		"search":               &wire.OperatorSearch{CheckoutHeader: missing, Query: "checkout"},
+		"create":               &wire.OperatorCreate{CheckoutHeader: missing, Brief: "New", Lead: "Lead"},
+		"unknown conversation": &wire.OperatorShow{ConversationHeader: unknown},
+	}
+	for name, request := range scoped {
+		if got := operatorError(handler, request, startUnix+10); got != checkoutError {
+			t.Errorf("%s: error %q, want %q", name, got, checkoutError)
+		}
+	}
+	if _, err := handler.ResolveOperatorPing(context.Background(), &wire.OperatorPing{ConversationHeader: unknown, Name: "Worker"}, time.Unix(startUnix+10, 0)); err == nil || err.Error() != checkoutError {
+		t.Errorf("operator ping of an unknown conversation: error %v, want %q", err, checkoutError)
+	}
+}
+
+// A search across stores keeps the newest hits, even when one store holds more than a
+// page of older hits that rank higher.
+func TestSearchAcrossStoresKeepsTheNewestHits(t *testing.T) {
+	handler, _ := acrossStoresHandler(t)
+	lead := text(mustMember(t, handler, &wire.Create{
+		Workspace: testWorkspace, Brief: "Ranking", Initiator: "Lead", Invitees: []wire.Slot{{Name: "Worker"}},
+	}, startUnix).Result, "token")
+	post := func(body string, now int64) {
+		mustMember(t, handler, &wire.Post{
+			Workspace: testWorkspace, Token: lead, SubmissionID: fmt.Sprintf("s%d", now), Body: body, Kind: "note",
+		}, now)
+	}
+	for index := range searchLimit {
+		post(fmt.Sprintf("needle needle needle %d", index), startUnix+1+int64(index))
+	}
+	post("needle "+strings.Repeat("filler words that dilute the rank ", 10), startUnix+100)
+
+	found := mustOperator(t, handler, &wire.OperatorSearch{CheckoutHeader: wire.CheckoutHeader{Directory: t.TempDir()}, Query: "needle", All: true}, startUnix+200)
+	hits, _ := found.Get("hits")
+	if len(hits.Items) != searchLimit {
+		t.Fatalf("%d hits, want %d", len(hits.Items), searchLimit)
+	}
+	if created, _ := createdTime(hits.Items[0]); created != startUnix+100 {
+		t.Errorf("first hit created at %d, want the newest message at %d", created, startUnix+100)
 	}
 }
