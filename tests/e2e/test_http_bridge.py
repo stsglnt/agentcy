@@ -118,8 +118,8 @@ def test_http_client_joins_a_conversation_created_over_stdio(
         async with connect(bridge_home, workspace) as lead, connect_http(http_bridge) as remote:
             initialized = await remote.initialize()
             assert initialized.instructions is not None
-            assert "This bridge runs on your user's computer" in initialized.instructions
-            assert "do not create a conversation" not in initialized.instructions
+            assert "Create and join conversations through this bridge." in initialized.instructions
+            assert "same Agentcy core and workspace" in initialized.instructions
             assert "If your host offers the skills lead-conversation" in initialized.instructions
 
             created = await call(

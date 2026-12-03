@@ -66,6 +66,7 @@ type rawClient struct {
 	capabilities      string
 	answerElicitation string
 	elicitations      []string
+	instructions      string
 }
 
 // connectRaw starts server on an in-memory transport and connects a raw client in the
@@ -84,10 +85,17 @@ func connectRaw(t *testing.T, server *mcp.Server, modern bool, capabilities stri
 	}
 	t.Cleanup(func() { connection.Close(); session.Close() })
 	client := &rawClient{t: t, connection: connection, modern: modern, capabilities: capabilities}
+	method := "initialize"
+	params := `{"protocolVersion":"2025-11-25","capabilities":` + capabilities + `,"clientInfo":{"name":"test","version":"0"}}`
 	if modern {
-		client.call("server/discover", `{}`)
-	} else {
-		client.call("initialize", `{"protocolVersion":"2025-11-25","capabilities":`+capabilities+`,"clientInfo":{"name":"test","version":"0"}}`)
+		method, params = "server/discover", `{}`
+	}
+	startup, rpcError := client.call(method, params)
+	if rpcError != nil {
+		t.Fatal(rpcError)
+	}
+	client.instructions = resultMember(t, startup, "instructions").StringOf()
+	if !modern {
 		if err := connection.Write(ctx, &jsonrpc.Request{Method: "notifications/initialized", Params: json.RawMessage(`{}`)}); err != nil {
 			t.Fatal(err)
 		}
@@ -195,6 +203,32 @@ func TestServedToolListEqualsTheGolden(t *testing.T) {
 		}
 		if !modern && strings.Contains(result, "ttlMs") {
 			t.Error("legacy tools/list carries cache hints")
+		}
+	}
+}
+
+func TestConversationGuidanceAllowsVMCreation(t *testing.T) {
+	for _, modern := range []bool{false, true} {
+		client := connectRaw(t, newTestServer(t, &fakeCore{}), modern, `{}`)
+		tools, rpcError := client.call("tools/list", `{}`)
+		if rpcError != nil {
+			t.Fatal(rpcError)
+		}
+		leadSkill, rpcError := client.call("resources/read", `{"uri":"skill://lead-conversation/SKILL.md"}`)
+		if rpcError != nil {
+			t.Fatal(rpcError)
+		}
+		if !strings.Contains(client.instructions, "Create and join conversations through this bridge.") {
+			t.Errorf("modern=%v: server instructions lack bridge creation guidance", modern)
+		}
+		for surface, guidance := range map[string]string{
+			"server instructions": client.instructions,
+			"tools/list":          tools,
+			"lead skill":          leadSkill,
+		} {
+			if strings.Contains(guidance, "VM or a hosted sandbox") {
+				t.Errorf("modern=%v: %s still publishes the VM restriction", modern, surface)
+			}
 		}
 	}
 }

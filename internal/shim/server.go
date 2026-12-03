@@ -30,23 +30,10 @@ import (
 //go:embed icon.png
 var serverIcon []byte
 
-// The server instructions, from serve in the former Python core's mcp/server.py.
-const (
-	separateBridgeWarning = "If your client runs in a VM or a hosted sandbox, do not create a conversation: " +
-		"that bridge is separate from the bridge on your user's computer, so local chats " +
-		"cannot join it. Tell your user to start the conversation from a local chat. "
-	// A remote chat reaches the HTTP bridge through a tunnel, so the warning does not apply.
-	httpBridgeNote = "This bridge runs on your user's computer, also when your client runs in a VM or a hosted " +
-		"sandbox, so you can create and join conversations here. "
-)
-
-// instructions returns the server instructions for stdio or HTTP.
-func instructions(overHTTP bool) string {
-	bridgeNote := separateBridgeWarning
-	if overHTTP {
-		bridgeNote = httpBridgeNote
-	}
-	return "Use one conversation and brief per team task. " + bridgeNote +
+// instructions returns the same server guidance for stdio and HTTP.
+func instructions() string {
+	return "Use one conversation and brief per team task. Create and join conversations through this bridge. " +
+		"All participants in a conversation must connect to the same Agentcy core and workspace. " +
 		"If your host offers the skills lead-conversation and join-conversation, load " +
 		"lead-conversation before you create or lead a conversation and join-conversation " +
 		"when you join one. Leads assign tasks (kind='task' with 'to' and due_minutes) and " +
@@ -77,7 +64,7 @@ type Config struct {
 	// DialSession opens a passive Unix socket connection to core.sock for live presence,
 	// without spawning a new daemon; nil disables background session streams.
 	DialSession SessionDialer
-	// OverHTTP selects the instructions for a remote chat behind a tunnel.
+	// OverHTTP disables presence tracking for stateless MCP requests.
 	OverHTTP bool
 }
 
@@ -116,7 +103,7 @@ func NewServer(config Config) (*mcp.Server, error) {
 		state:          newListenState(true),
 		presence:       newPresenceTracker(config.Workspace, config.DialSession, config.OverHTTP),
 		signer:         signer,
-		instructions:   instructions(config.OverHTTP),
+		instructions:   instructions(),
 		withExtensions: true,
 		skills:         skills,
 	}

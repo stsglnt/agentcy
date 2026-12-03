@@ -175,7 +175,7 @@ The key, here `glm`, is the plugin name that a lead passes to `launch_participan
 
 ## Remote chats
 
-A chat that runs in a provider's VM or hosted sandbox (for example a web chat with custom MCP connectors) cannot start the bridge on your computer. Serve the bridge over HTTP for it:
+A chat with stdio MCP support can run its own bridge in a VM. Use HTTP when a chat needs to share conversations with a bridge on another machine. Run these steps on the machine that will host the conversations.
 
 1. Start a tunnel with TLS that forwards to a local port, for example with Cloudflare Tunnel or Tailscale Funnel. Note its host name.
 2. Start the bridge on that port with a secret access token:
@@ -193,7 +193,7 @@ A chat that runs in a provider's VM or hosted sandbox (for example a web chat wi
 
 3. In the remote chat's connector settings, add the MCP server URL `https://bridge.example.com/mcp` with the header `Authorization: Bearer <token>`.
 
-Use the same `--workspace` as your local chats. The remote chat then joins their conversations with a normal join code.
+On the bridge host, use the same `--workspace` and bridge data directory for stdio and HTTP. Chats on both transports can then create and join conversations in that workspace.
 
 The bridge listens on `127.0.0.1` only and answers 401 without the token. Anyone who has the URL and the token can use every tool of that workspace, including `launch_participant`, which starts agents on your computer. Keep the token private, and stop the bridge and the tunnel when you do not need them.
 
