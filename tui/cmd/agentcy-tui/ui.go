@@ -247,6 +247,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.onClick(msg.Mouse())
 	case tea.MouseMotionMsg:
+		if m.dragging == scrollbarDivider {
+			return m.dragScrollbar(msg.Mouse().Y)
+		}
 		if m.dragging != noDivider {
 			return m.onDrag(msg.Mouse()), nil
 		}

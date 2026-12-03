@@ -117,7 +117,7 @@ The bottom bar shows the keys for the part that has focus.
 ## Mouse
 
 - Click a chat, a member, a field, a button, or a key in the bottom bar.
-- Scroll with the wheel.
+- Scroll with the wheel, or click or drag the transcript scrollbar.
 - Drag a column divider to resize it.
 
 Clickable parts light up under the pointer.

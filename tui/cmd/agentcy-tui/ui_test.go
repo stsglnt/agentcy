@@ -774,6 +774,38 @@ func TestTranscriptScrollbarThumbFollowsScroll(t *testing.T) {
 	}
 }
 
+func TestClickingAndDraggingTheScrollbarScrollsTheTranscript(t *testing.T) {
+	fake := &fakeOperator{view: longChat()}
+	m := sized(newModel(fake, "/work"), 140, 30)
+	next, command := m.openChat(testConversation)
+	m = drive(t, next.(model), command)
+	list, center, _ := m.columnWidths()
+	barX := list + center
+	barTop := 1 + m.chatHeaderHeight(center)
+	height := m.transcriptHeight(center)
+
+	m, _ = click(t, m, barX, barTop)
+	if m.chat.scroll != m.maxTranscriptScroll() || m.dragging != scrollbarDivider {
+		t.Fatalf("after a click at the bar top: scroll %d, want %d", m.chat.scroll, m.maxTranscriptScroll())
+	}
+	next, _ = m.Update(tea.MouseMotionMsg{X: barX + 5, Y: barTop + height + 3, Button: tea.MouseLeft})
+	m = next.(model)
+	if m.chat.scroll != 0 {
+		t.Fatalf("after a drag past the bar bottom: scroll %d, want 0", m.chat.scroll)
+	}
+	next, _ = m.Update(tea.MouseReleaseMsg{X: barX, Y: barTop})
+	m = next.(model)
+	next, _ = m.Update(tea.MouseMotionMsg{X: barX, Y: barTop})
+	m = next.(model)
+	if m.chat.scroll != 0 || m.dragging != noDivider {
+		t.Fatalf("motion after release scrolled to %d", m.chat.scroll)
+	}
+	m, _ = click(t, m, barX-1, barTop)
+	if m.chat.scroll != 0 {
+		t.Fatalf("a click left of the bar scrolled to %d", m.chat.scroll)
+	}
+}
+
 func TestShortTranscriptHasNoScrollbar(t *testing.T) {
 	m := sized(chatModel(t, &fakeOperator{}), 140, 30)
 	_, center, _ := m.columnWidths()
