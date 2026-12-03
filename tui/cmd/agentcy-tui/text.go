@@ -65,6 +65,57 @@ func wrapLines(text string, width int, indent string) []string {
 	return lines
 }
 
+// detailSeparator joins the parts of a one-line detail in the team panel.
+const detailSeparator = " · "
+
+// wrapDetail splits a detail line at its separators so that each line fits width columns.
+// A single part wider than width is word-wrapped, and a word wider than width is broken.
+func wrapDetail(detail string, width int) []string {
+	width = max(width, 1)
+	var pieces []string
+	for _, part := range strings.Split(detail, detailSeparator) {
+		pieces = append(pieces, strings.Split(ansi.Wrap(part, width, ""), "\n")...)
+	}
+	var lines []string
+	current := ""
+	for _, piece := range pieces {
+		joined := current + detailSeparator + piece
+		switch {
+		case current == "":
+			current = piece
+		case ansi.StringWidth(joined) <= width:
+			current = joined
+		default:
+			lines = append(lines, current)
+			current = piece
+		}
+	}
+	return append(lines, current)
+}
+
+// wrapWithTail wraps text to width columns and puts tail after its last line, or on lines of
+// its own when it does not fit there. Both arrive as plain text: renderText styles each line
+// of text when it is set, and renderTail styles each line of the tail.
+func wrapWithTail(text string, renderText func(...string) string, tail string, renderTail func(...string) string, width int) []string {
+	width = max(width, 1)
+	lines := strings.Split(ansi.Wrap(text, width, ""), "\n")
+	last := len(lines) - 1
+	tailFits := ansi.StringWidth(lines[last])+1+ansi.StringWidth(tail) <= width
+	if renderText != nil {
+		for index, line := range lines {
+			lines[index] = renderText(line)
+		}
+	}
+	if tailFits {
+		lines[last] += " " + renderTail(tail)
+		return lines
+	}
+	for _, tailLine := range strings.Split(ansi.Wrap(tail, width, ""), "\n") {
+		lines = append(lines, renderTail(tailLine))
+	}
+	return lines
+}
+
 // fit cuts a single line to width columns.
 func fit(line string, width int) string {
 	if width <= 0 {

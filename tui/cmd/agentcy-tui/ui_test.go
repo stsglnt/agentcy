@@ -2425,7 +2425,11 @@ func TestProviderModelLineIsCutWithEllipsisInNarrowTeamPanel(t *testing.T) {
 	m := archivedTeamModel(t)
 	member := MemberStatus{Role: "worker", State: "replied", Usage: &MemberUsage{Model: "claude-opus-4-6"}}
 	block := m.memberBlock("Claude Opus", member, "", 20)
-	modelLine := ansi.Strip(block[1])
+	// "Claude Opus worker" does not fit 20 columns, so the role wraps to the second line.
+	if roleLine := strings.TrimSpace(ansi.Strip(block[1])); roleLine != "worker" {
+		t.Fatalf("expected the role on its own line, got %q", roleLine)
+	}
+	modelLine := ansi.Strip(block[2])
 	if ansi.StringWidth(modelLine) > 20 || !strings.HasSuffix(modelLine, "…") {
 		t.Fatalf("model line %q should fit 20 columns and end with an ellipsis", modelLine)
 	}
@@ -2446,7 +2450,7 @@ func TestTaskViewsShowDueTimeAndOverdueState(t *testing.T) {
 		t.Fatalf("expected overdue pill, got %q", pill)
 	}
 	member := MemberStatus{Role: "worker", State: "replied", OpenTasks: []OpenTask{{ID: 7, Due: due, Overdue: true}}}
-	if rows := ansi.Strip(strings.Join(m.memberTasks("Worker", member, 40), "\n")); !strings.Contains(rows, "#7 Worker overdue") {
+	if rows := ansi.Strip(strings.Join(m.taskLines("Worker", member, member.OpenTasks[0], 40), "\n")); !strings.Contains(rows, "#7 Worker overdue") {
 		t.Fatalf("team panel missing overdue task:\n%s", rows)
 	}
 
@@ -2927,5 +2931,169 @@ func TestMissingTaskNumbersAsksForTheTaskList(t *testing.T) {
 	m.chat.view.Status.Members = map[string]MemberStatus{"Worker": {OpenTasks: []OpenTask{{ID: 11}}}}
 	if !m.missingTaskNumbers() {
 		t.Fatal("an unnumbered open task in the team status must ask for the task list")
+	}
+}
+
+func TestChatTokenDetailWrapsInsteadOfBeingCut(t *testing.T) {
+	usage := &ConversationUsage{TotalTokens: 304400, EstimatedTokens: 304400, EstimatedMembers: 4}
+	lines := conversationUsageLines(usage, teamWidth)
+	panel := ansi.Strip(strings.Join(lines, "\n"))
+	if !strings.Contains(panel, "0 actual\n") || !strings.Contains(panel, "304.4k est (4 unreported)") {
+		t.Fatalf("expected the estimate on its own full line:\n%s", panel)
+	}
+	for _, line := range lines {
+		if ansi.StringWidth(line) > teamWidth {
+			t.Fatalf("line %q is wider than %d columns", ansi.Strip(line), teamWidth)
+		}
+	}
+}
+
+func TestLongMemberDetailWrapsAndTeamRowsFollow(t *testing.T) {
+	m := archivedTeamModel(t)
+	idleSeconds := int64(720)
+	member := MemberStatus{
+		Role: "worker", State: "replied", Listening: true, IdleSeconds: &idleSeconds,
+		OpenTasks: []OpenTask{{ID: 1}, {ID: 2}},
+	}
+	m.chat.view.Status.Members = map[string]MemberStatus{"Worker": member}
+
+	block := ansi.Strip(strings.Join(m.memberBlock("Worker", member, "", teamWidth), "\n"))
+	if !strings.Contains(block, "working on 2 tasks\n") || !strings.Contains(block, "listening · active 12m ago") {
+		t.Fatalf("expected the detail wrapped at a separator:\n%s", block)
+	}
+	rows := m.teamRows()
+	if len(rows) != 1 || rows[0].size != 3 {
+		t.Fatalf("expected a 3-line team row for a wrapped detail, got %+v", rows)
+	}
+}
+
+// assertLinesFit fails the test when a drawn line is wider than width columns.
+func assertLinesFit(t *testing.T, lines []string, width int) {
+	t.Helper()
+	for _, line := range lines {
+		if ansi.StringWidth(line) > width {
+			t.Fatalf("line %q is wider than %d columns", ansi.Strip(line), width)
+		}
+	}
+}
+
+func TestLongMemberNameWrapsAndTeamRowsFollow(t *testing.T) {
+	m := archivedTeamModel(t)
+	longName := "Integration Reviewer For Retry Rules"
+	member := MemberStatus{Role: "worker", State: "replied"}
+	m.chat.view.Status.Members = map[string]MemberStatus{longName: member}
+
+	block := m.memberBlock(longName, member, "", teamWidth)
+	assertLinesFit(t, block, teamWidth)
+	text := ansi.Strip(strings.Join(block, "\n"))
+	if !strings.Contains(text, "Integration Reviewer For\n") || !strings.Contains(text, "Retry Rules worker") {
+		t.Fatalf("expected the name wrapped with the role after its last line:\n%s", text)
+	}
+	rows := m.teamRows()
+	if len(rows) != 1 || rows[0].size != len(block) {
+		t.Fatalf("expected a %d-line team row for the wrapped name, got %+v", len(block), rows)
+	}
+}
+
+func TestWrappedOpenTaskKeepsOneClickRowPerLine(t *testing.T) {
+	m := archivedTeamModel(t)
+	longName := "Integration Reviewer For Retry Rules"
+	m.chat.view.Status.Members = map[string]MemberStatus{
+		"Lead":   {Role: "lead", State: "replied"},
+		longName: {Role: "worker", State: "replied", OpenTasks: []OpenTask{{ID: 41}}},
+	}
+
+	const height = 28
+	view := m.teamView(teamWidth, height)
+	assertLinesFit(t, view, teamWidth)
+	lines := strings.Split(ansi.Strip(strings.Join(view, "\n")), "\n")
+	taskRows := m.teamTaskRows(height)
+	if len(taskRows) != 2 {
+		t.Fatalf("expected two rows for a task wrapped over two lines, got %+v:\n%s", taskRows, strings.Join(lines, "\n"))
+	}
+	wantText := []string{"#41 Integration Reviewer For", "Retry Rules open"}
+	for index, taskRow := range taskRows {
+		if taskRow.id != 41 || !strings.Contains(lines[taskRow.row], wantText[index]) {
+			t.Fatalf("task row %+v does not point at %q:\n%s", taskRow, wantText[index], strings.Join(lines, "\n"))
+		}
+	}
+}
+
+func TestTokenBalanceSummaryWrapsAtSeparator(t *testing.T) {
+	m := archivedTeamModel(t)
+	m.chat.view.Status.TokenBalance = &TokenBalance{ImbalanceGapPercent: 66, Preferred: []string{"Gemini"}}
+	const narrowWidth = 20
+
+	footer, _ := m.teamFooter(narrowWidth)
+	assertLinesFit(t, footer, narrowWidth)
+	text := ansi.Strip(strings.Join(footer, "\n"))
+	if !strings.Contains(text, "TOKEN BALANCE\n gap 66%\n prefer Gemini\n") {
+		t.Fatalf("expected the balance summary split at its separator:\n%s", text)
+	}
+}
+
+func TestMemberAtMinimumPanelWidthFitsAndTeamRowsFollow(t *testing.T) {
+	m := archivedTeamModel(t)
+	m.teamCols = minSideWidth
+	members := map[string]MemberStatus{
+		"Human":  {Role: "human", State: "human"},
+		"Worker": {Role: "worker", State: "replied", OpenTasks: []OpenTask{{ID: 1}, {ID: 2}, {ID: 3}}},
+		"Critic": {Role: "independent\nreviewer", State: "replied"},
+	}
+	for name, member := range members {
+		m.chat.view.Status.Members = map[string]MemberStatus{name: member}
+		block := m.memberBlock(name, member, "", minSideWidth)
+		assertLinesFit(t, block, minSideWidth)
+		rows := m.teamRows()
+		if len(rows) != 1 || rows[0].size != len(block) {
+			t.Fatalf("%s: expected a %d-line team row, got %+v:\n%s", name, len(block), rows, ansi.Strip(strings.Join(block, "\n")))
+		}
+	}
+}
+
+func TestWaitingTaskAtMinimumPanelWidthFitsAndKeepsClickRows(t *testing.T) {
+	m := archivedTeamModel(t)
+	m.teamCols = minSideWidth
+	m.chat.tasks.numbers = taskNumbers{41: 12}
+	m.chat.view.Status.Members = map[string]MemberStatus{
+		"Lead":    {Role: "lead", State: "replied"},
+		"Invitee": {Role: "worker", State: "invited", OpenTasks: []OpenTask{{ID: 41}}},
+	}
+
+	const height = 40
+	footer, _ := m.teamFooter(minSideWidth)
+	assertLinesFit(t, footer, minSideWidth)
+	view := m.teamView(minSideWidth, height)
+	lines := strings.Split(ansi.Strip(strings.Join(view, "\n")), "\n")
+	taskLines := m.taskLines("Invitee", m.chat.view.Status.Members["Invitee"], OpenTask{ID: 41}, minSideWidth)
+	taskRows := m.teamTaskRows(height)
+	if len(taskRows) != len(taskLines) {
+		t.Fatalf("expected %d task rows, got %+v:\n%s", len(taskLines), taskRows, strings.Join(lines, "\n"))
+	}
+	for index, taskRow := range taskRows {
+		if taskRow.id != 41 || lines[taskRow.row] != ansi.Strip(taskLines[index]) {
+			t.Fatalf("task row %+v does not point at %q:\n%s", taskRow, ansi.Strip(taskLines[index]), strings.Join(lines, "\n"))
+		}
+	}
+	text := strings.Join(lines, "\n")
+	if !strings.Contains(text, "#12 Invitee") || !strings.Contains(text, "waiting to") || !strings.Contains(text, "join") {
+		t.Fatalf("expected the task state wrapped onto its own lines:\n%s", text)
+	}
+}
+
+func TestCopyJoinPromptButtonFitsNarrowTeamPanel(t *testing.T) {
+	m := archivedTeamModel(t)
+	m.chat.view.Status.Open = true
+	member := MemberStatus{Role: "worker", State: "invited"}
+
+	narrow := m.memberBlock("Worker", member, "", minSideWidth)
+	assertLinesFit(t, narrow, minSideWidth)
+	if !strings.Contains(ansi.Strip(strings.Join(narrow, "\n")), "Copy prompt") {
+		t.Fatalf("expected the short copy label at %d columns:\n%s", minSideWidth, ansi.Strip(strings.Join(narrow, "\n")))
+	}
+
+	wide := ansi.Strip(strings.Join(m.memberBlock("Worker", member, "", teamWidth), "\n"))
+	if !strings.Contains(wide, "Copy join prompt") {
+		t.Fatalf("expected the full copy label at %d columns:\n%s", teamWidth, wide)
 	}
 }
