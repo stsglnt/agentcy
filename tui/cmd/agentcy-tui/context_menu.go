@@ -494,6 +494,16 @@ func (m model) listItemMenuItems(item ConversationSummary) []contextItem {
 			action: func(m model) (tea.Model, tea.Cmd) { return m.copyText("title", item.Title) },
 		},
 		{
+			id: "list:copy-id", label: "Copy chat ID",
+			action: func(m model) (tea.Model, tea.Cmd) { return m.copyText("chat ID", item.Conversation) },
+		},
+		{
+			id: "list:copy-read-command", label: "Copy read command",
+			action: func(m model) (tea.Model, tea.Cmd) {
+				return m.copyText("read command", m.readCommand(item.Conversation))
+			},
+		},
+		{
 			id: "list:rename", label: "Rename chat…", key: "e",
 			action: func(m model) (tea.Model, tea.Cmd) { return m.startRename(item.Conversation, item.Title) },
 		},
@@ -1065,6 +1075,14 @@ func (m model) chatConversationMenuItems() []contextItem {
 			id: "chat:copy-brief", label: "Copy brief",
 			action: func(m model) (tea.Model, tea.Cmd) { return m.copyText("brief", m.chat.view.Brief) },
 		},
+		{
+			id: "chat:copy-id", label: "Copy chat ID",
+			action: func(m model) (tea.Model, tea.Cmd) { return m.copyText("chat ID", m.chat.id) },
+		},
+		{
+			id: "chat:copy-read-command", label: "Copy read command",
+			action: func(m model) (tea.Model, tea.Cmd) { return m.copyText("read command", m.readCommand(m.chat.id)) },
+		},
 	}
 	if m.chat.loaded {
 		items = append(items, contextItem{
@@ -1109,4 +1127,25 @@ func (m model) chatConversationMenuItems() []contextItem {
 		})
 	}
 	return items
+}
+
+// readCommand returns the shell command that prints a conversation of this checkout, for
+// pasting into an agent that has a shell but no agentcy MCP connection.
+func (m model) readCommand(conversation string) string {
+	return "agentcy show " + conversation + " --workspace " + shellQuote(m.directory)
+}
+
+// shellQuote quotes text for a POSIX shell. Text made only of safe characters stays as is.
+func shellQuote(text string) string {
+	safe := text != ""
+	for _, character := range text {
+		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+:@,", character) {
+			safe = false
+			break
+		}
+	}
+	if safe {
+		return text
+	}
+	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
 }

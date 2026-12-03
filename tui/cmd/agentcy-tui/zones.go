@@ -74,6 +74,9 @@ func (m model) zones() []zone {
 	if _, tabSpans := m.chatTabButtons(); len(tabSpans) > 0 {
 		zones = append(zones, place(visibleSpans(tabSpans, center-1), centerStart+1, headerLen-1)...)
 	}
+	if _, idSpans := m.chatIDButton(center); len(idSpans) > 0 {
+		zones = append(zones, place(idSpans, centerStart+center-1-buttonsWidth(idSpans), headerLen-1)...)
+	}
 	if m.chat.tab == tabTasks {
 		toolbarY := 1 + headerLen
 		_, filterSpans := m.taskFilterButtons()
@@ -294,6 +297,8 @@ func (m model) clickZone(id string) (tea.Model, tea.Cmd) {
 		return m.reopenChat(m.chat.id, "")
 	case "archive":
 		return m.requestArchive(m.chat.id, !m.chat.view.Archived)
+	case "copy-id":
+		return m.copyText("chat ID", m.chat.id)
 	case "prompts":
 		return m.openInvite(""), nil
 	case "close":

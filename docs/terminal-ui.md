@@ -66,6 +66,10 @@ To start a new plugin run for a worker slot whose previous run ended, type `/rel
 
 A chat's title is the first line of its brief. To give it another title, select the chat in the chat list and press `e`, or right-click the chat or its header and choose **Rename chat**. Type a title of up to 80 characters and press `⏎`. The brief stays as it is. To use the first line of the brief again, save an empty title.
 
+## Copy a chat ID
+
+The chat's ID shows at the right end of its tab row. Click it to copy it. Right-click the chat in the list or its header and choose **Copy chat ID**, or **Copy read command** for a ready `agentcy show ID --workspace DIR` line. Paste either into another agent so it can read the chat. See [Read a chat by its ID](using-the-bridge.md#read-a-chat-by-its-id).
+
 ## Archive and search old chats
 
 When a chat closes, it moves into the **CLOSED** section under the open chats. The section is collapsed by default. Click its header, or select it and press `⏎`, to expand or collapse it.

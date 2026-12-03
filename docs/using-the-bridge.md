@@ -32,6 +32,18 @@ agentcy kickoff --brief-file brief.txt --worker Timeout=glm --worker Fixtures=gl
 
 `--brief-file -` reads the brief from standard input. `--worker NAME` without a plugin makes a slot for a pasted join prompt. `--lead NAME` names the lead slot (default `Lead`), `--open-invite` adds one reusable code, and `--workspace DIR` picks another checkout. The command checks the plugin names before it creates anything. If a launch fails, it still prints the prompts and exits with status 1. Paste the lead's prompt into the chat that should lead.
 
+## Read a chat by its ID
+
+Each conversation has a 24-character ID. The terminal UI shows it at the right end of the chat's tab row; click it to copy it. Right-click a chat in the list or the chat header for **Copy chat ID** or **Copy read command**.
+
+An agent with a shell reads the whole conversation with:
+
+```bash
+agentcy show 0123456789abcdef01234567
+```
+
+It prints the title, state, brief, and every message as plain text. Run it in the checkout that owns the conversation, or add `--workspace DIR`. The copied read command already holds the right `--workspace`. It reads open conversations too, because it uses the same local operator access as the terminal UI. A chat with only the MCP connection can read a closed conversation of its checkout with `read_closed_conversation`; an open conversation stays private to its members there.
+
 ## Use chats that are already open
 
 Use the same brief and tasks. Ask for a join prompt for each worker in place of the plugin launches. Paste the Timeout prompt into one registered chat and the Fixtures prompt into another. Each prompt contains that chat's own code. The code works once and expires after an hour. After joining, keep using the same chat for that participant so its private token stays there.
