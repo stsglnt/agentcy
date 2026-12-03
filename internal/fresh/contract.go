@@ -68,10 +68,12 @@ type assignmentReference struct {
 // RunResult is the reply of start, inspect and cancel: a provider state without native
 // identifiers or content. A nil field was absent or null.
 type RunResult struct {
-	State        string
-	ExitCode     *int64
-	InputTokens  *int64
-	OutputTokens *int64
+	State               string
+	ExitCode            *int64
+	InputTokens         *int64
+	OutputTokens        *int64
+	CacheReadTokens     *int64
+	CacheCreationTokens *int64
 }
 
 // parseCapabilities validates a capabilities reply: an object with version 1 and the
@@ -110,7 +112,7 @@ func optionalBool(object wire.Value, key string) (bool, bool) {
 // parseRunResult validates a run result: a known state, an optional integer exit code
 // and optional token counts from 0 to 1,000,000,000, and nothing else.
 func parseRunResult(value wire.Value) (RunResult, error) {
-	if !value.OnlyKnownFields("state", "exit_code", "input_tokens", "output_tokens") {
+	if !value.OnlyKnownFields("state", "exit_code", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens") {
 		return RunResult{}, errContract
 	}
 	state, found := value.Get("state")
@@ -126,6 +128,12 @@ func parseRunResult(value wire.Value) (RunResult, error) {
 		return RunResult{}, errContract
 	}
 	if result.OutputTokens, valid = optionalInteger(value, "output_tokens", 0, maxTokenUsage); !valid {
+		return RunResult{}, errContract
+	}
+	if result.CacheReadTokens, valid = optionalInteger(value, "cache_read_tokens", 0, maxTokenUsage); !valid {
+		return RunResult{}, errContract
+	}
+	if result.CacheCreationTokens, valid = optionalInteger(value, "cache_creation_tokens", 0, maxTokenUsage); !valid {
 		return RunResult{}, errContract
 	}
 	return result, nil

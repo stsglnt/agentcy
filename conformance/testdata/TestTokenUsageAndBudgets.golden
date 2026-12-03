@@ -237,7 +237,124 @@
   "error": "Invalid bridge arguments"
 }
 
-== 18. lead status with usage and balance
+== 18. worker reports cache tokens
+-> {"action": "report_usage", "cache_creation_tokens": 20000, "cache_read_tokens": 400000, "input_tokens": 14000, "output_tokens": 3500, "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "participant": "Worker",
+    "usage": {
+      "conversation_tokens": 437500,
+      "input_tokens": 14000,
+      "output_tokens": 3500,
+      "cache_read_tokens": 400000,
+      "cache_creation_tokens": 20000,
+      "model_tokens_used": 17500,
+      "estimated_tokens": 20,
+      "source": "reported",
+      "actual_tokens": 437500,
+      "model": "gemini-2.5-pro",
+      "initial_tokens": 250000,
+      "remaining_tokens": 232500,
+      "used_percent": 7.0,
+      "remaining_percent": 93.0,
+      "status": "ok"
+    },
+    "token_balance": {
+      "balanced": false,
+      "imbalance_gap_percent": 95.0,
+      "overloaded": [
+        "Lead"
+      ],
+      "preferred": [
+        "Spare",
+        "Worker"
+      ],
+      "recommendation": "Token balance: Lead is at 95.0% of budget (5.0% left) while Spare is at 0.0% (100.0% left). Prefer assigning new tasks or handoffs to Spare."
+    }
+  }
+}
+
+== 19. a lower report in the same session keeps the total
+-> {"action": "report_usage", "input_tokens": 100, "output_tokens": 50, "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "participant": "Worker",
+    "usage": {
+      "conversation_tokens": 437500,
+      "input_tokens": 14000,
+      "output_tokens": 3500,
+      "cache_read_tokens": 400000,
+      "cache_creation_tokens": 20000,
+      "model_tokens_used": 17500,
+      "estimated_tokens": 20,
+      "source": "reported",
+      "actual_tokens": 437500,
+      "model": "gemini-2.5-pro",
+      "initial_tokens": 250000,
+      "remaining_tokens": 232500,
+      "used_percent": 7.0,
+      "remaining_percent": 93.0,
+      "status": "ok"
+    },
+    "token_balance": {
+      "balanced": false,
+      "imbalance_gap_percent": 95.0,
+      "overloaded": [
+        "Lead"
+      ],
+      "preferred": [
+        "Spare",
+        "Worker"
+      ],
+      "recommendation": "Token balance: Lead is at 95.0% of budget (5.0% left) while Spare is at 0.0% (100.0% left). Prefer assigning new tasks or handoffs to Spare."
+    }
+  }
+}
+
+== 20. a second session adds to the slot
+-> {"action": "report_usage", "cache_read_tokens": 30000, "input_tokens": 2000, "output_tokens": 500, "session": "after-compaction", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "participant": "Worker",
+    "usage": {
+      "conversation_tokens": 470000,
+      "input_tokens": 16000,
+      "output_tokens": 4000,
+      "cache_read_tokens": 430000,
+      "cache_creation_tokens": 20000,
+      "model_tokens_used": 20000,
+      "estimated_tokens": 20,
+      "source": "reported",
+      "actual_tokens": 470000,
+      "model": "gemini-2.5-pro",
+      "initial_tokens": 250000,
+      "remaining_tokens": 230000,
+      "used_percent": 8.0,
+      "remaining_percent": 92.0,
+      "status": "ok"
+    },
+    "token_balance": {
+      "balanced": false,
+      "imbalance_gap_percent": 95.0,
+      "overloaded": [
+        "Lead"
+      ],
+      "preferred": [
+        "Spare",
+        "Worker"
+      ],
+      "recommendation": "Token balance: Lead is at 95.0% of budget (5.0% left) while Spare is at 0.0% (100.0% left). Prefer assigning new tasks or handoffs to Spare."
+    }
+  }
+}
+
+== 21. a session with spaces fails validation
+-> {"action": "report_usage", "input_tokens": 1, "output_tokens": 1, "session": "bad session", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 22. lead status with usage and balance
 -> {"action": "status", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -269,18 +386,20 @@
         "state": "joined",
         "idle_seconds": "<idle-seconds>",
         "usage": {
-          "conversation_tokens": 15000,
-          "input_tokens": 12000,
-          "output_tokens": 3000,
-          "model_tokens_used": 15000,
+          "conversation_tokens": 470000,
+          "input_tokens": 16000,
+          "output_tokens": 4000,
+          "cache_read_tokens": 430000,
+          "cache_creation_tokens": 20000,
+          "model_tokens_used": 20000,
           "estimated_tokens": 20,
           "source": "reported",
-          "actual_tokens": 15000,
+          "actual_tokens": 470000,
           "model": "gemini-2.5-pro",
           "initial_tokens": 250000,
-          "remaining_tokens": 235000,
-          "used_percent": 6.0,
-          "remaining_percent": 94.0,
+          "remaining_tokens": 230000,
+          "used_percent": 8.0,
+          "remaining_percent": 92.0,
           "status": "ok"
         }
       },
@@ -320,16 +439,17 @@
       "recommendation": "Token balance: Lead is at 95.0% of budget (5.0% left) while Spare is at 0.0% (100.0% left). Prefer assigning new tasks or handoffs to Spare."
     },
     "token_usage": {
-      "total_tokens": 110000,
-      "actual_tokens": 110000,
+      "total_tokens": 565000,
+      "actual_tokens": 565000,
       "estimated_tokens": 0,
       "actual_members": 2,
-      "estimated_members": 0
+      "estimated_members": 0,
+      "cached_tokens": 450000
     }
   }
 }
 
-== 19. show with token usage
+== 23. show with token usage
 -> {"action": "operator_show", "after": 100, "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
   "result": {
@@ -367,18 +487,20 @@
           "state": "joined",
           "idle_seconds": "<idle-seconds>",
           "usage": {
-            "conversation_tokens": 15000,
-            "input_tokens": 12000,
-            "output_tokens": 3000,
-            "model_tokens_used": 15000,
+            "conversation_tokens": 470000,
+            "input_tokens": 16000,
+            "output_tokens": 4000,
+            "cache_read_tokens": 430000,
+            "cache_creation_tokens": 20000,
+            "model_tokens_used": 20000,
             "estimated_tokens": 20,
             "source": "reported",
-            "actual_tokens": 15000,
+            "actual_tokens": 470000,
             "model": "gemini-2.5-pro",
             "initial_tokens": 250000,
-            "remaining_tokens": 235000,
-            "used_percent": 6.0,
-            "remaining_percent": 94.0,
+            "remaining_tokens": 230000,
+            "used_percent": 8.0,
+            "remaining_percent": 92.0,
             "status": "ok"
           }
         },
@@ -417,11 +539,12 @@
         "recommendation": "Token balance: Lead is at 95.0% of budget (5.0% left) while Spare is at 0.0% (100.0% left). Prefer assigning new tasks or handoffs to Spare."
       },
       "token_usage": {
-        "total_tokens": 110000,
-        "actual_tokens": 110000,
+        "total_tokens": 565000,
+        "actual_tokens": 565000,
         "estimated_tokens": 0,
         "actual_members": 2,
-        "estimated_members": 0
+        "estimated_members": 0,
+        "cached_tokens": 450000
       }
     },
     "messages": [],
@@ -431,7 +554,7 @@
   }
 }
 
-== 20. lead retires the worker
+== 24. lead retires the worker
 -> {"action": "retire", "name": "Worker", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -440,13 +563,13 @@
   }
 }
 
-== 21. a retired worker cannot report usage
+== 25. a retired worker cannot report usage
 -> {"action": "report_usage", "input_tokens": 1, "output_tokens": 1, "token": "<token-2>", "workspace": "<workspace-1>"}
 <- {
   "error": "You have been retired from this conversation"
 }
 
-== 22. the human closes
+== 26. the human closes
 -> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "summary": "Done", "version": 1}
 <- {
   "result": {
@@ -454,13 +577,13 @@
   }
 }
 
-== 23. report usage after close
+== 27. report usage after close
 -> {"action": "report_usage", "input_tokens": 1, "output_tokens": 1, "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "error": "Conversation is closed"
 }
 
-== 24. set budget after close
+== 28. set budget after close
 -> {"action": "operator_set_member_budget", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Lead", "token_budget": 100000, "version": 1}
 <- {
   "error": "Conversation is closed"

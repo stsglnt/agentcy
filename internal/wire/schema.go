@@ -326,6 +326,9 @@ type intField struct {
 	limits   IntRange
 	lax      bool
 	required bool
+	// omitZero leaves a zero value out of the encoding, so an additive field keeps the
+	// encoding of older requests.
+	omitZero bool
 }
 
 func (field *intField) name() string { return field.key }
@@ -354,6 +357,8 @@ func (field *intField) check(errors *fieldErrors, location string) {
 }
 
 func (field *intField) encode() Value { return IntValue(*field.target) }
+
+func (field *intField) omit() bool { return field.omitZero && *field.target == 0 }
 
 // optionalIntField is a strict integer in limits that may be absent or null.
 type optionalIntField struct {
@@ -395,6 +400,14 @@ type omittedNullIntField struct {
 }
 
 func (field *omittedNullIntField) omit() bool { return *field.target == nil }
+
+// omittedNullTextField is an optionalTextField that encoding leaves out while it is null,
+// so an additive field keeps the encoding of older requests.
+type omittedNullTextField struct {
+	optionalTextField
+}
+
+func (field *omittedNullTextField) omit() bool { return *field.target == nil }
 
 // slotsField is the invitees list of a create request: each item is a name or an
 // invitation object. An absent list is empty.
@@ -522,6 +535,12 @@ func checkWorkspace(errors *fieldErrors, location string, text *string) {
 
 // checkModel checks a model name such as "claude-opus-4".
 func checkModel(errors *fieldErrors, location string, text *string) {
+	errors.add(location, CheckPattern(*text, modelNamePattern, modelNamePatternText))
+}
+
+// checkSession checks the opaque usage session name an agent reports under. It has the
+// same limits as a model name.
+func checkSession(errors *fieldErrors, location string, text *string) {
 	errors.add(location, CheckPattern(*text, modelNamePattern, modelNamePatternText))
 }
 

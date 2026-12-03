@@ -90,11 +90,11 @@ func TestResultParsersMatchTheSchema(t *testing.T) {
 	if isRunState(StateQueued) || len(states) != 7 {
 		t.Errorf("states %v", states)
 	}
-	full := `{"state": "finished", "exit_code": 0, "input_tokens": 1, "output_tokens": 2}`
+	full := `{"state": "finished", "exit_code": 0, "input_tokens": 1, "output_tokens": 2, "cache_read_tokens": 3, "cache_creation_tokens": 4}`
 	if _, err := parseRunResult(mustParse(t, full)); err != nil {
 		t.Errorf("every schema property: %v", err)
 	}
-	if names := slices.Sorted(maps.Keys(definitions["run_result"].Properties)); strings.Join(names, ",") != "exit_code,input_tokens,output_tokens,state" {
+	if names := slices.Sorted(maps.Keys(definitions["run_result"].Properties)); strings.Join(names, ",") != "cache_creation_tokens,cache_read_tokens,exit_code,input_tokens,output_tokens,state" {
 		t.Errorf("run_result properties %v", names)
 	}
 	if names := slices.Sorted(maps.Keys(definitions["capabilities_result"].Properties)); strings.Join(names, ",") != "cost_cap,token_cap,version" {
@@ -165,6 +165,7 @@ func TestParseRunResultRefusesWhatPydanticRefuses(t *testing.T) {
 		`{}`, `[]`, `"running"`, `{"state": "queued"}`, `{"state": "done"}`, `{"state": 1}`,
 		`{"state": "running", "extra": 1}`, `{"state": "running", "exit_code": 1.5}`,
 		`{"state": "running", "input_tokens": -1}`, `{"state": "running", "output_tokens": 1000000001}`,
+		`{"state": "running", "cache_read_tokens": -1}`, `{"state": "running", "cache_creation_tokens": 1000000001}`,
 		`{"state": "running", "exit_code": "x"}`,
 	} {
 		if _, err := parseRunResult(mustParse(t, text)); err == nil {
@@ -174,6 +175,17 @@ func TestParseRunResultRefusesWhatPydanticRefuses(t *testing.T) {
 	result, err := parseRunResult(mustParse(t, `{"state": "failed", "exit_code": 2, "input_tokens": null}`))
 	if err != nil || result.State != StateFailed || *result.ExitCode != 2 || result.InputTokens != nil {
 		t.Errorf("result %+v, %v", result, err)
+	}
+}
+
+func TestParseRunResultCacheCountsAreOptional(t *testing.T) {
+	result, err := parseRunResult(mustParse(t, `{"state": "finished", "input_tokens": 1, "output_tokens": 2, "cache_read_tokens": 30, "cache_creation_tokens": null}`))
+	if err != nil || *result.CacheReadTokens != 30 || result.CacheCreationTokens != nil {
+		t.Errorf("result %+v, %v", result, err)
+	}
+	old, err := parseRunResult(mustParse(t, `{"state": "finished", "input_tokens": 1, "output_tokens": 2}`))
+	if err != nil || *old.InputTokens != 1 || old.CacheReadTokens != nil || old.CacheCreationTokens != nil {
+		t.Errorf("result without cache counts %+v, %v", old, err)
 	}
 }
 

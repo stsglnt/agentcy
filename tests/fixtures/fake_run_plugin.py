@@ -39,6 +39,8 @@ class RunResult(ContractModel):
     exit_code: int | None = None
     input_tokens: TokenUsage | None = None
     output_tokens: TokenUsage | None = None
+    cache_read_tokens: TokenUsage | None = None
+    cache_creation_tokens: TokenUsage | None = None
 
 
 def data_dir() -> Path:

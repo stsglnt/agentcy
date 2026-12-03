@@ -190,12 +190,17 @@ type OpenInvite struct {
 }
 
 // ReportUsage reports exact cumulative token usage for the authenticated participant.
+// InputTokens is uncached input. Session is an opaque name for the agent's current
+// session, nil when the agent sends none.
 type ReportUsage struct {
-	Workspace    string
-	Token        string
-	InputTokens  int64
-	OutputTokens int64
-	Model        *string
+	Workspace           string
+	Token               string
+	InputTokens         int64
+	OutputTokens        int64
+	CacheReadTokens     int64
+	CacheCreationTokens int64
+	Model               *string
+	Session             *string
 }
 
 // ListClosed lists the workspace's closed conversations without a participant token.

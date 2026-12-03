@@ -52,7 +52,7 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 - Do not post empty acknowledgments.
 - Send each finding or question to the peer who can act on it. Put the exact roster name in `to`. For an answer, set `reply_to` to the question ID. Use `kind='question'` to ask and `kind='finding'` to share.
 - Report brief progress to the lead from time to time.
-- Call `report_usage` with your exact cumulative `input_tokens` and `output_tokens` when you know them.
+- Call `report_usage` with your exact cumulative counts for the current session when you know them. `input_tokens` is uncached input. `cache_read_tokens` and `cache_creation_tokens` are optional. Reports add up per session and a lower report never reduces the total. Counts above 1,000,000,000 are rejected.
 
 ## 5. Sealed rounds
 

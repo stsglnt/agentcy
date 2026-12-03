@@ -318,6 +318,11 @@
         "estimated_members": {
           "title": "Estimated Members",
           "type": "integer"
+        },
+        "cached_tokens": {
+          "minimum": 0,
+          "title": "Cached Tokens",
+          "type": "integer"
         }
       },
       "required": [
@@ -1178,6 +1183,16 @@
         },
         "output_tokens": {
           "title": "Output Tokens",
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "minimum": 0,
+          "title": "Cache Read Tokens",
+          "type": "integer"
+        },
+        "cache_creation_tokens": {
+          "minimum": 0,
+          "title": "Cache Creation Tokens",
           "type": "integer"
         },
         "model_tokens_used": {

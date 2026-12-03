@@ -941,6 +941,33 @@
           ],
           "default": null,
           "title": "Model"
+        },
+        "cache_read_tokens": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Cache Read Tokens",
+          "type": "integer"
+        },
+        "cache_creation_tokens": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Cache Creation Tokens",
+          "type": "integer"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z0-9._:/-]{1,128}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session"
         }
       },
       "required": [

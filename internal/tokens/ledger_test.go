@@ -143,3 +143,29 @@ func TestSyncLedgerNeedsAModel(t *testing.T) {
 		t.Errorf("ledger rows = %v, want %v", rows, want)
 	}
 }
+
+// TestSyncLedgerLeavesOutCacheTokens checks that exact usage with cache tokens reaches the
+// ledger as input and output only.
+func TestSyncLedgerLeavesOutCacheTokens(t *testing.T) {
+	workspace, _ := openRoom(t)
+	ledger, _ := openLedger(t)
+	ctx := context.Background()
+	var snapshot *SlotSnapshot
+	err := workspace.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		snapshot, err = RecordExact(ctx, tx, "r1", 2, ExactUsage{
+			InputTokens: 100, OutputTokens: 50, CacheReadTokens: 900, CacheCreationTokens: 90, Source: SourceReported,
+		}, 10)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SyncLedger(ctx, ledger, "w", snapshot); err != nil {
+		t.Fatal(err)
+	}
+	spend, err := ModelSpend(ctx, ledger, []string{"m2"}, nil)
+	if err != nil || !reflect.DeepEqual(spend, map[string]int64{"m2": 150}) {
+		t.Errorf("spend = %v, %v; want input and output only", spend, err)
+	}
+}

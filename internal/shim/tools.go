@@ -60,7 +60,7 @@ var (
 	setRoleArguments    = sameNames("token", "name", "role")
 	tokenArguments      = sameNames("token")
 	joinArguments       = sameNames("code", "name", "model", "token_budget")
-	usageArguments      = sameNames("token", "input_tokens", "output_tokens", "model")
+	usageArguments      = sameNames("token", "input_tokens", "output_tokens", "model", "cache_read_tokens", "cache_creation_tokens", "session")
 	postArguments       = sameNames("token", "submission_id", "body", "kind", "to", "reply_to", "due_minutes", "supersedes")
 	freshPostArguments  = sameNames("submission_id", "body", "kind", "to", "reply_to", "supersedes")
 	readArguments       = sameNames("token", "after", "wait_seconds")
@@ -89,7 +89,7 @@ func (shim *shimServer) memberTools() map[string]toolFunction {
 		"set_participant_role":      shim.sender(func() wire.Request { return &wire.SetRole{Workspace: shim.workspace} }, setRoleArguments),
 		"list_plugins":              shim.sender(func() wire.Request { return &wire.Plugins{Workspace: shim.workspace} }, tokenArguments),
 		"join_conversation":         shim.sender(func() wire.Request { return &wire.Join{Workspace: shim.workspace} }, joinArguments),
-		"report_usage":              shim.sender(func() wire.Request { return &wire.ReportUsage{Workspace: shim.workspace} }, usageArguments),
+		"report_usage":              shim.reportUsage,
 		"post_message":              shim.postMessage,
 		"read_messages":             shim.readMessages,
 		"launch_participant":        shim.launchParticipant,
@@ -135,12 +135,8 @@ func (shim *shimServer) touchPresence(call toolCall, result wire.Value) {
 	if shim.presence == nil {
 		return
 	}
-	if token, found := result.Get("token"); found && token.Kind == wire.String && token.Text != "" {
-		shim.presence.touch(call.request, token.Text)
-		return
-	}
-	if token, found := call.arguments.Get("token"); found && token.Kind == wire.String && token.Text != "" {
-		shim.presence.touch(call.request, token.Text)
+	if token := memberToken(call, result); token != "" {
+		shim.presence.touch(call.request, token)
 	}
 }
 
