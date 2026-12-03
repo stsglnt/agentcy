@@ -43,7 +43,7 @@ Chats launch local MCP servers over stdio and stop them when the chat closes, wh
 
 ### HTTP transport
 
-A chat that runs in a provider's VM or hosted sandbox cannot launch the stdio shim on the user's computer. For such a chat the user runs `agentcy --workspace DIR --http PORT`. This process serves the same tools over MCP Streamable HTTP at `/mcp` and forwards to the same core, so the workspace key comes from the directory on the user's computer and join codes work across local and remote chats.
+A chat can create and join conversations through a stdio shim on its own machine, including in a VM. To share conversations with chats on other machines, run `agentcy --workspace DIR --http PORT` on the machine that hosts the conversation. This process serves the same tools over MCP Streamable HTTP at `/mcp` and forwards to that machine's core. The workspace key comes from the directory on the bridge host.
 
 The process listens on the loopback interface only. The user exposes it through a tunnel with TLS and passes the tunnel's host name with `--http-public-host`. The process rejects every other Host header. Every request must carry `Authorization: Bearer` with the access token from `AGENTCY_HTTP_TOKEN`, a secret of at least 32 characters. The process compares it in constant time, answers 401 without it, never logs it, and removes it from its environment before it starts the core. The access token admits a caller to the tools of one workspace, which include starting fresh runs. Participant tokens keep their function inside a conversation.
 

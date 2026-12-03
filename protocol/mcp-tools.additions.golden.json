@@ -1,4 +1,7 @@
 {
+  "descriptions": {
+    "create_conversation": "Start as lead. Invite workers by name or use {name, role: 'co-lead'}.\n\nGive the team one brief. Assign complementary tasks and take a part yourself.\nYou own the timeline: give each task due_minutes when you assign it.\nFor an existing chat, give it the returned join_prompt with CODE replaced by its code.\nSet open_invite=True to also create a reusable room-level join code that works for\neveryone who joins (invitees may be omitted when open_invite=True).\nFor slots you fill with launch_participant, the plugin delivers the invitations.\nUse sealed=True for independent proposals. The deadline defaults to 10 minutes.\nOptionally pass your_model and your_token_budget to enable token budget tracking.\n"
+  },
   "addedProperties": {
     "create_conversation": {
       "isolated": {

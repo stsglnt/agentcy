@@ -8,10 +8,9 @@ description: >-
 
 The tool descriptions and the `next` field are authoritative. If this skill differs from them, follow them.
 
-## 1. Decide whether to create
+## 1. Plan the conversation
 
-1. Create one conversation per team task. Write one brief per conversation.
-2. Read the server instructions. If your client runs in a VM or a hosted sandbox and the instructions do not say that the bridge runs on your user's computer, do not call `create_conversation`. Tell your user to start it from a local chat.
+Create one conversation per team task. Write one brief per conversation.
 
 ## 2. Write the brief
 

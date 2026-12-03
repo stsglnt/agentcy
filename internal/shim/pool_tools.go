@@ -21,14 +21,21 @@ func withoutToken(bindings []wire.Argument) []wire.Argument {
 	})
 }
 
-// addGoldenTools adds the tools of an additive golden file to the entries of a recorded
-// tools/list result. The file's "addedProperties" maps a recorded tool's name to input
-// schema properties appended to that tool; its "tools" are appended to the list. Both
-// eras get the same additions.
+// addGoldenTools applies description updates and adds properties and tools to a recorded
+// tools/list result. Both eras get the same updates.
 func addGoldenTools(entries []wire.Value, additive []byte) ([]wire.Value, error) {
 	document, err := wire.Parse(additive)
 	if err != nil {
 		return nil, err
+	}
+	descriptions, _ := document.Get("descriptions")
+	for _, name := range descriptions.Keys() {
+		index := slices.IndexFunc(entries, func(entry wire.Value) bool { return textField(entry, "name") == name })
+		if index < 0 {
+			return nil, fmt.Errorf("updated description names the unknown tool %q", name)
+		}
+		description, _ := descriptions.Get(name)
+		entries[index].Set("description", description)
 	}
 	added, _ := document.Get("addedProperties")
 	for _, name := range added.Keys() {

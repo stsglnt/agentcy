@@ -208,4 +208,6 @@ remains valid and older shims receive unchanged v1 responses.
 
 The shim and the fresh worker serve the MCP tool for `claim_task`, and the new `isolated` and `supersedes` tool arguments, from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json) and [mcp-tools.fresh-worker.additions.golden.json](mcp-tools.fresh-worker.additions.golden.json), appended to the recorded tool lists of both eras. `go test ./internal/shim` checks their limits against the wire limits.
 
+The shim applies the `descriptions` updates in its additions file to both eras. The `create_conversation` description supports creation through the configured bridge, including stdio in a VM.
+
 An older core rejects these additive actions or fields with `Invalid bridge arguments`. `go test ./internal/wire` replays every case in `member.v1.cases.json` and `operator.v1.cases.json` unchanged alongside dedicated unit tests for the isolated-task requests.

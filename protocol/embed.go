@@ -3,8 +3,8 @@ package protocol
 
 import _ "embed"
 
-// The tools/list results of the Python shim and fresh worker. Tool names, descriptions
-// and schemas are prompt text, so the Go shim serves them from here byte for byte. The
+// The recorded tools/list results of the Python shim and fresh worker. The Go shim
+// uses them as the baseline for tool names, descriptions and schemas. The
 // Python MCP SDK writes the members of each input schema in a different order in the two
 // protocol eras, so each era has its own file: the 2026-07-28 era in *.golden.json and the
 // 2025-11-25 handshake era in *.legacy.golden.json. The shim's files are copies of
@@ -24,10 +24,9 @@ var (
 	FreshWorkerToolsLegacy []byte
 )
 
-// The tools and tool arguments that the Go core adds to the recorded tool lists, the same
-// in both eras: the pool-task tool and new optional arguments of recorded tools. Each
-// file's "addedProperties" maps a recorded tool to the input schema properties appended
-// to it, and its "tools" are appended to the list.
+// The updates to the recorded tool lists, the same in both eras. "descriptions" replaces
+// recorded tool descriptions. "addedProperties" appends input schema properties to
+// recorded tools. "tools" appends tools to the list.
 var (
 	//go:embed mcp-tools.additions.golden.json
 	MCPToolsAdditions []byte
