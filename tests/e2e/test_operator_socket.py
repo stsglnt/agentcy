@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import socket
 import stat
 from pathlib import Path
@@ -102,3 +103,55 @@ def test_operator_drives_a_conversation_with_a_chat_lead(bridge_home: Path) -> N
     asyncio.run(lead_from_a_chat(bridge_home, workspace))
     key_file = bridge_home / "operator.key"
     assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
+
+
+def test_operator_lists_every_folder_and_the_stores(bridge_home: Path) -> None:  # noqa: F811
+    """With all, list and search reach another folder's store; operator_stores lists both."""
+    first = bridge_home / "first"
+    second = bridge_home / "second"
+    first.mkdir()
+    second.mkdir()
+    created = operate(
+        bridge_home,
+        "operator_create",
+        directory=str(first),
+        brief="Audit the upload limits",
+        lead="Lead",
+        invitees=["Worker"],
+    )
+    operate(
+        bridge_home,
+        "operator_create",
+        directory=str(second),
+        brief="Other work",
+        lead="Lead",
+        invitees=["Worker"],
+    )
+    conversation = created["conversation"]
+    first_folder = os.path.realpath(first)
+
+    narrow = operate(bridge_home, "operator_list", directory=str(second))["conversations"]
+    assert conversation not in [item["conversation"] for item in narrow]
+    wide = operate(bridge_home, "operator_list", directory=str(second), all=True)["conversations"]
+    assert (conversation, first_folder) in [
+        (item["conversation"], item["directory"]) for item in wide
+    ]
+
+    assert (
+        operate(bridge_home, "operator_search", directory=str(second), query="upload")["hits"] == []
+    )
+    hits = operate(bridge_home, "operator_search", directory=str(second), query="upload", all=True)[
+        "hits"
+    ]
+    assert [(hit["conversation"], hit["directory"]) for hit in hits] == [
+        (conversation, first_folder)
+    ]
+
+    stores = operate(bridge_home, "operator_stores")["stores"]
+    assert sorted(store["directory"] for store in stores) == sorted(
+        [first_folder, os.path.realpath(second)]
+    )
+    assert all(store["conversations"] == 1 and store["last_activity"] for store in stores)
+    assert {f"{store['key']}.sqlite3" for store in stores} == {
+        path.name for path in (bridge_home / "stores").glob("*.sqlite3")
+    }

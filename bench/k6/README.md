@@ -1,6 +1,6 @@
 # HTTP MCP Performance Tests (k6)
 
-`bench/k6/` measures `agentcy`'s MCP Streamable HTTP transport (`agentcy --workspace DIR --http PORT` at `/mcp`) using [k6](https://k6.io/), covering both supported HTTP protocol eras:
+`bench/k6/` measures `agentcy`'s MCP Streamable HTTP transport (`agentcy --http PORT` at `/mcp`) using [k6](https://k6.io/), covering both supported HTTP protocol eras:
 
 - **Modern (`2026-07-28`)**: stateless per-request JSON-RPC over HTTP (`application/json`).
 - **Legacy (`2025-11-25`)**: stateful session-based Streamable HTTP (`initialize` → `Mcp-Session-Id` → `notifications/initialized` → `text/event-stream` SSE responses).
@@ -36,7 +36,7 @@ Pass extra k6 flags through `K6_FLAGS`, for example `make bench-http K6_FLAGS="-
 
 ## Run against an existing HTTP bridge
 
-To run directly against an already-running `agentcy --workspace DIR --http PORT`:
+To run directly against an already-running `agentcy --http PORT`:
 
 ```sh
 BASE_URL="http://127.0.0.1:8765/mcp" \

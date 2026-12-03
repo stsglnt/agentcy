@@ -9,11 +9,13 @@ import (
 	"github.com/witseko/agentcy/internal/wire"
 )
 
-// Member applies one validated member request (Core.apply in core.py). After a
+// Member applies one validated member request (Core.apply in core.py). A request with a
+// credential runs in the store that holds it, whatever workspace the caller sent. After a
 // committed write it wakes the authenticated member's room, or the joined room. Any
 // write that wakes a room also wakes the fresh-run worker for that workspace, because a
 // close, retire or round release stops runs there.
 func (handler *Handler) Member(ctx context.Context, request wire.Request, now time.Time) (core.Outcome, error) {
+	handler.routeRequest(ctx, request)
 	outcome, err := handler.member(ctx, request, now.Unix())
 	if err == nil {
 		for _, room := range outcome.Notify {
@@ -30,6 +32,13 @@ func (handler *Handler) Member(ctx context.Context, request wire.Request, now ti
 func (handler *Handler) member(ctx context.Context, request wire.Request, unix int64) (core.Outcome, error) {
 	switch typed := request.(type) {
 	case *wire.Create:
+		if typed.Directory != nil {
+			directory, err := core.CheckCheckout(*typed.Directory, typed.Workspace, core.CreateOutsideWorkspace, handler.workspaceKeys.Key)
+			if err != nil {
+				return core.Outcome{}, err
+			}
+			typed.Directory = &directory
+		}
 		result, err := handler.writeResult(ctx, typed.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 			return create(ctx, tx, typed, unix)
 		})
@@ -251,8 +260,12 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 	return wire.Value{}, nil, errUnknownOperation
 }
 
-// listClosed lists the closed conversations without creating a store.
+// listClosed lists the closed conversations of the caller's store, or of every store when
+// the request sets all, without creating a store.
 func (handler *Handler) listClosed(ctx context.Context, request *wire.ListClosed) (core.Outcome, error) {
+	if request.All {
+		return handler.listClosedAcrossStores(ctx, request.Archived), nil
+	}
 	if !handler.stores.Exists(request.Workspace) {
 		return core.Outcome{Result: singleField("conversations", wire.ListValue(nil))}, nil
 	}
@@ -262,8 +275,12 @@ func (handler *Handler) listClosed(ctx context.Context, request *wire.ListClosed
 	return core.Outcome{Result: result}, err
 }
 
-// readClosed reads a closed conversation without creating a store.
+// readClosed reads a closed conversation without creating a store. With all set, it reads
+// the conversation from the store that holds it, whatever store the caller names.
 func (handler *Handler) readClosed(ctx context.Context, request *wire.ReadClosed) (core.Outcome, error) {
+	if request.All {
+		request.Workspace = handler.locate(ctx, conversationID, request.Conversation, request.Workspace)
+	}
 	if !handler.stores.Exists(request.Workspace) {
 		return core.Outcome{}, reject(unknownClosed)
 	}

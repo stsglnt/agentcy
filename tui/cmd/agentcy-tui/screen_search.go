@@ -72,6 +72,8 @@ func (m model) searchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		return m.closeSearch()
+	case "ctrl+f":
+		return m.toggleFolders()
 	case "up":
 		m.search.selected = max(m.search.selected-1, 0)
 		return m, nil
@@ -95,20 +97,21 @@ func (m model) searchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, command
 }
 
-// runSearch asks the core for matches of query.
-func (m model) runSearch(query string) (tea.Model, tea.Cmd) {
+// runSearch asks the core for matches of query in this folder or in every folder.
+func (m model) runSearch(query string) (model, tea.Cmd) {
 	m.search.pending = query
-	request := SearchRequest{Directory: m.directory, Query: query}
+	request := SearchRequest{Directory: m.directory, Query: query, All: m.allFolders}
 	client := m.client
 	return m.inform("Searching."), func() tea.Msg {
 		results, err := client.Search(request)
-		return searchedMsg{query: query, results: results, err: err}
+		return searchedMsg{query: query, all: request.All, results: results, err: err}
 	}
 }
 
-// onSearched shows the results of the latest search and drops answers to older ones.
+// onSearched shows the results of the latest search and drops answers to older ones and to
+// the other folder scope.
 func (m model) onSearched(msg searchedMsg) model {
-	if msg.query != m.search.pending {
+	if msg.query != m.search.pending || msg.all != m.allFolders {
 		return m
 	}
 	m.search.pending = ""
@@ -142,13 +145,14 @@ func (m model) openHit(hit SearchHit) (tea.Model, tea.Cmd) {
 
 // searchHelp returns the key hints for the search screen.
 func (m model) searchHelp() []hint {
-	return []hint{{"⏎", "search or open"}, {"↑↓", "choose"}, {"esc", "back"}, {"ctrl+o", m.mouseHint()}}
+	return []hint{{"⏎", "search or open"}, {"↑↓", "choose"}, {"ctrl+f", m.foldersHint()}, {"esc", "back"},
+		{"ctrl+o", m.mouseHint()}}
 }
 
 // searchView draws the search box, a summary line and the results, four rows per result.
 func (m model) searchView(width int, height int) []string {
 	lines := []string{
-		" " + headStyle.Render("SEARCH ALL CHATS"),
+		" " + headStyle.Render(strings.ToUpper("Search chats "+m.scopeLabel())),
 		" " + accentStyle.Render("›") + " " + m.search.input.View(),
 		"   " + dimStyle.Render(m.searchSummary()),
 		rule(width),
@@ -195,8 +199,12 @@ func (m model) hitLines(hit SearchHit, terms []string, width int) []string {
 	if hit.Created != nil {
 		when = time.Unix(*hit.Created, 0).Format(hitTimeLayout)
 	}
+	detail := place + " · " + when
+	if m.allFolders {
+		detail += " · " + folderLabel(hit.Directory, m.home, max(width-3-ansi.StringWidth(detail)-3, 10))
+	}
 	snippet := ansi.Truncate(highlightTerms(cleanLine(hit.Snippet), terms), max(width-3, 10), "…")
-	return []string{title, dimStyle.Render(place + " · " + when), snippet}
+	return []string{title, dimStyle.Render(detail), snippet}
 }
 
 // searchSummary says what the search screen is doing or how many results it shows.

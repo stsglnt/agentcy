@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -53,15 +54,24 @@ func TestShowReportsACoreError(t *testing.T) {
 	}
 }
 
-func TestParseShowArgumentsAcceptsTheIDOnEitherSideOfTheFlags(t *testing.T) {
-	workspace := t.TempDir()
+func TestParseShowArgumentsUsesTheCurrentFolder(t *testing.T) {
+	folder := t.TempDir()
+	t.Chdir(folder)
+	resolved, _ := filepath.EvalSymlinks(folder)
+	options, err := parseShowArguments([]string{showConversation})
+	if err != nil || options.conversation != showConversation || options.directory != resolved {
+		t.Fatalf("options %+v, error %v, want directory %s", options, err, resolved)
+	}
+}
+
+func TestParseShowArgumentsRejectsTheWorkspaceFlag(t *testing.T) {
+	folder := t.TempDir()
 	for _, arguments := range [][]string{
-		{showConversation, "--workspace", workspace},
-		{"--workspace", workspace, showConversation},
+		{showConversation, "--workspace", folder},
+		{"--workspace=" + folder, showConversation},
 	} {
-		options, err := parseShowArguments(arguments)
-		if err != nil || options.conversation != showConversation {
-			t.Errorf("%v: options %+v, error %v", arguments, options, err)
+		if _, err := parseShowArguments(arguments); err == nil || err.Error() != workspaceFlagRemoved {
+			t.Errorf("%v: error %v", arguments, err)
 		}
 	}
 }

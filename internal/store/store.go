@@ -74,20 +74,16 @@ func (store *Store) close() error {
 type schemaSpec struct {
 	// version is the only PRAGMA user_version this package opens.
 	version int
-	// ddl creates a new database at version, or at oldest when upgrade is set.
+	// ddl creates a new database at version.
 	ddl string
 	// unsupported is returned for a database at any other version.
 	unsupported error
-	// upgrade migrates any supported previous version directly to version.
-	upgrade func(context.Context, *sql.Tx, int) error
-	oldest  int
 }
 
 // openDatabase opens the database at path and makes sure it has the schema of spec. A
 // missing file is created with mode 0600; a file at version 0 gets the schema replayed
 // inside one immediate transaction, so two processes opening a new store at once create
-// it only once. A file at a supported older version is migrated in the same way. Any other version
-// returns spec.unsupported.
+// it only once. Any other version returns spec.unsupported.
 func openDatabase(ctx context.Context, path string, spec schemaSpec) (*Store, error) {
 	if err := createPrivateFile(path); err != nil {
 		return nil, err
@@ -172,8 +168,8 @@ func createPrivateFile(path string) error {
 	return errors.Join(file.Chmod(0o600), file.Close())
 }
 
-// ensureSchema reads the version inside the open immediate transaction, creates the
-// schema when the database is new, and migrates it when its version is supported.
+// ensureSchema reads the version inside the open immediate transaction and creates the
+// schema when the database is new.
 func ensureSchema(ctx context.Context, tx *sql.Tx, spec schemaSpec) error {
 	var current int
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&current); err != nil {
@@ -182,22 +178,11 @@ func ensureSchema(ctx context.Context, tx *sql.Tx, spec schemaSpec) error {
 	if current == spec.version {
 		return nil
 	}
-	upgradable := spec.upgrade != nil && current >= spec.oldest && current < spec.version
-	if current != 0 && !upgradable {
+	if current != 0 {
 		return spec.unsupported
 	}
-	if current == 0 {
-		if _, err := tx.ExecContext(ctx, spec.ddl); err != nil {
-			return err
-		}
-	}
-	if spec.upgrade != nil {
-		if current == 0 {
-			current = spec.oldest
-		}
-		if err := spec.upgrade(ctx, tx, current); err != nil {
-			return err
-		}
+	if _, err := tx.ExecContext(ctx, spec.ddl); err != nil {
+		return err
 	}
 	// PRAGMA takes no bound parameters; version is a constant of this package.
 	_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version=%d", spec.version))

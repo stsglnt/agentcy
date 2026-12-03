@@ -100,7 +100,7 @@ func TestDecodeIncomingAcceptsEveryOperatorExample(t *testing.T) {
 
 // additiveOperatorActions are the operator actions that only the Go core knows. The v1
 // examples leave them out; protocol/README.md describes them.
-var additiveOperatorActions = []string{"operator_info"}
+var additiveOperatorActions = []string{"operator_info", "operator_stores"}
 
 func TestOperatorInfoValidationAndCheckOrder(t *testing.T) {
 	raw := `{"version":1,"key":"` + operatorCaseKey + `","action":"operator_info"}`
@@ -130,6 +130,49 @@ func TestOperatorInfoValidationAndCheckOrder(t *testing.T) {
 	badArg := `{"version":2,"key":"wrong-but-well-formed","action":"operator_info","extra":1}`
 	if _, err := DecodeIncoming([]byte(badArg)); err == nil || errors.Is(err, ErrOperatorKeyRejected) {
 		t.Errorf("step 3: got %v, want non-key validation error", err)
+	}
+}
+
+func TestOperatorStoresTakesOnlyTheKey(t *testing.T) {
+	raw := `{"version":1,"key":"` + operatorCaseKey + `","action":"operator_stores"}`
+	incoming, err := DecodeIncoming([]byte(raw))
+	if err != nil || incoming.Operator == nil || incoming.Operator.Action() != "operator_stores" {
+		t.Fatalf("operator_stores decoded %+v, error %v", incoming, err)
+	}
+	if encoded := Encode(incoming.Operator).Compact(); encoded != `{"version":1,"key":"`+operatorCaseKey+`","action":"operator_stores"}` {
+		t.Errorf("operator_stores encodes as %s", encoded)
+	}
+	withDirectory := `{"version":1,"key":"` + operatorCaseKey + `","action":"operator_stores","directory":"/work"}`
+	if _, err := DecodeIncoming([]byte(withDirectory)); err == nil || errors.Is(err, ErrOperatorKeyRejected) {
+		t.Errorf("operator_stores with a directory: got %v, want a validation error", err)
+	}
+	if _, err := DecodeIncoming([]byte(`{"version":1,"action":"operator_stores"}`)); !errors.Is(err, ErrOperatorKeyRejected) {
+		t.Errorf("operator_stores without a key: got %v, want ErrOperatorKeyRejected", err)
+	}
+}
+
+func TestAllIsOptionalAndSentOnlyWhenSet(t *testing.T) {
+	lines := map[string]string{
+		"operator_list":   `{"version":1,"key":"` + operatorCaseKey + `","action":"operator_list","directory":"/work"`,
+		"operator_search": `{"version":1,"key":"` + operatorCaseKey + `","action":"operator_search","directory":"/work","query":"retry"`,
+		"list_closed":     `{"workspace":"` + strings.Repeat("a", 64) + `","action":"list_closed"`,
+		"read_closed":     `{"workspace":"` + strings.Repeat("a", 64) + `","action":"read_closed","conversation":"` + strings.Repeat("b", 24) + `"`,
+	}
+	for action, prefix := range lines {
+		for suffix, wantAll := range map[string]bool{"}": false, `,"all":false}`: false, `,"all":true}`: true} {
+			incoming, err := DecodeIncoming([]byte(prefix + suffix))
+			if err != nil {
+				t.Fatalf("%s%s: %v", action, suffix, err)
+			}
+			request := incoming.Member
+			if request == nil {
+				request = incoming.Operator
+			}
+			all, found := Encode(request).Get("all")
+			if found != wantAll || (found && !all.Boolean) {
+				t.Errorf("%s%s encodes all as %v (found %v), want it only when true", action, suffix, all, found)
+			}
+		}
 	}
 }
 

@@ -28,7 +28,7 @@ func invitationValue(conversation, label, role, code, brief string) wire.Value {
 	return entry
 }
 
-const selectActiveConversations = `SELECT conversation.id, ` + titleSourceColumn + `, conversation.open, conversation.created, (SELECT count(*) AS count_1 
+const selectActiveConversations = `SELECT conversation.id, ` + titleSourceColumn + `, conversation.directory, conversation.open, conversation.created, (SELECT count(*) AS count_1 
 FROM participant 
 WHERE participant.room = conversation.id AND participant.role != ? AND participant.retired = ?) AS members, (SELECT count(*) AS count_2 
 FROM participant 
@@ -47,15 +47,17 @@ func listConversations(ctx context.Context, tx *sql.Tx, archived bool) (wire.Val
 	conversations := []wire.Value{}
 	for rows.Next() {
 		var id, source string
+		var directory sql.NullString
 		var open bool
 		var created sql.NullInt64
 		var members, joined int64
-		if err := rows.Scan(&id, &source, &open, &created, &members, &joined); err != nil {
+		if err := rows.Scan(&id, &source, &directory, &open, &created, &members, &joined); err != nil {
 			return wire.Value{}, err
 		}
 		entry := wire.NewObject()
 		entry.Set("conversation", wire.TextValue(id))
 		entry.Set("title", wire.TextValue(sessionTitle(source)))
+		entry.Set("directory", nullableText(directory))
 		entry.Set("open", wire.BoolValue(open))
 		entry.Set("created", nullableInt(created))
 		entry.Set("members", wire.IntValue(members))
@@ -69,7 +71,8 @@ func listConversations(ctx context.Context, tx *sql.Tx, archived bool) (wire.Val
 }
 
 // operatorCreate creates a conversation with an invitation for every slot, the lead
-// included, and adds the human.
+// included, and adds the human. It stores the request's directory, which the caller has
+// replaced with its real path, as the project folder.
 func operatorCreate(ctx context.Context, tx *sql.Tx, workspace string, request *wire.OperatorCreate, now int64) (wire.Value, error) {
 	team, err := teamRoles(request.Lead, request.Invitees)
 	if err != nil {
@@ -78,6 +81,7 @@ func operatorCreate(ctx context.Context, tx *sql.Tx, workspace string, request *
 	room, err := insertRoom(ctx, tx, newRoom{
 		workspace: workspace, brief: request.Brief, openInvite: request.OpenInvite,
 		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes, isolated: request.Isolated,
+		directory: &request.Directory,
 	}, now)
 	if err != nil {
 		return wire.Value{}, err
@@ -115,10 +119,14 @@ func operatorCreate(ctx context.Context, tx *sql.Tx, workspace string, request *
 	return result, nil
 }
 
-// operatorShow returns the brief, member status and one transcript page without adding
-// the human.
+// operatorShow returns the brief, project folder, member status and one transcript page
+// without adding the human.
 func operatorShow(ctx context.Context, tx *sql.Tx, book *usageBook, request *wire.OperatorShow, now int64) (wire.Value, error) {
 	human, err := humanActor(ctx, tx, request.Conversation)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	directory, err := storedDirectory(ctx, tx, request.Conversation)
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -134,6 +142,7 @@ func operatorShow(ctx context.Context, tx *sql.Tx, book *usageBook, request *wir
 	result := wire.NewObject()
 	result.Set("conversation", wire.TextValue(request.Conversation))
 	result.Set("title", wire.TextValue(sessionTitle(titleSource)))
+	result.Set("directory", nullableText(directory))
 	result.Set("brief", wire.TextValue(human.Brief))
 	result.Set("created", nullableInt(human.created))
 	result.Set("archived", wire.BoolValue(human.archived))

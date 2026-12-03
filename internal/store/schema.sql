@@ -8,6 +8,8 @@ CREATE TABLE conversation (
 	archived INTEGER DEFAULT 0 NOT NULL, 
 	open_invite_hash VARCHAR, 
 	title VARCHAR, 
+	isolated INTEGER NOT NULL DEFAULT 0, 
+	directory VARCHAR, 
 	PRIMARY KEY (id)
 );
 CREATE UNIQUE INDEX conversation_open_invite_hash ON conversation (open_invite_hash);
@@ -60,15 +62,19 @@ CREATE TABLE message (
 	recipient INTEGER, 
 	reply_to INTEGER, 
 	due_minutes INTEGER, 
+	supersedes INTEGER, 
+	isolated_broadcast INTEGER DEFAULT 0 NOT NULL, 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(reply_to) REFERENCES message (id), 
 	FOREIGN KEY(author) REFERENCES participant (id), 
 	FOREIGN KEY(room) REFERENCES conversation (id), 
-	FOREIGN KEY(recipient) REFERENCES participant (id)
+	FOREIGN KEY(recipient) REFERENCES participant (id), 
+	FOREIGN KEY(supersedes) REFERENCES message (id)
 );
 CREATE INDEX message_author_recent ON message (author, created);
 CREATE INDEX message_room_kind ON message (room, kind, author, reply_to);
 CREATE INDEX message_room_cursor ON message (room, id);
+CREATE INDEX message_room_supersedes ON message (room, supersedes) WHERE supersedes IS NOT NULL;
 CREATE TABLE participant_usage (
 	slot INTEGER NOT NULL, 
 	room VARCHAR NOT NULL, 
@@ -83,6 +89,21 @@ CREATE TABLE participant_usage (
 	FOREIGN KEY(room) REFERENCES conversation (id)
 );
 CREATE INDEX participant_usage_room ON participant_usage (room);
+CREATE TABLE session_usage (
+	slot INTEGER NOT NULL,
+	session VARCHAR NOT NULL,
+	room VARCHAR NOT NULL,
+	input_tokens INTEGER NOT NULL,
+	output_tokens INTEGER NOT NULL,
+	cache_read_tokens INTEGER DEFAULT 0 NOT NULL,
+	cache_creation_tokens INTEGER DEFAULT 0 NOT NULL,
+	source VARCHAR NOT NULL,
+	updated INTEGER NOT NULL,
+	PRIMARY KEY (slot, session),
+	FOREIGN KEY(slot) REFERENCES participant (id),
+	FOREIGN KEY(room) REFERENCES conversation (id)
+);
+CREATE INDEX session_usage_room ON session_usage (room);
 CREATE TABLE proposal (
 	id VARCHAR NOT NULL, 
 	room VARCHAR NOT NULL, 
@@ -98,6 +119,7 @@ CREATE TABLE submission (
 	"key" VARCHAR NOT NULL, 
 	message_id INTEGER, 
 	proposal_id VARCHAR, 
+	claim_selector INTEGER, 
 	PRIMARY KEY (author, "key"), 
 	FOREIGN KEY(message_id) REFERENCES message (id), 
 	FOREIGN KEY(author) REFERENCES participant (id), 

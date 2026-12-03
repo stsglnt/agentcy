@@ -70,6 +70,8 @@ type newRoom struct {
 	sealed          bool
 	deadlineMinutes *int64
 	isolated        bool
+	// directory is the real path of the project folder, or nil when none is known.
+	directory *string
 }
 
 // insertedRoom is a stored conversation with its round fields and open-invite code.
@@ -83,7 +85,7 @@ type insertedRoom struct {
 // defaultDeadlineMinutes is the sealed round deadline when the creator sets none.
 const defaultDeadlineMinutes = 10
 
-const insertConversation = `INSERT INTO conversation (id, brief, open, round, round_deadline, created, open_invite_hash, isolated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+const insertConversation = `INSERT INTO conversation (id, brief, open, round, round_deadline, created, open_invite_hash, isolated, directory) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 // insertRoom stores an open conversation (insert_room in repository.py).
 func insertRoom(ctx context.Context, tx *sql.Tx, settings newRoom, now int64) (insertedRoom, error) {
@@ -103,7 +105,7 @@ func insertRoom(ctx context.Context, tx *sql.Tx, settings newRoom, now int64) (i
 		openHash = sql.NullString{String: hash, Valid: true}
 	}
 	_, err := tx.ExecContext(ctx, insertConversation, room.id, settings.brief, 1, room.round,
-		room.roundDeadline, now, openHash, boolInteger(settings.isolated))
+		room.roundDeadline, now, openHash, boolInteger(settings.isolated), settings.directory)
 	return room, err
 }
 
@@ -144,6 +146,7 @@ func roundSettings(result wire.Value, room insertedRoom) {
 
 // create returns the creator credential, a different invitation for each slot with its
 // ready join prompt, and a request to title the creator's session like a joined member's.
+// The caller has replaced request.Directory with its checked real path.
 func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (wire.Value, error) {
 	team, err := teamRoles(request.Initiator, request.Invitees)
 	if err != nil {
@@ -152,6 +155,7 @@ func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (w
 	room, err := insertRoom(ctx, tx, newRoom{
 		workspace: request.Workspace, brief: request.Brief, openInvite: request.OpenInvite,
 		sealed: request.Sealed, deadlineMinutes: request.DeadlineMinutes, isolated: request.Isolated,
+		directory: request.Directory,
 	}, now)
 	if err != nil {
 		return wire.Value{}, err

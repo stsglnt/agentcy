@@ -67,7 +67,7 @@ if /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_
     exec_line="/usr/bin/python3 \"$window_script\" \"$bridge\" \"$workspace\""
     terminal=false
 else
-    exec_line="\"$bridge\" ui --workspace \"$workspace\""
+    exec_line="\"$bridge\" ui"
     terminal=true
     echo "The GTK 3 and VTE bindings are missing (python3-gi, gir1.2-vte-2.91)."
     echo "The launcher opens the default terminal, so every click opens a new window."

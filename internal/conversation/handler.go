@@ -17,7 +17,7 @@ import (
 
 // Handler implements core.Handler: it opens the workspace stores and runs each request
 // in one transaction. Between requests it keeps only caches: the settings files, the
-// workspace keys, and the derived task and activity state of recent rooms (roomCache),
+// workspace keys, the store of each recent credential (routeCache), and the derived task and activity state of recent rooms (roomCache),
 // which every use checks against the store. It is safe for concurrent use.
 type Handler struct {
 	stores        *store.Registry
@@ -26,6 +26,7 @@ type Handler struct {
 	workspaceKeys *paths.WorkspaceKeyCache
 	freshRuns     FreshRuns
 	rooms         *roomCache
+	routes        *routeCache
 	logger        *log.Logger
 }
 
@@ -80,6 +81,7 @@ func NewHandler(shared Shared, environment []string, freshRuns FreshRuns) *Handl
 		workspaceKeys: paths.NewWorkspaceKeyCache(environment, nil),
 		freshRuns:     freshRuns,
 		rooms:         newRoomCache(),
+		routes:        newRouteCache(),
 		logger:        shared.Logger,
 	}
 }
@@ -89,13 +91,11 @@ var _ core.Handler = (*Handler)(nil)
 
 // unsupportedStoreHelp is the core.log line for a store at another schema version. The
 // client gets only the former Python core's message, store.ErrUnsupportedVersion, so the
-// steps that fix the store go to the log, where the user looks after a failed call. Commit
-// 17eb9ce is the last commit with the Python core, which migrates older stores.
-const unsupportedStoreHelp = "%s in %s.sqlite3: this core opens schema version %d and migrates version 15 to it. " +
-	"If an older agentcy last opened the store, run 'make stop-core', check out commit " +
-	"17eb9ce in the agentcy clone, run 'make plugin-deps && make migrate-stores' there, " +
-	"then check out the current version again and retry. If a newer agentcy wrote it, " +
-	"upgrade agentcy."
+// step that fixes the store goes to the log, where the user looks after a failed call.
+// Older versions kept their stores outside the stores directory, so a store there at
+// another version was written by a newer agentcy.
+const unsupportedStoreHelp = "%s in stores/%s.sqlite3: this core opens only schema version %d. " +
+	"A newer agentcy wrote the store: upgrade agentcy."
 
 // openStore opens the store of a workspace key. A store at another schema version is
 // refused with store.ErrUnsupportedVersion as the client's message, and logged with the
@@ -170,8 +170,11 @@ func (handler *Handler) readResult(ctx context.Context, workspace string, work f
 }
 
 // OpenWait authenticates the token of a waiting read and returns its room and sealed
-// round deadline (the first transaction of wait_for_read).
+// round deadline (the first transaction of wait_for_read). It replaces the request's
+// workspace with the key of the store that holds the token, so ReadPage, RecordDelivery
+// and FinishListen, which get the same request, use that store too.
 func (handler *Handler) OpenWait(ctx context.Context, request *wire.Read, now time.Time) (core.WaitStart, error) {
+	handler.routeRequest(ctx, request)
 	var member *participant
 	_, err := handler.readResult(ctx, request.Workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
 		var authErr error

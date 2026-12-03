@@ -59,8 +59,8 @@ class AgentcyApplication(Gtk.Application):
         return window
 
     def start_ui(self) -> None:
-        """Run `agentcy ui` in the terminal with a fixed argument list and no shell."""
-        argv = [self.bridge, "ui", "--workspace", self.workspace]
+        """Run `agentcy ui` in the project folder, with a fixed argument list and no shell."""
+        argv = [self.bridge, "ui"]
         self.terminal.spawn_async(
             Vte.PtyFlags.DEFAULT,
             self.workspace,

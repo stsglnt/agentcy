@@ -51,8 +51,8 @@ func TestValidateRestSkipsCheckedFieldsAndChecksTheOthers(t *testing.T) {
 		t.Errorf("name %q was not stripped", launch.Name)
 	}
 	err := ValidateRest(launch, bindings)
-	want := "2 validation errors for Launch\nplugin\n  String should match pattern '^[a-zA-Z0-9-]{1,64}$'"
-	if err == nil || !strings.HasPrefix(err.Error(), want) || !strings.Contains(err.Error(), "\ndirectory\n  String should have at least 1 character") {
+	want := "1 validation error for Launch\nplugin\n  String should match pattern '^[a-zA-Z0-9-]{1,64}$'"
+	if err == nil || !strings.HasPrefix(err.Error(), want) {
 		t.Errorf("error %v", err)
 	}
 }

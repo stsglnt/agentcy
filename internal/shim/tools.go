@@ -2,7 +2,6 @@ package shim
 
 import (
 	"context"
-	"errors"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -26,9 +25,6 @@ type toolCall struct {
 	// call carries none.
 	requestState string
 }
-
-// errNoCheckout is the tool error of launch_participant on a shim without a checkout.
-var errNoCheckout = errors.New("This bridge has no configured checkout")
 
 // sameNames binds each argument to the request field of the same name.
 func sameNames(names ...string) []wire.Argument {
@@ -81,26 +77,41 @@ var (
 // of the tool of the same name in the former Python core's mcp/server.py.
 func (shim *shimServer) memberTools() map[string]toolFunction {
 	return map[string]toolFunction{
-		"create_conversation":       shim.sender(func() wire.Request { return &wire.Create{Workspace: shim.workspace} }, createArguments),
-		"invite_participant":        shim.sender(func() wire.Request { return &wire.Invite{Workspace: shim.workspace} }, inviteArguments),
-		"open_invite":               shim.sender(func() wire.Request { return &wire.OpenInvite{Workspace: shim.workspace} }, openInviteArguments),
-		"retire_participant":        shim.sender(func() wire.Request { return &wire.Retire{Workspace: shim.workspace} }, nameArguments),
-		"ping_participant":          shim.sender(func() wire.Request { return &wire.Ping{Workspace: shim.workspace} }, nameArguments),
-		"set_participant_role":      shim.sender(func() wire.Request { return &wire.SetRole{Workspace: shim.workspace} }, setRoleArguments),
-		"list_plugins":              shim.sender(func() wire.Request { return &wire.Plugins{Workspace: shim.workspace} }, tokenArguments),
-		"join_conversation":         shim.sender(func() wire.Request { return &wire.Join{Workspace: shim.workspace} }, joinArguments),
-		"report_usage":              shim.reportUsage,
-		"post_message":              shim.postMessage,
-		"read_messages":             shim.readMessages,
-		"launch_participant":        shim.launchParticipant,
-		"conversation_status":       shim.conversationStatus,
-		"release_proposals":         shim.sender(func() wire.Request { return &wire.Release{Workspace: shim.workspace} }, tokenArguments),
-		"close_conversation":        shim.closeConversation,
-		"reopen_conversation":       shim.sender(func() wire.Request { return &wire.Reopen{Workspace: shim.workspace} }, reopenArguments),
-		"list_closed_conversations": shim.sender(func() wire.Request { return &wire.ListClosed{Workspace: shim.workspace} }, listClosedArguments),
-		"read_closed_conversation":  shim.sender(func() wire.Request { return &wire.ReadClosed{Workspace: shim.workspace} }, readClosedArguments),
-		"claim_task":                shim.claimTask,
+		"create_conversation":  shim.sender(shim.newCreate, createArguments),
+		"invite_participant":   shim.sender(func() wire.Request { return &wire.Invite{Workspace: shim.workspace} }, inviteArguments),
+		"open_invite":          shim.sender(func() wire.Request { return &wire.OpenInvite{Workspace: shim.workspace} }, openInviteArguments),
+		"retire_participant":   shim.sender(func() wire.Request { return &wire.Retire{Workspace: shim.workspace} }, nameArguments),
+		"ping_participant":     shim.sender(func() wire.Request { return &wire.Ping{Workspace: shim.workspace} }, nameArguments),
+		"set_participant_role": shim.sender(func() wire.Request { return &wire.SetRole{Workspace: shim.workspace} }, setRoleArguments),
+		"list_plugins":         shim.sender(func() wire.Request { return &wire.Plugins{Workspace: shim.workspace} }, tokenArguments),
+		"join_conversation":    shim.sender(func() wire.Request { return &wire.Join{Workspace: shim.workspace} }, joinArguments),
+		"report_usage":         shim.reportUsage,
+		"post_message":         shim.postMessage,
+		"read_messages":        shim.readMessages,
+		"launch_participant":   shim.launchParticipant,
+		"conversation_status":  shim.conversationStatus,
+		"release_proposals":    shim.sender(func() wire.Request { return &wire.Release{Workspace: shim.workspace} }, tokenArguments),
+		"close_conversation":   shim.closeConversation,
+		"reopen_conversation":  shim.sender(func() wire.Request { return &wire.Reopen{Workspace: shim.workspace} }, reopenArguments),
+		"list_closed_conversations": shim.sender(func() wire.Request {
+			return &wire.ListClosed{Workspace: shim.workspace, All: shim.closedFromAllStores}
+		}, listClosedArguments),
+		"read_closed_conversation": shim.sender(func() wire.Request {
+			return &wire.ReadClosed{Workspace: shim.workspace, All: shim.closedFromAllStores}
+		}, readClosedArguments),
+		"claim_task": shim.claimTask,
 	}
+}
+
+// newCreate returns a create request that records the shim's project folder, when the
+// shim has one. The folder is not a tool argument.
+func (shim *shimServer) newCreate() wire.Request {
+	request := &wire.Create{Workspace: shim.workspace}
+	if shim.directory != "" {
+		directory := shim.directory
+		request.Directory = &directory
+	}
+	return request
 }
 
 // sender returns a tool that fills a new request from the tool arguments and sends it.
@@ -188,10 +199,6 @@ func (shim *shimServer) launchParticipant(call toolCall) (wire.Value, error) {
 	if err := wire.ReadArguments(request, call.tool, call.arguments, launchArguments); err != nil {
 		return wire.Value{}, err
 	}
-	if shim.directory == "" {
-		return wire.Value{}, errNoCheckout
-	}
-	request.Directory = shim.directory
 	request.McpTask = wantsMcpTask(call.request)
 	return exchangeRest(call.ctx, shim.core, request, launchArguments)
 }

@@ -88,13 +88,13 @@ The suite in `conformance/` pins the behavior of the core daemon as a black box.
 make conformance
 ```
 
-Each test starts its own daemon with a new private `AGENTCY_HOME` and a new workspace under `/tmp`, and stops the daemon at the end. The suite never reads or writes `~/.agentcy`. Without the `conformance` build tag, `go test ./...` skips the suite.
+Each test starts its own daemon with a new private `AGENTCY_HOME` and a new project folder under `/tmp`, and stops the daemon at the end. The suite never reads or writes `~/.agentcy`. Without the `conformance` build tag, `go test ./...` skips the suite.
 
-Normalization replaces values that change between runs with placeholders: `<room-1>` for a conversation ID, `<code-1>` for a join code, `<token-1>` for a participant token, `<workspace-1>` for a workspace key, `<proposal-1>` for a proposal ID, `<checkout>` and `<home>` for temp paths, and `<now>` or `<now+30m>` for a Unix time relative to the daemon start. The first distinct value of a kind gets number 1. The goldens keep the key order of every object and the exact text of every error.
+Normalization replaces values that change between runs with placeholders: `<room-1>` for a conversation ID, `<code-1>` for a join code, `<token-1>` for a participant token, `<workspace-1>` for a store key, `<proposal-1>` for a proposal ID, `<checkout>` and `<home>` for temp paths, and `<now>` or `<now+30m>` for a Unix time relative to the daemon start. The first distinct value of a kind gets number 1. The goldens keep the key order of every object and the exact text of every error.
 
 To add a scenario:
 
-1. Copy a test function in `conformance/*_test.go`. Start it with `newScenario(t)`, or `newGitScenario(t)` when the workspace key matters.
+1. Copy a test function in `conformance/*_test.go`. Start it with `newScenario(t)`, or `newGitScenario(t)` when the store key matters.
 2. Send requests with `s.member`, `s.post` and `s.operator`. Give each step a label that says what it checks. Read values for later steps with `reply.text` and `reply.number`.
 3. Record the golden with `-update`, read the new file in `conformance/testdata/`, then run the suite three times without `-update` to confirm the result does not change.
 
@@ -120,7 +120,7 @@ Do not put text in a request that looks like a generated value: a run of 24, 32 
 | `git` processes in the load window | 60 | 1 | 1 / 1 |
 | Wake latency p50 / p95 (ms) | 2,453 / 2,820 | 2,542 / 2,984 | 2,017 / 2,031, 2,019 / 2,031 |
 
-Most of the remaining peak RSS belongs to the 20 shims, about 21 MB each. The one `git` process per window is the 60 s refresh of the cached workspace key (plan fix L7), not one per request. The daemon holds each wake for the 2 s settle window, so wake latency cannot go below about 2 s.
+Most of the remaining peak RSS belongs to the 20 shims, about 21 MB each. The one `git` process per window is the 60 s refresh of the cached store key (plan fix L7), not one per request. The daemon holds each wake for the 2 s settle window, so wake latency cannot go below about 2 s.
 
 Cold start bound: a shim with no daemon running reaches its first tool result in at most 75 ms on this machine (5 runs). After a daemon start, the first status or `operator_show` of each room replays all of its messages once to fill the room cache, which takes about as long as every status took before M5 (about 50 ms at 100,000 messages); later calls read only new messages.
 
@@ -151,7 +151,7 @@ Versions before the Go core ran a Python core. The Go core gives the same respon
 
 - **Fresh runs.** The assignment worker inspects a running fresh run every 5 seconds, not every second. A state change shows up to 5 seconds later. A stop or a cancel stays immediate.
 - **SIGTERM.** The Go core stops cleanly: it stops accepting, ends waiting reads, gives running requests 5 seconds, removes the socket, and closes the stores.
-- **Store versions.** The Go core opens stores at schema version 18 and migrates a version 15, 16 or 17 store forward when it opens it. It answers `Unsupported bridge database version` for any other store and logs the steps that fix it to `core.log`. An older store migrates with the Python code at commit `17eb9ce` (see [Upgrade from a Python version](upgrade-from-python.md)).
+- **Store versions.** The Go core keeps its stores in `stores/` in the data directory, at schema version 19. It has no upgrade paths. It answers `Unsupported bridge database version` for a store at any other version and logs the fix to `core.log`. It never reads the files that earlier versions wrote in the data directory itself, so their conversations do not show up (see [Upgrade from a Python version](upgrade-from-python.md)).
 - **`listen`.** The Go core adds the member action `listen`, one exchange for a waiting read and its status (see the [protocol](../protocol/README.md#go-core-only-listen)).
 
 ## Release binaries

@@ -52,6 +52,8 @@ type Create struct {
 	Sealed               bool
 	DeadlineMinutes      *int64
 	Isolated             bool
+	// Directory is the absolute path of the project folder, stored on the conversation.
+	Directory *string
 }
 
 // Join redeems a single-use or shared open invitation.
@@ -142,7 +144,9 @@ type Launch struct {
 	Token     string
 	Name      string
 	Plugin    string
-	Directory string
+	// Directory is accepted for older shims and ignored: a fresh run starts in the
+	// conversation's stored project folder.
+	Directory *string
 	McpTask   bool
 	Relaunch  bool
 }
@@ -203,17 +207,21 @@ type ReportUsage struct {
 	Session             *string
 }
 
-// ListClosed lists the workspace's closed conversations without a participant token.
+// ListClosed lists the closed conversations of the caller's store, or of every store when
+// All is set, without a participant token.
 type ListClosed struct {
 	Workspace string
 	Archived  *bool
+	All       bool
 }
 
-// ReadClosed reads one page of a closed conversation without a participant token.
+// ReadClosed reads one page of a closed conversation without a participant token. With
+// All set, the core finds the conversation in any store, not only the caller's.
 type ReadClosed struct {
 	Workspace    string
 	Conversation string
 	After        int64
+	All          bool
 }
 
 // McpTaskStatus reads the fresh-run state behind an MCP task.

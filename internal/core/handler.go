@@ -31,8 +31,8 @@ type Handler interface {
 	// daemon runs those through OpenWait, ReadPage, and RecordDelivery or FinishListen.
 	//
 	// Port of Core.apply in core.py: after a committed write, Notify names the room of the
-	// authenticated member, or of the joined conversation for "join". For "launch",
-	// validate the checkout with CheckLaunchCheckout before queueing.
+	// authenticated member, or of the joined conversation for "join". For "create",
+	// validate the project folder with CheckCheckout before storing it.
 	Member(ctx context.Context, request wire.Request, now time.Time) (Outcome, error)
 
 	// Operator applies one validated operator request whose key the daemon has already

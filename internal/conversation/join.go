@@ -239,21 +239,9 @@ func findInvitedSlot(ctx context.Context, tx *sql.Tx, codeDigest string) (*invit
 	return slot, nil
 }
 
-// invalidInvitationError is the refusal of an unknown or expired code. An untagged code
-// gets the --workspace help, because a code from another workspace looks unknown here.
-func invalidInvitationError(tagged bool) error {
-	if !tagged {
-		return reject(invalidInvitation + ". " + joinWorkspaceHelp)
-	}
-	return reject(invalidInvitation)
-}
-
 // join consumes a single-use slot invite or joins through a room's shared open invite.
+// The caller has routed the request to the store whose key the code's tag names.
 func join(ctx context.Context, tx *sql.Tx, book *usageBook, request *wire.Join, now int64) (wire.Value, error) {
-	tagged, matches := codeTagMatches(request.Code, request.Workspace)
-	if tagged && !matches {
-		return wire.Value{}, reject("Join code does not match this workspace. " + joinWorkspaceHelp)
-	}
 	codeDigest := digest(request.Code)
 	slot, err := findInvitedSlot(ctx, tx, codeDigest)
 	if err != nil {
@@ -264,12 +252,12 @@ func join(ctx context.Context, tx *sql.Tx, book *usageBook, request *wire.Join, 
 		if err != nil || found {
 			return opened, err
 		}
-		return wire.Value{}, invalidInvitationError(tagged)
+		return wire.Value{}, reject(invalidInvitation)
 	}
 	// Python compares expires <= time.time() and would raise on a NULL expiry; a slot
 	// without one is refused as expired here.
 	if slot.retired || !slot.expires.Valid || slot.expires.Int64 <= now {
-		return wire.Value{}, invalidInvitationError(tagged)
+		return wire.Value{}, reject(invalidInvitation)
 	}
 	if slot.tokenHash.Valid && slot.tokenHash.String != "" {
 		return wire.Value{}, rejectf("Invitation slot already taken: %s", slot.label)

@@ -103,7 +103,7 @@ func TestOpenInvite(t *testing.T) {
 	s.member("no name gets Worker 1", "join", fields{"code": code})
 	s.member("no name again gets Worker 2", "join", fields{"code": code})
 	s.member("the reserved name is refused", "join", fields{"code": code, "name": "Human"})
-	s.member("another workspace is refused", "join", fields{"code": code, "workspace": other.workspace})
+	s.member("a join with another workspace key joins the code's room", "join", fields{"code": code, "workspace": other.workspace})
 	s.member("lead reads the join events", "read", fields{"token": lead})
 	s.member("lead status shows open_invite", "status", fields{"token": lead})
 	s.member("a worker cannot rotate", "open_invite", fields{"token": alice.text("token")})

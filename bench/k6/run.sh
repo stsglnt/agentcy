@@ -2,7 +2,7 @@
 # Self-contained runner for the k6 HTTP MCP performance tests.
 #
 # Creates an isolated temporary AGENTCY_HOME and workspace under /tmp (mode 0700),
-# starts `agentcy --workspace ... --http PORT` with an ephemeral random Bearer token,
+# starts `agentcy --http PORT` in the workspace with an ephemeral random Bearer token,
 # runs `k6 run bench/k6/http_load.js`, and stops both the HTTP shim and the core daemon
 # on exit, error, or Ctrl-C.
 set -eu
@@ -113,8 +113,11 @@ trap cleanup EXIT INT TERM
 PORT="$(pick_free_port)"
 TOKEN="$(generate_token)"
 
-AGENTCY_HOME="$HOME_DIR" AGENTCY_HTTP_TOKEN="$TOKEN" \
-    "$AGENTCY_BIN" --workspace "$WORKSPACE_DIR" --http "$PORT" >"$LOG_FILE" 2>&1 &
+(
+    cd "$WORKSPACE_DIR" &&
+        AGENTCY_HOME="$HOME_DIR" AGENTCY_HTTP_TOKEN="$TOKEN" \
+            exec "$AGENTCY_BIN" --http "$PORT" >"$LOG_FILE" 2>&1
+) &
 HTTP_PID=$!
 
 wait_for_port "$PORT" "$HTTP_PID" "$LOG_FILE"

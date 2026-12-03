@@ -38,7 +38,7 @@ func matchExpression(query string) (string, error) {
 	return strings.Join(quoted, " "), nil
 }
 
-const selectSearchMatches = `SELECT conversation_search.room, ` + titleSourceColumn + `, conversation.archived, conversation_search.message_id, participant.label AS author, coalesce(message.created, conversation.created) AS created, snippet(conversation_search, ?, ?, ?, ?, ?) AS snippet 
+const selectSearchMatches = `SELECT conversation_search.room, ` + titleSourceColumn + `, conversation.directory, conversation.archived, conversation_search.message_id, participant.label AS author, coalesce(message.created, conversation.created) AS created, snippet(conversation_search, ?, ?, ?, ?, ?) AS snippet 
 FROM conversation_search JOIN conversation ON conversation.id = conversation_search.room LEFT OUTER JOIN message ON message.id = conversation_search.message_id LEFT OUTER JOIN participant ON participant.id = message.author 
 WHERE conversation_search MATCH ? ORDER BY conversation_search.rank
  LIMIT ? OFFSET ?`
@@ -60,13 +60,14 @@ func searchConversations(ctx context.Context, tx *sql.Tx, query string) (wire.Va
 		var room, source, snippet string
 		var archived bool
 		var messageID, created sql.NullInt64
-		var author sql.NullString
-		if err := rows.Scan(&room, &source, &archived, &messageID, &author, &created, &snippet); err != nil {
+		var author, directory sql.NullString
+		if err := rows.Scan(&room, &source, &directory, &archived, &messageID, &author, &created, &snippet); err != nil {
 			return wire.Value{}, err
 		}
 		hit := wire.NewObject()
 		hit.Set("conversation", wire.TextValue(room))
 		hit.Set("title", wire.TextValue(sessionTitle(source)))
+		hit.Set("directory", nullableText(directory))
 		hit.Set("archived", wire.BoolValue(archived))
 		hit.Set("message_id", nullableInt(messageID))
 		hit.Set("author", nullableText(author))

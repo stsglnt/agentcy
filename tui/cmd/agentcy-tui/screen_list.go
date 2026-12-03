@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -33,7 +34,7 @@ func (m model) homeKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openForm()
 	case "c":
 		return m.openCores()
-	case "/", "a", "v", "e":
+	case "/", "a", "v", "e", "f":
 		return m.listAction(msg.String())
 	case "r":
 		return m.inform("Refreshing."), tea.Batch(m.loadList(), m.loadInfo())
@@ -150,8 +151,8 @@ func (m *model) hideClosedSelection() {
 	}
 }
 
-// listAction runs the search, archive, rename and view keys that work wherever the chat list has
-// focus.
+// listAction runs the search, archive, rename, view and folder keys that work wherever the
+// chat list has focus.
 func (m model) listAction(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "/":
@@ -162,8 +163,57 @@ func (m model) listAction(key string) (tea.Model, tea.Cmd) {
 		return m.renameSelected()
 	case "v":
 		return m.showArchive(!m.list.archived)
+	case "f":
+		return m.toggleFolders()
 	}
 	return m, nil
+}
+
+// toggleFolders switches the chat list and search between this folder and every folder. It
+// reloads the list and repeats the last search in the new scope.
+func (m model) toggleFolders() (tea.Model, tea.Cmd) {
+	m.allFolders = !m.allFolders
+	m.list = listState{archived: m.list.archived}
+	commands := []tea.Cmd{m.loadList()}
+	if m.search.searched || m.search.pending != "" {
+		query := m.search.pending
+		if query == "" {
+			query = m.search.query
+		}
+		var search tea.Cmd
+		m, search = m.runSearch(query)
+		commands = append(commands, search)
+	}
+	return m.inform("Showing chats " + m.scopeLabel() + "."), tea.Batch(commands...)
+}
+
+// scopeLabel names the folders the list and search show.
+func (m model) scopeLabel() string {
+	return scopeLabelFor(m.allFolders)
+}
+
+// scopeLabelFor names this folder or, with allFolders, every folder.
+func scopeLabelFor(allFolders bool) string {
+	if allFolders {
+		return "in all folders"
+	}
+	return "in this folder"
+}
+
+// folderLabel draws a conversation's folder within width columns: the home directory as ~,
+// and a long path cut on the left so the last folder name stays visible.
+func folderLabel(directory string, home string, width int) string {
+	folder := cleanLine(directory)
+	if folder == "" {
+		return "no folder"
+	}
+	if home != "" && (folder == home || strings.HasPrefix(folder, home+"/")) {
+		folder = "~" + folder[len(home):]
+	}
+	if folderWidth := ansi.StringWidth(folder); folderWidth > width && width >= 4 {
+		folder = truncateLeft(folder, folderWidth, width)
+	}
+	return folder
 }
 
 // showArchive switches the chat list between active and archived chats.
@@ -228,7 +278,7 @@ func (m model) onList(msg listMsg) model {
 	if msg.err != nil {
 		return m.fail(msg.err)
 	}
-	if msg.archived != m.list.archived {
+	if msg.archived != m.list.archived || msg.all != m.allFolders {
 		return m
 	}
 	firstLoad := !m.list.loaded
@@ -298,7 +348,8 @@ func (m model) listFocused() bool {
 	return m.screen == screenHome || m.chat.focus == focusList
 }
 
-// sidebarView draws the chat list, two lines per chat, and scrolls to keep the selection
+// sidebarView draws the chat list, two lines per chat and a third with the folder while all
+// folders show, and scrolls to keep the selection
 // visible.
 func (m model) sidebarView(width int, height int) []string {
 	views, _ := m.viewButtons()
@@ -308,8 +359,10 @@ func (m model) sidebarView(width int, height int) []string {
 		lines = append(lines, " "+dimStyle.Render("Loading."))
 	case len(m.list.items) == 0 && m.list.archived:
 		lines = append(lines, " "+dimStyle.Render("No archived chats."))
-	case len(m.list.items) == 0:
+	case len(m.list.items) == 0 && m.allFolders:
 		lines = append(lines, " "+dimStyle.Render("No chats yet."))
+	case len(m.list.items) == 0:
+		lines = append(lines, " "+dimStyle.Render("No chats in this folder."))
 	}
 	now := m.now()
 	for _, row := range m.listLayout(height) {
@@ -329,21 +382,25 @@ func (m model) sidebarView(width int, height int) []string {
 			detail = glyph + dimStyle.Render(fmt.Sprintf(" %d/%d joined · %s", item.Joined, item.Members, age(item.Created, now)))
 		}
 		openHere := item.Conversation == m.chat.id && m.screen == screenChat
+		titleStyle, drawRow := brightStyle, func(row string) string { return " " + row }
 		switch {
 		case index == m.list.selected && !m.list.onClosedHeader && m.listFocused():
-			lines = append(lines,
-				fill(accentStyle.Render("▎")+brightStyle.Render(title), width, colorSelect),
-				fill(accentStyle.Render("▎")+detail, width, colorSelect))
+			drawRow = func(row string) string { return fill(accentStyle.Render("▎")+row, width, colorSelect) }
 		case m.hover == fmt.Sprintf("chat:%d", index):
-			lines = append(lines,
-				fill(dimStyle.Render("▎")+brightStyle.Render(title), width, colorBand),
-				fill(dimStyle.Render("▎")+detail, width, colorBand))
+			drawRow = func(row string) string { return fill(dimStyle.Render("▎")+row, width, colorBand) }
 		case openHere:
-			lines = append(lines, dimStyle.Render("▎")+brightStyle.Render(title), dimStyle.Render("▎")+detail)
+			drawRow = func(row string) string { return dimStyle.Render("▎") + row }
 		case item.Open:
-			lines = append(lines, " "+textStyle.Render(title), " "+detail)
+			titleStyle = textStyle
 		default:
-			lines = append(lines, " "+dimStyle.Render(title), " "+detail)
+			titleStyle = dimStyle
+		}
+		rows := []string{titleStyle.Render(title), detail}
+		if m.allFolders {
+			rows = append(rows, dimStyle.Render(folderLabel(item.Directory, m.home, width-2)))
+		}
+		for _, row := range rows {
+			lines = append(lines, drawRow(row))
 		}
 		lines = append(lines, "")
 	}
@@ -361,10 +418,13 @@ type listRow struct {
 }
 
 // listEntrySize returns the rows an entry takes with its blank separator: three for a chat,
-// two for the CLOSED header.
-func listEntrySize(entry int) int {
-	if entry == closedHeader {
+// four while all folders show, two for the CLOSED header.
+func (m model) listEntrySize(entry int) int {
+	switch {
+	case entry == closedHeader:
 		return 2
+	case m.allFolders:
+		return 4
 	}
 	return 3
 }
@@ -378,19 +438,19 @@ func (m model) listLayout(height int) []listRow {
 	}
 	available := height - 4
 	first := m.selectedEntry(entries)
-	used := listEntrySize(entries[first])
-	for first > 0 && used+listEntrySize(entries[first-1]) <= available {
+	used := m.listEntrySize(entries[first])
+	for first > 0 && used+m.listEntrySize(entries[first-1]) <= available {
 		first--
-		used += listEntrySize(entries[first])
+		used += m.listEntrySize(entries[first])
 	}
 	var rows []listRow
 	top := 2
 	for _, entry := range entries[first:] {
-		if len(rows) > 0 && top-2+listEntrySize(entry) > available {
+		if len(rows) > 0 && top-2+m.listEntrySize(entry) > available {
 			break
 		}
 		rows = append(rows, listRow{entry: entry, top: top})
-		top += listEntrySize(entry)
+		top += m.listEntrySize(entry)
 	}
 	return rows
 }
@@ -398,7 +458,7 @@ func (m model) listLayout(height int) []listRow {
 // listEntryAt returns the sidebar entry drawn at a body row: a chat index or closedHeader.
 func (m model) listEntryAt(row int, height int) (int, bool) {
 	for _, placed := range m.listLayout(height) {
-		lastRow := placed.top + listEntrySize(placed.entry) - 2
+		lastRow := placed.top + m.listEntrySize(placed.entry) - 2
 		if row >= placed.top && row <= lastRow {
 			return placed.entry, true
 		}
@@ -451,11 +511,18 @@ func (m model) homeView(width int, height int) []string {
 			"  "+dimStyle.Render("Select a closed chat and press ")+accentStyle.Render("a")+dimStyle.Render(" to archive it. ")+
 				accentStyle.Render("v")+dimStyle.Render(" shows active chats."))
 	}
+	if m.list.loaded && len(m.list.items) == 0 && m.allFolders {
+		return append(lines,
+			"  "+brightStyle.Render("No chats yet."),
+			"",
+			"  "+dimStyle.Render("Press ")+accentStyle.Render("n")+dimStyle.Render(" to write a brief, name the team and start one in this folder."))
+	}
 	if m.list.loaded && len(m.list.items) == 0 {
 		return append(lines,
-			"  "+brightStyle.Render("No chats in this workspace yet."),
+			"  "+brightStyle.Render("No chats in this folder yet."),
 			"",
-			"  "+dimStyle.Render("Press ")+accentStyle.Render("n")+dimStyle.Render(" to write a brief, name the team and start one."))
+			"  "+dimStyle.Render("Press ")+accentStyle.Render("n")+dimStyle.Render(" to write a brief, name the team and start one. ")+
+				accentStyle.Render("f")+dimStyle.Render(" shows the chats of all folders."))
 	}
 	return append(lines,
 		"  "+brightStyle.Render("No chat open."),

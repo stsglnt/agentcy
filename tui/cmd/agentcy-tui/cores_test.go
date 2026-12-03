@@ -44,7 +44,7 @@ func TestParseCoreProcessesKeepsOnlyCoresOfTheUser(t *testing.T) {
 		"  501   111    01:02:03 /Users/me/agentcy/bin/agentcy core",
 		"  501   222       00:05 /usr/bin/python3 -m agentcy.mcp.core",
 		"  502   333       00:05 /opt/agentcy core",
-		"  501   444       00:05 /Users/me/agentcy/bin/agentcy --workspace /w",
+		"  501   444       00:05 /Users/me/agentcy/bin/agentcy --http 8765",
 		"  501   555       00:05 vim agentcy core.go",
 		"",
 	}, "\n")

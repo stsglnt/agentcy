@@ -8,8 +8,8 @@ import (
 	"github.com/witseko/agentcy/internal/wire"
 )
 
-// This file lets any chat of the workspace read closed conversations without a
-// participant token (history.py).
+// This file lets any local chat read closed conversations without a participant token
+// (history.py).
 
 // listLimit is the most conversations a list returns.
 const listLimit = 100
@@ -18,7 +18,7 @@ const listLimit = 100
 // has none (title_source in repository.py; substr from 1 for titleLength+1 code points).
 const titleSourceColumn = `coalesce(conversation.title, substr(conversation.brief, ?, ?)) AS title_source`
 
-const selectClosedConversations = `SELECT conversation.id, ` + titleSourceColumn + `, conversation.created, conversation.archived, (SELECT count(*) AS count_1 
+const selectClosedConversations = `SELECT conversation.id, ` + titleSourceColumn + `, conversation.directory, conversation.created, conversation.archived, (SELECT count(*) AS count_1 
 FROM message 
 WHERE message.room = conversation.id) AS messages 
 FROM conversation 
@@ -27,8 +27,9 @@ WHERE conversation.open = ?`
 const listOrder = ` ORDER BY conversation.created IS NULL, conversation.created DESC, conversation.rowid DESC
  LIMIT ? OFFSET ?`
 
-// listClosed summarizes the newest closed conversations, optionally only archived or
-// only active ones. Conversations without a created time come last.
+// listClosed summarizes the newest closed conversations of one store with their project
+// folders, optionally only archived or only active ones. Conversations without a created
+// time come last.
 func listClosed(ctx context.Context, tx *sql.Tx, archived *bool) (wire.Value, error) {
 	query := selectClosedConversations
 	arguments := []any{1, titleLength + 1, 0}
@@ -44,15 +45,17 @@ func listClosed(ctx context.Context, tx *sql.Tx, archived *bool) (wire.Value, er
 	conversations := []wire.Value{}
 	for rows.Next() {
 		var id, source string
+		var directory sql.NullString
 		var created sql.NullInt64
 		var isArchived bool
 		var messages int64
-		if err := rows.Scan(&id, &source, &created, &isArchived, &messages); err != nil {
+		if err := rows.Scan(&id, &source, &directory, &created, &isArchived, &messages); err != nil {
 			return wire.Value{}, err
 		}
 		entry := wire.NewObject()
 		entry.Set("conversation", wire.TextValue(id))
 		entry.Set("title", wire.TextValue(sessionTitle(source)))
+		entry.Set("directory", nullableText(directory))
 		entry.Set("created", nullableInt(created))
 		entry.Set("archived", wire.BoolValue(isArchived))
 		entry.Set("messages", wire.IntValue(messages))

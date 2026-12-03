@@ -64,7 +64,7 @@ async def connect(workspace: Path, log: Path):
     """
     shim = Path(sys.executable).parent / "agentcy"
     parameters = StdioServerParameters(
-        command=str(shim), args=["--workspace", str(workspace)], env=dict(os.environ), cwd=workspace
+        command=str(shim), args=[], env=dict(os.environ), cwd=workspace
     )
     with log.open("a") as errors:
         async with (

@@ -281,7 +281,7 @@ async def capture_stdio(home: Path, mode: str) -> dict[str, Any]:
     workspace = home / "workspace"
     parameters = StdioServerParameters(
         command=sys.executable,
-        args=[str(TEE), str(log_path), "--", str(SHIM), "--workspace", str(workspace)],
+        args=[str(TEE), str(log_path), "--", str(SHIM)],
         env={"AGENTCY_HOME": str(home), "PATH": os.defpath},
         cwd=workspace,
     )
@@ -312,7 +312,7 @@ async def http_bridge(home: Path) -> AsyncIterator[str]:
     port = free_port()
     log = (home / "http.log").open("w")
     bridge = subprocess.Popen(  # noqa: S603
-        [str(SHIM), "--workspace", str(home / "workspace"), "--http", str(port)],
+        [str(SHIM), "--http", str(port)],
         cwd=home / "workspace",
         env={"AGENTCY_HOME": str(home), "AGENTCY_HTTP_TOKEN": ACCESS_TOKEN, "PATH": os.defpath},
         stdin=subprocess.DEVNULL,

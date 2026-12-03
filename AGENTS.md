@@ -6,9 +6,9 @@ Read [the design](DESIGN.md) before changing project behavior. It describes the 
 | --- | --- |
 | Scope questions, what the first release leaves out | [Non-goals](DESIGN.md#non-goals) |
 | Provider plugins, desktop or CLI integrations, MCP interfaces, process model, participant identity, operator CLI | [Core and plugin interface](DESIGN.md#core-and-plugin-interface) |
-| Plugin registration, workspace enrollment, timeouts and caps | [Configuration](DESIGN.md#configuration) |
+| Plugin registration, repository enrollment, timeouts and caps | [Configuration](DESIGN.md#configuration) |
 | Messages, invitations, reviews, handoffs, recovery | [Conversation protocol](DESIGN.md#conversation-protocol) |
-| Database layout, search, workspace scope, Markdown discovery | [Storage and retrieval](DESIGN.md#storage-and-retrieval) |
+| Database layout, stores, search, project folder scope, Markdown discovery | [Storage and retrieval](DESIGN.md#storage-and-retrieval) |
 | Adding or revising project knowledge | [Publishing project knowledge](DESIGN.md#publishing-project-knowledge) |
 | Implementation milestones, security checks, compatibility, performance checks | [Delivery and acceptance](DESIGN.md#delivery-and-acceptance) |
 | Meaning of a term used in the design | [Glossary](DESIGN.md#glossary) |

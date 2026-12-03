@@ -37,10 +37,12 @@ type ConversationHeader struct {
 	Conversation string
 }
 
-// OperatorList lists the workspace's active or archived conversations, newest first.
+// OperatorList lists the active or archived conversations of the checkout's store, or of
+// every store when All is set, newest first.
 type OperatorList struct {
 	CheckoutHeader
 	Archived bool
+	All      bool
 }
 
 // OperatorShow reads status, the brief and one page of the full transcript.
@@ -147,10 +149,12 @@ type OperatorRename struct {
 	Title *string
 }
 
-// OperatorSearch finds words in the briefs and messages of the workspace.
+// OperatorSearch finds words in the briefs and messages of the checkout's store, or of
+// every store when All is set.
 type OperatorSearch struct {
 	CheckoutHeader
 	Query string
+	All   bool
 }
 
 // OperatorInfo reports the running core daemon's release version.
@@ -160,6 +164,12 @@ type OperatorInfo struct {
 
 // OperatorPlugins lists the configured fresh-run plugins by name and model.
 type OperatorPlugins struct {
+	OperatorHeader
+}
+
+// OperatorStores lists every store with its project folder, conversation count and last
+// activity.
+type OperatorStores struct {
 	OperatorHeader
 }
 
@@ -225,6 +235,9 @@ func (*OperatorInfo) Action() string { return "operator_info" }
 
 // Action returns "operator_plugins".
 func (*OperatorPlugins) Action() string { return "operator_plugins" }
+
+// Action returns "operator_stores".
+func (*OperatorStores) Action() string { return "operator_stores" }
 
 // Action returns "operator_set_member_budget".
 func (*OperatorSetMemberBudget) Action() string { return "operator_set_member_budget" }

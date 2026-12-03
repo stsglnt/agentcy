@@ -102,6 +102,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Propose privately",
+    "directory": "<checkout>",
     "brief": "Propose privately",
     "created": "<now>",
     "archived": false,

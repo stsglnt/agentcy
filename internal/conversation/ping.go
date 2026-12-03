@@ -10,8 +10,10 @@ import (
 )
 
 // OpenSession authenticates a shim's session stream for an active member of an open
-// conversation, without creating a store for an unknown workspace.
+// conversation in the store that holds its token, without creating a store for an
+// unknown workspace.
 func (handler *Handler) OpenSession(ctx context.Context, request *wire.Session, _ time.Time) (core.WaitStart, error) {
+	handler.routeRequest(ctx, request)
 	if !handler.stores.Exists(request.Workspace) {
 		return core.WaitStart{}, reject(invalidToken)
 	}
@@ -36,8 +38,10 @@ func (handler *Handler) OpenSession(ctx context.Context, request *wire.Session, 
 	return start, err
 }
 
-// ResolveMemberPing authorizes a lead or co-lead ping and loads the target participant.
+// ResolveMemberPing authorizes a lead or co-lead ping in the store that holds its token
+// and loads the target participant.
 func (handler *Handler) ResolveMemberPing(ctx context.Context, request *wire.Ping, now time.Time) (core.PingTarget, error) {
+	handler.routeRequest(ctx, request)
 	unix := now.Unix()
 	if !handler.stores.Exists(request.Workspace) {
 		return core.PingTarget{}, reject(invalidToken)
@@ -58,13 +62,15 @@ func (handler *Handler) ResolveMemberPing(ctx context.Context, request *wire.Pin
 	return target, err
 }
 
-// ResolveOperatorPing authorizes a human operator ping and loads the target participant.
+// ResolveOperatorPing authorizes a human operator ping in the store that holds the
+// conversation and loads the target participant.
 func (handler *Handler) ResolveOperatorPing(ctx context.Context, request *wire.OperatorPing, now time.Time) (core.PingTarget, error) {
 	unix := now.Unix()
 	workspace, err := handler.checkoutWorkspace(request.Directory)
 	if err != nil {
 		return core.PingTarget{}, err
 	}
+	workspace = handler.locate(ctx, conversationID, request.Conversation, workspace)
 	if !handler.stores.Exists(workspace) {
 		return core.PingTarget{}, reject(unknownConversation)
 	}

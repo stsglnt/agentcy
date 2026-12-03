@@ -17,7 +17,7 @@ import (
 // mcpProtocolVersion is the revision the benchmark client asks for in initialize.
 const mcpProtocolVersion = "2025-11-25"
 
-// shimProcess is one shim started as `AGENTCY_BIN --workspace DIR`, spoken to with
+// shimProcess is one shim started as `AGENTCY_BIN` in the benchmark folder, spoken to with
 // newline-delimited JSON-RPC over its standard input and output.
 type shimProcess struct {
 	session *session
@@ -41,7 +41,8 @@ type rpcMessage struct {
 
 // startShim starts a shim for the benchmark workspace. Its standard error is discarded.
 func startShim(s *session) (*shimProcess, error) {
-	command := exec.Command(s.cfg.shimPath, "--workspace", s.workspace)
+	command := exec.Command(s.cfg.shimPath)
+	command.Dir = s.workspace
 	command.Env = s.processEnvironment()
 	stdin, err := command.StdinPipe()
 	if err != nil {

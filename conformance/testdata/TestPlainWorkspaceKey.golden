@@ -53,6 +53,7 @@
       {
         "conversation": "<room-1>",
         "title": "Plain workspace",
+        "directory": "<checkout>",
         "open": true,
         "created": "<now>",
         "members": 2,
@@ -86,10 +87,28 @@
   }
 }
 
-== 5. status in another workspace
+== 5. status with another workspace key finds the token's store
 -> {"action": "status", "token": "<token-1>", "workspace": "<workspace-2>"}
 <- {
-  "error": "Invalid participant token"
+  "result": {
+    "open": true,
+    "members": {
+      "Lead": {
+        "role": "lead",
+        "state": "joined",
+        "idle_seconds": "<idle-seconds>"
+      },
+      "Worker": {
+        "role": "worker",
+        "state": "invited"
+      },
+      "Human": {
+        "role": "human",
+        "state": "human"
+      }
+    },
+    "participant": "Lead"
+  }
 }
 
 == 6. list in the other checkout
@@ -130,6 +149,7 @@
       {
         "conversation": "<room-2>",
         "title": "Other",
+        "directory": null,
         "open": true,
         "created": "<now>",
         "members": 2,
@@ -147,6 +167,7 @@
       {
         "conversation": "<room-1>",
         "title": "Plain workspace",
+        "directory": "<checkout>",
         "open": true,
         "created": "<now>",
         "members": 2,

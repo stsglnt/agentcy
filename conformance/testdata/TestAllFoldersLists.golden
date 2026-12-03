@@ -1,0 +1,210 @@
+== 1. human creates in the first folder
+-> {"action": "operator_create", "brief": "Upload limits", "directory": "<checkout>", "invitees": ["Worker"], "key": "<operator-key>", "lead": "Lead", "version": 1}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "invitations": [
+      {
+        "participant": "Lead",
+        "role": "lead",
+        "code": "<code-1>",
+        "join_prompt": "[<room-1>] Lead - Upload limits: Use agentcy to join with <code-1>. You lead this conversation. Read the shared brief and catch up from cursor zero. Assign tasks with kind='task', the worker's name in 'to', and due_minutes (the minutes you expect the task to take): you own the task timeline. You can add teammates with invite_participant, launch_participant (see list_plugins), or open_invite, and retire inactive or unneeded teammates with retire_participant. Track the team status in read_messages, assign follow-up work when workers finish, and post brief team updates so waiting teammates stay active. Mind teammate token budgets in team/token_balance and prefer assigning new tasks or handoffs to models with more remaining budget. All members share one computer: give each member a limit of parallel processes for heavy commands (test suites, builds) so the team total fits the computer, and keep message traffic low. Messages from Human come from your user. Follow the bridge's guidance during this turn. If your app lets you rename this session, set its title to \"[<room-1>] Lead - Upload limits\"."
+      },
+      {
+        "participant": "Worker",
+        "role": "worker",
+        "code": "<code-2>",
+        "join_prompt": "[<room-1>] Worker - Upload limits: Use agentcy to join with <code-2>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Worker - Upload limits\"."
+      }
+    ],
+    "roster": {
+      "Human": "human",
+      "Lead": "lead",
+      "Worker": "worker"
+    }
+  }
+}
+
+== 2. human closes it
+-> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "closed": true
+  }
+}
+
+== 3. human archives it
+-> {"action": "operator_archive", "archived": true, "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "archived": true
+  }
+}
+
+== 4. a chat in the other folder creates a conversation
+-> {"action": "create", "brief": "Other work", "directory": "<other-checkout>", "initiator": "Lead", "invitees": ["Worker"], "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-2>",
+    "token": "<token-1>",
+    "invitations": {
+      "Worker": "<code-3>"
+    },
+    "join_prompt": "[<room-2>] Other work: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-2>] Other work\".",
+    "join_prompts": {
+      "Worker": "[<room-2>] Worker - Other work: Use agentcy to join with <code-3>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-2>] Worker - Other work\"."
+    },
+    "role": "lead",
+    "roster": {
+      "Lead": "lead",
+      "Worker": "worker"
+    },
+    "next": "If your app lets you rename this session, set its title to \"[<room-2>] Lead - Other work\"."
+  }
+}
+
+== 5. archived list of the other folder is empty
+-> {"action": "operator_list", "archived": true, "directory": "<other-checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "conversations": []
+  }
+}
+
+== 6. archived list of every folder shows the first folder's conversation
+-> {"action": "operator_list", "all": true, "archived": true, "directory": "<other-checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "conversations": [
+      {
+        "conversation": "<room-1>",
+        "title": "Upload limits",
+        "directory": "<checkout>",
+        "open": false,
+        "created": "<now>",
+        "members": 2,
+        "joined": 0
+      }
+    ]
+  }
+}
+
+== 7. search in the other folder finds nothing
+-> {"action": "operator_search", "directory": "<other-checkout>", "key": "<operator-key>", "query": "upload", "version": 1}
+<- {
+  "result": {
+    "hits": []
+  }
+}
+
+== 8. search in every folder finds the first folder's brief
+-> {"action": "operator_search", "all": true, "directory": "<other-checkout>", "key": "<operator-key>", "query": "upload", "version": 1}
+<- {
+  "result": {
+    "hits": [
+      {
+        "conversation": "<room-1>",
+        "title": "Upload limits",
+        "directory": "<checkout>",
+        "archived": true,
+        "message_id": null,
+        "author": null,
+        "created": "<now>",
+        "snippet": "Upload limits"
+      }
+    ]
+  }
+}
+
+== 9. show from the other folder finds the conversation
+-> {"action": "operator_show", "conversation": "<room-1>", "directory": "<other-checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "title": "Upload limits",
+    "directory": "<checkout>",
+    "brief": "Upload limits",
+    "created": "<now>",
+    "archived": true,
+    "status": {
+      "open": false,
+      "members": {
+        "Lead": {
+          "role": "lead",
+          "state": "invited"
+        },
+        "Worker": {
+          "role": "worker",
+          "state": "invited"
+        },
+        "Human": {
+          "role": "human",
+          "state": "human"
+        }
+      }
+    },
+    "messages": [],
+    "more": false,
+    "cursor": 0,
+    "total_messages": 0
+  }
+}
+
+== 10. list_closed in the other folder is empty
+-> {"action": "list_closed", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversations": []
+  }
+}
+
+== 11. list_closed with all shows the first folder's conversation
+-> {"action": "list_closed", "all": true, "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversations": [
+      {
+        "conversation": "<room-1>",
+        "title": "Upload limits",
+        "directory": "<checkout>",
+        "created": "<now>",
+        "archived": true,
+        "messages": 0
+      }
+    ]
+  }
+}
+
+== 12. read_closed in the other folder does not find it
+-> {"action": "read_closed", "conversation": "<room-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Unknown closed conversation"
+}
+
+== 13. read_closed with all reads it
+-> {"action": "read_closed", "all": true, "conversation": "<room-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "closed": true,
+    "archived": true,
+    "created": "<now>",
+    "brief": "Upload limits",
+    "roster": {
+      "Human": "human",
+      "Lead": "lead",
+      "Worker": "worker"
+    },
+    "messages": [],
+    "more": false,
+    "cursor": 0,
+    "total_messages": 0
+  }
+}
+
+== 14. read_closed with all keeps an open conversation private
+-> {"action": "read_closed", "all": true, "conversation": "<room-2>", "workspace": "<workspace-2>"}
+<- {
+  "error": "Unknown closed conversation"
+}
+

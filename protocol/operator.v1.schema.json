@@ -260,6 +260,17 @@
           "title": "Title",
           "type": "string"
         },
+        "directory": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Directory"
+        },
         "open": {
           "title": "Open",
           "type": "boolean"
@@ -287,6 +298,7 @@
       "required": [
         "conversation",
         "title",
+        "directory",
         "open",
         "created",
         "members",
@@ -347,6 +359,17 @@
           "title": "Title",
           "type": "string"
         },
+        "directory": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Directory"
+        },
         "brief": {
           "title": "Brief",
           "type": "string"
@@ -400,6 +423,7 @@
       "required": [
         "conversation",
         "title",
+        "directory",
         "brief",
         "created",
         "archived",
@@ -877,7 +901,7 @@
     },
     "ListConversations": {
       "additionalProperties": false,
-      "description": "List the workspace's active or archived conversations, newest first.",
+      "description": "List the active or archived conversations of the checkout's store, or of every store with all, newest first.",
       "properties": {
         "version": {
           "const": 1,
@@ -904,6 +928,11 @@
         "archived": {
           "default": false,
           "title": "Archived",
+          "type": "boolean"
+        },
+        "all": {
+          "default": false,
+          "title": "All",
           "type": "boolean"
         }
       },
@@ -1826,7 +1855,7 @@
     },
     "SearchConversations": {
       "additionalProperties": false,
-      "description": "Find words in the briefs and published messages of every conversation in the workspace.",
+      "description": "Find words in the briefs and published messages of every conversation in the checkout's store, or in every store with all.",
       "properties": {
         "version": {
           "const": 1,
@@ -1855,6 +1884,11 @@
           "minLength": 1,
           "title": "Query",
           "type": "string"
+        },
+        "all": {
+          "default": false,
+          "title": "All",
+          "type": "boolean"
         }
       },
       "required": [
@@ -1878,6 +1912,17 @@
         "title": {
           "title": "Title",
           "type": "string"
+        },
+        "directory": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Directory"
         },
         "archived": {
           "title": "Archived",
@@ -1924,6 +1969,7 @@
       "required": [
         "conversation",
         "title",
+        "directory",
         "archived",
         "message_id",
         "author",
@@ -2512,6 +2558,97 @@
       ],
       "title": "TranscriptMessage",
       "type": "object"
+    },
+    "ListStores": {
+      "additionalProperties": false,
+      "description": "List every store with its project folder, number of conversations, and last activity.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "action": {
+          "const": "operator_stores",
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "key",
+        "action"
+      ],
+      "title": "ListStores",
+      "type": "object"
+    },
+    "StoreList": {
+      "additionalProperties": false,
+      "description": "Every store, the most recently active first.",
+      "properties": {
+        "stores": {
+          "items": {
+            "$ref": "#/$defs/StoreSummary"
+          },
+          "title": "Stores",
+          "type": "array"
+        }
+      },
+      "required": [
+        "stores"
+      ],
+      "title": "StoreList",
+      "type": "object"
+    },
+    "StoreSummary": {
+      "additionalProperties": false,
+      "description": "Summarize one store: its key, the project folder of its newest conversation that has one, its number of conversations, and the time of its newest message or conversation.",
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "directory": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Directory"
+        },
+        "conversations": {
+          "title": "Conversations",
+          "type": "integer"
+        },
+        "last_activity": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Activity"
+        }
+      },
+      "required": [
+        "key",
+        "directory",
+        "conversations",
+        "last_activity"
+      ],
+      "title": "StoreSummary",
+      "type": "object"
     }
   },
   "title": "agentcy operator protocol v1",
@@ -2569,6 +2706,9 @@
     },
     {
       "$ref": "#/$defs/SetMemberBudget"
+    },
+    {
+      "$ref": "#/$defs/ListStores"
     }
   ]
 }
