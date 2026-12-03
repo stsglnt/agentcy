@@ -3043,3 +3043,20 @@ func TestWaitingTaskAtMinimumPanelWidthFitsAndKeepsClickRows(t *testing.T) {
 		t.Fatalf("expected the task state wrapped onto its own lines:\n%s", text)
 	}
 }
+
+func TestCopyJoinPromptButtonFitsNarrowTeamPanel(t *testing.T) {
+	m := archivedTeamModel(t)
+	m.chat.view.Status.Open = true
+	member := MemberStatus{Role: "worker", State: "invited"}
+
+	narrow := m.memberBlock("Worker", member, "", minSideWidth)
+	assertLinesFit(t, narrow, minSideWidth)
+	if !strings.Contains(ansi.Strip(strings.Join(narrow, "\n")), "Copy prompt") {
+		t.Fatalf("expected the short copy label at %d columns:\n%s", minSideWidth, ansi.Strip(strings.Join(narrow, "\n")))
+	}
+
+	wide := ansi.Strip(strings.Join(m.memberBlock("Worker", member, "", teamWidth), "\n"))
+	if !strings.Contains(wide, "Copy join prompt") {
+		t.Fatalf("expected the full copy label at %d columns:\n%s", teamWidth, wide)
+	}
+}

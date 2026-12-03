@@ -2172,6 +2172,17 @@ func prefixMemberHeader(glyph string, header []string) []string {
 	return lines
 }
 
+// copyPromptButton draws an invited member's copy button with a label that fits a team
+// panel of width columns, and returns where the button is.
+func (m model) copyPromptButton(name string, width int) (string, []span) {
+	label := "Copy join prompt"
+	// The button line has a three-column indent and one column of padding on each side.
+	if ansi.StringWidth(label)+5 > width {
+		label = "Copy prompt"
+	}
+	return m.buttons(button{id: "copy:" + name, label: label})
+}
+
 // memberBlock renders one member's lines with selection or hover highlight.
 func (m model) memberBlock(name string, member MemberStatus, selected string, width int) []string {
 	chatOpen := !m.chat.loaded || m.chat.view.Status.Open
@@ -2187,7 +2198,7 @@ func (m model) memberBlock(name string, member MemberStatus, selected string, wi
 		block = append(block, "  "+usageLine)
 	}
 	if chatOpen && member.State == "invited" && member.LaunchState == "" {
-		copyButton, _ := m.buttons(button{id: "copy:" + name, label: "Copy join prompt"})
+		copyButton, _ := m.copyPromptButton(name, width)
 		block = append(block, "  "+copyButton)
 	}
 	switch {

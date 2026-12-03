@@ -96,7 +96,7 @@ func (m model) zones() []zone {
 		teamStart := centerStart + center + 1
 		for _, row := range m.teamRows() {
 			if row.copyRow >= 0 {
-				_, spans := m.buttons(button{id: "copy:" + row.name, label: "Copy join prompt"})
+				_, spans := m.copyPromptButton(row.name, team)
 				zones = append(zones, place(spans, teamStart+3, 1+row.copyRow)...)
 			}
 		}
