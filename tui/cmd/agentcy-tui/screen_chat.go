@@ -11,6 +11,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/witseko/agentcy/internal/wire"
@@ -2104,28 +2105,39 @@ func memberProviderModel(name string, member MemberStatus) string {
 	return inferProviderModelFromName(name)
 }
 
-// memberUsageLine formats one compact budget or token-spend line for the team panel.
-func memberUsageLine(usage *MemberUsage) string {
-	if usage == nil {
-		return ""
-	}
+// memberUsageText returns a member's budget or token-spend detail and the style to draw it in.
+func memberUsageText(usage *MemberUsage) (string, lipgloss.Style) {
 	if usage.UsedPercent != nil && usage.RemainingTokens != nil {
 		bar := usageBar(*usage.UsedPercent)
 		text := fmt.Sprintf("%s %.0f%% · %s left", bar, *usage.UsedPercent, formatTokens(*usage.RemainingTokens))
 		if usage.Status == "warning" || usage.Status == "exhausted" {
-			return warnStyle.Render(text)
+			return text, warnStyle
 		}
-		return okStyle.Render(text)
+		return text, okStyle
 	}
 	if usage.ActualTokens == nil {
-		return dimStyle.Render(fmt.Sprintf("%s tok est", formatTokens(usage.EstimatedTokens)))
+		return fmt.Sprintf("%s tok est", formatTokens(usage.EstimatedTokens)), dimStyle
 	}
 	text := formatTokens(*usage.ActualTokens) + " tok"
 	if cached := usage.CacheReadTokens + usage.CacheCreationTokens; cached > 0 {
-		text += " · " + formatTokens(cached) + " cached"
+		text += detailSeparator + formatTokens(cached) + " cached"
 	}
-	text += " · est " + formatTokens(usage.EstimatedTokens)
-	return dimStyle.Render(text)
+	text += detailSeparator + "est " + formatTokens(usage.EstimatedTokens)
+	return text, dimStyle
+}
+
+// memberUsageLines formats a member's budget or token spend for the team panel, wrapped to
+// width columns. It returns no lines for a member without usage.
+func memberUsageLines(usage *MemberUsage, width int) []string {
+	if usage == nil {
+		return nil
+	}
+	text, style := memberUsageText(usage)
+	lines := wrapDetail(text, width)
+	for index, line := range lines {
+		lines[index] = style.Render(line)
+	}
+	return lines
 }
 
 // conversationUsageLines formats the whole chat's token spend for the team panel footer.
@@ -2202,7 +2214,7 @@ func (m model) memberBlock(name string, member MemberStatus, selected string, wi
 	for _, part := range wrapDetail(detail, width-memberDetailIndent) {
 		block = append(block, "  "+dimStyle.Render(part))
 	}
-	if usageLine := memberUsageLine(member.Usage); usageLine != "" {
+	for _, usageLine := range memberUsageLines(member.Usage, width-memberDetailIndent) {
 		block = append(block, "  "+usageLine)
 	}
 	if chatOpen && member.State == "invited" && member.LaunchState == "" {
@@ -2390,9 +2402,7 @@ func (m model) teamLayout() ([]teamRow, int) {
 			if memberProviderModel(name, member) != "" {
 				size++
 			}
-			if member.Usage != nil {
-				size++
-			}
+			size += len(memberUsageLines(member.Usage, m.teamCols-memberDetailIndent))
 			row := teamRow{name: name, top: top, size: size, copyRow: -1}
 			if chatOpen && member.State == "invited" && member.LaunchState == "" {
 				row.copyRow = top + size
