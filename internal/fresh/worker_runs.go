@@ -143,10 +143,10 @@ func (worker *Worker) pollStoppingRun(ctx context.Context, run Run, result RunRe
 	now := worker.now()
 	graceDeadline := time.Unix(run.Deadline, 0).Add(worker.timing.CancelDeadlineGrace)
 	if !now.Before(graceDeadline) {
-		return worker.record(ctx, run, StateUnknown, RunResult{})
+		return worker.record(ctx, run, StateUnknown, usageOf(result))
 	}
 	if result.State != run.State {
-		if err := worker.record(ctx, run, result.State, RunResult{ExitCode: result.ExitCode}); err != nil {
+		if err := worker.record(ctx, run, result.State, usageAndExit(result)); err != nil {
 			return err
 		}
 	}
@@ -154,6 +154,21 @@ func (worker *Worker) pollStoppingRun(ctx context.Context, run Run, result RunRe
 	worker.state.retries[run.ID] = retry{operation: ToolCancel, nextAttempt: now.Add(worker.timing.CancelPoll)}
 	worker.state.mutex.Unlock()
 	return nil
+}
+
+// usageOf keeps only the token counts of a result.
+func usageOf(result RunResult) RunResult {
+	return RunResult{
+		InputTokens: result.InputTokens, OutputTokens: result.OutputTokens,
+		CacheReadTokens: result.CacheReadTokens, CacheCreationTokens: result.CacheCreationTokens,
+	}
+}
+
+// usageAndExit keeps the token counts and exit code of a result.
+func usageAndExit(result RunResult) RunResult {
+	kept := usageOf(result)
+	kept.ExitCode = result.ExitCode
+	return kept
 }
 
 // reconcileUnconfirmed retries a check of provider work that may have started

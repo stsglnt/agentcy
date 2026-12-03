@@ -1,0 +1,201 @@
+package shim
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/witseko/agentcy/internal/wire"
+)
+
+const (
+	captureSession = "11111111-2222-3333-4444-555555555555"
+	captureToken   = "member-token"
+)
+
+// captureHarness is a usage capture on a fake core, a fixed clock and a temporary Claude
+// session file. Captures run inline.
+type captureHarness struct {
+	t       *testing.T
+	core    *fakeCore
+	capture *usageCapture
+	now     time.Time
+	file    string
+}
+
+func newCaptureHarness(t *testing.T) *captureHarness {
+	t.Helper()
+	directory := t.TempDir()
+	project := filepath.Join(directory, "projects", "-work")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	harness := &captureHarness{t: t, core: &fakeCore{}, now: time.Unix(1_800_000_000, 0),
+		file: filepath.Join(project, captureSession+".jsonl")}
+	environ := []string{"CLAUDE_CONFIG_DIR=" + directory, "CLAUDE_CODE_SESSION_ID=" + captureSession}
+	harness.capture = newUsageCapture(testWorkspace, harness.core, environ, false)
+	harness.capture.now = func() time.Time { return harness.now }
+	harness.capture.start = func(work func()) { work() }
+	return harness
+}
+
+// respond appends one model response with the given output tokens to the session file.
+func (harness *captureHarness) respond(messageID string, output int) {
+	harness.t.Helper()
+	line := fmt.Sprintf(`{"type":"assistant","sessionId":%q,"message":{"id":%q,"usage":{"input_tokens":3,`+
+		`"cache_creation_input_tokens":20,"cache_read_input_tokens":100,"output_tokens":%d}}}`+"\n",
+		captureSession, messageID, output)
+	file, err := os.OpenFile(harness.file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		harness.t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := file.WriteString(line); err != nil {
+		harness.t.Fatal(err)
+	}
+}
+
+// reports returns the usage reports the core received.
+func (harness *captureHarness) reports() []*wire.ReportUsage {
+	harness.core.mutex.Lock()
+	defer harness.core.mutex.Unlock()
+	var reports []*wire.ReportUsage
+	for _, request := range harness.core.requests {
+		if report, ok := request.(*wire.ReportUsage); ok {
+			reports = append(reports, report)
+		}
+	}
+	return reports
+}
+
+func TestUsageCaptureReportsTheHostSession(t *testing.T) {
+	harness := newCaptureHarness(t)
+	harness.respond("msg_a", 7)
+	harness.capture.touch(nil, captureToken)
+	reports := harness.reports()
+	if len(reports) != 1 {
+		t.Fatalf("the core received %d reports, want 1", len(reports))
+	}
+	report := reports[0]
+	if report.Token != captureToken || report.Workspace != testWorkspace {
+		t.Errorf("the report is for another member: %+v", report)
+	}
+	if report.InputTokens != 3 || report.OutputTokens != 7 || report.CacheReadTokens != 100 || report.CacheCreationTokens != 20 {
+		t.Errorf("the report has other counts: %+v", report)
+	}
+	if report.Session == nil || !strings.HasPrefix(*report.Session, "claude-") || strings.Contains(*report.Session, captureSession[:8]) {
+		t.Errorf("the report has no digest session name: %v", report.Session)
+	}
+}
+
+func TestUsageCaptureRunsOncePerIntervalAndOnlyForNewCounts(t *testing.T) {
+	harness := newCaptureHarness(t)
+	harness.respond("msg_a", 7)
+	harness.capture.touch(nil, captureToken)
+
+	harness.respond("msg_b", 5)
+	harness.now = harness.now.Add(usageCaptureInterval - time.Second)
+	harness.capture.touch(nil, captureToken)
+	if count := len(harness.reports()); count != 1 {
+		t.Fatalf("a capture ran inside the interval: %d reports", count)
+	}
+	harness.capture.touch(nil, "other-token")
+	if count := len(harness.reports()); count != 2 {
+		t.Fatalf("another member's capture was held back: %d reports", count)
+	}
+
+	harness.now = harness.now.Add(time.Second)
+	harness.capture.touch(nil, captureToken)
+	reports := harness.reports()
+	if len(reports) != 3 || reports[2].OutputTokens != 12 {
+		t.Fatalf("the capture after the interval did not report the new total: %d reports", len(reports))
+	}
+
+	harness.now = harness.now.Add(usageCaptureInterval)
+	harness.capture.touch(nil, captureToken)
+	if count := len(harness.reports()); count != 3 {
+		t.Fatalf("unchanged counts were reported again: %d reports", count)
+	}
+}
+
+func TestUsageCaptureSkipsWithoutASessionFileOrToken(t *testing.T) {
+	harness := newCaptureHarness(t)
+	harness.capture.touch(nil, captureToken)
+	harness.respond("msg_a", 7)
+	harness.capture.touch(nil, "")
+	if count := len(harness.reports()); count != 0 {
+		t.Fatalf("the core received %d reports, want 0", count)
+	}
+}
+
+func TestUsageCaptureIsOffOverHTTPAndWithoutAHost(t *testing.T) {
+	if capture := newUsageCapture(testWorkspace, &fakeCore{}, []string{"CLAUDE_CODE_SESSION_ID=" + captureSession, "HOME=/home/user"}, true); capture != nil {
+		t.Error("a capture was built over HTTP")
+	}
+	core := &fakeCore{}
+	capture := newUsageCapture(testWorkspace, core, []string{"HOME=/home/user"}, false)
+	capture.start = func(work func()) { work() }
+	capture.touch(nil, captureToken)
+	if len(core.actions()) != 0 {
+		t.Error("a capture ran without a host session")
+	}
+}
+
+// The model's own report takes the capture's session name, also over a name it sent.
+func TestReportUsageTakesTheCaptureSessionName(t *testing.T) {
+	harness := newCaptureHarness(t)
+	shim := &shimServer{workspace: testWorkspace, core: harness.core, usage: harness.capture}
+	arguments, err := wire.Parse([]byte(`{"token":"member-token","input_tokens":10,"output_tokens":5,"session":"mine"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := shim.reportUsage(toolCall{ctx: context.Background(), tool: "report_usage", arguments: arguments}); err != nil {
+		t.Fatal(err)
+	}
+	harness.respond("msg_a", 7)
+	harness.capture.touch(nil, captureToken)
+	reports := harness.reports()
+	if len(reports) != 2 || reports[0].Session == nil || reports[1].Session == nil || *reports[0].Session != *reports[1].Session {
+		t.Fatalf("the model's report and the capture use different session names")
+	}
+
+	shim.usage = nil
+	if _, err := shim.reportUsage(toolCall{ctx: context.Background(), tool: "report_usage", arguments: arguments}); err != nil {
+		t.Fatal(err)
+	}
+	if last := harness.reports()[2]; last.Session == nil || *last.Session != "mine" {
+		t.Errorf("without capture the sent session name was not kept: %v", last.Session)
+	}
+}
+
+// A Codex session is found through the meta of the tool call.
+func TestUsageCaptureReadsTheCodexSessionFromTheCallMeta(t *testing.T) {
+	directory := t.TempDir()
+	day := filepath.Join(directory, "sessions", "2026", "12", "03")
+	if err := os.MkdirAll(day, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":` +
+		`{"input_tokens":100,"cached_input_tokens":60,"cache_write_input_tokens":0,"output_tokens":9}}}}` + "\n"
+	if err := os.WriteFile(filepath.Join(day, "rollout-2026-12-03T22-53-28-"+captureSession+".jsonl"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	core := &fakeCore{}
+	capture := newUsageCapture(testWorkspace, core, []string{"CODEX_HOME=" + directory}, false)
+	capture.start = func(work func()) { work() }
+	request := &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Meta: mcp.Meta{"sessionId": captureSession}}}
+	capture.touch(request, captureToken)
+	if len(core.requests) != 1 {
+		t.Fatalf("the core received %d reports, want 1", len(core.requests))
+	}
+	report := core.requests[0].(*wire.ReportUsage)
+	if report.InputTokens != 40 || report.CacheReadTokens != 60 || report.OutputTokens != 9 || !strings.HasPrefix(*report.Session, "codex-") {
+		t.Errorf("the Codex report is wrong: %+v", report)
+	}
+}

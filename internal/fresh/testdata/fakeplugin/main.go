@@ -94,6 +94,9 @@ func answer(mode string, id, tool any) {
 		reply(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"structuredContent": map[string]any{"state": "secret-reply-text"}}})
 	default:
 		content := map[string]any{"state": "running", "exit_code": nil}
+		if mode == "usage" {
+			content = map[string]any{"state": "finished", "input_tokens": 1, "output_tokens": 2, "cache_read_tokens": 3, "cache_creation_tokens": 4}
+		}
 		if tool == "capabilities" {
 			content = map[string]any{"version": 1, "token_cap": mode == "token-cap"}
 		}

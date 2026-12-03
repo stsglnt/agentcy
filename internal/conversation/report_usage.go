@@ -19,12 +19,28 @@ func recordReportedUsage(ctx context.Context, tx *sql.Tx, book *usageBook, membe
 	}
 	snapshot, err := tokens.RecordExact(ctx, tx, member.Room, member.ID, tokens.ExactUsage{
 		InputTokens: request.InputTokens, OutputTokens: request.OutputTokens,
-		Source: tokens.SourceReported, Model: request.Model,
+		CacheReadTokens: request.CacheReadTokens, CacheCreationTokens: request.CacheCreationTokens,
+		Source: tokens.SourceReported, Session: usageSession(member, request.Session), Model: request.Model,
 	}, now)
 	if err != nil {
 		return err
 	}
 	return book.sync(ctx, request.Workspace, snapshot)
+}
+
+// usageSession names the usage session a report belongs to. A caller-supplied name gets
+// the "agent:" prefix so it cannot collide with the core's own keys. Without one, the key
+// comes from the member's token hash, which changes on every join, so a reinvited agent
+// that restarts its count from zero adds to the slot instead of replacing it.
+func usageSession(member *participant, session *string) string {
+	if session != nil {
+		return "agent:" + *session
+	}
+	hash := member.TokenHash.String
+	if len(hash) > 16 {
+		hash = hash[:16]
+	}
+	return "join:" + hash
 }
 
 // reportUsageSummary builds the report_usage response from a committed status snapshot

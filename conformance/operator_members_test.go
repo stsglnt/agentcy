@@ -69,7 +69,7 @@ func TestOperatorTasksAndDeprecation(t *testing.T) {
 	s.operator("tasks of an unknown conversation", "operator_tasks", fields{"conversation": "0123456789abcdef01234567"})
 }
 
-// From test_token_usage.py: reported usage supersedes estimates, the human binds models and
+// From test_token_usage.py: reported usage adds up per session, the human binds models and
 // budgets, and invalid usage reports are refused. No tokens.json is configured.
 func TestTokenUsageAndBudgets(t *testing.T) {
 	s := newScenario(t)
@@ -91,6 +91,10 @@ func TestTokenUsageAndBudgets(t *testing.T) {
 	s.member("negative tokens fail validation", "report_usage", fields{"token": worker, "input_tokens": -1, "output_tokens": 10})
 	s.member("a model with spaces fails validation", "report_usage", fields{"token": worker, "input_tokens": 1, "output_tokens": 1, "model": "bad model name"})
 	s.member("more than a billion tokens fails validation", "report_usage", fields{"token": worker, "input_tokens": 1000000001, "output_tokens": 0})
+	s.member("worker reports cache tokens", "report_usage", fields{"token": worker, "input_tokens": 14000, "output_tokens": 3500, "cache_read_tokens": 400000, "cache_creation_tokens": 20000})
+	s.member("a lower report in the same session keeps the total", "report_usage", fields{"token": worker, "input_tokens": 100, "output_tokens": 50})
+	s.member("a second session adds to the slot", "report_usage", fields{"token": worker, "input_tokens": 2000, "output_tokens": 500, "cache_read_tokens": 30000, "session": "after-compaction"})
+	s.member("a session with spaces fails validation", "report_usage", fields{"token": worker, "input_tokens": 1, "output_tokens": 1, "session": "bad session"})
 	s.member("lead status with usage and balance", "status", fields{"token": lead})
 	s.operator("show with token usage", "operator_show", fields{"conversation": conversation, "after": 100})
 	s.member("lead retires the worker", "retire", fields{"token": lead, "name": "Worker"})

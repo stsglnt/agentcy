@@ -294,19 +294,21 @@ type TaskList struct {
 
 // MemberUsage reports one member's token spend and remaining budget.
 type MemberUsage struct {
-	Model              string   `json:"model,omitempty"`
-	ConversationTokens int64    `json:"conversation_tokens"`
-	InputTokens        int64    `json:"input_tokens"`
-	OutputTokens       int64    `json:"output_tokens"`
-	ModelTokensUsed    int64    `json:"model_tokens_used"`
-	EstimatedTokens    int64    `json:"estimated_tokens"`
-	ActualTokens       *int64   `json:"actual_tokens,omitempty"`
-	Source             string   `json:"source"`
-	InitialTokens      *int64   `json:"initial_tokens,omitempty"`
-	RemainingTokens    *int64   `json:"remaining_tokens,omitempty"`
-	UsedPercent        *float64 `json:"used_percent,omitempty"`
-	RemainingPercent   *float64 `json:"remaining_percent,omitempty"`
-	Status             string   `json:"status,omitempty"`
+	Model               string   `json:"model,omitempty"`
+	ConversationTokens  int64    `json:"conversation_tokens"`
+	InputTokens         int64    `json:"input_tokens"`
+	OutputTokens        int64    `json:"output_tokens"`
+	CacheReadTokens     int64    `json:"cache_read_tokens,omitempty"`
+	CacheCreationTokens int64    `json:"cache_creation_tokens,omitempty"`
+	ModelTokensUsed     int64    `json:"model_tokens_used"`
+	EstimatedTokens     int64    `json:"estimated_tokens"`
+	ActualTokens        *int64   `json:"actual_tokens,omitempty"`
+	Source              string   `json:"source"`
+	InitialTokens       *int64   `json:"initial_tokens,omitempty"`
+	RemainingTokens     *int64   `json:"remaining_tokens,omitempty"`
+	UsedPercent         *float64 `json:"used_percent,omitempty"`
+	RemainingPercent    *float64 `json:"remaining_percent,omitempty"`
+	Status              string   `json:"status,omitempty"`
 }
 
 // TokenBalance summarizes whether active models are spending evenly against their budgets.
@@ -325,6 +327,7 @@ type ConversationUsage struct {
 	EstimatedTokens  int64 `json:"estimated_tokens"`
 	ActualMembers    int64 `json:"actual_members"`
 	EstimatedMembers int64 `json:"estimated_members"`
+	CachedTokens     int64 `json:"cached_tokens,omitempty"`
 }
 
 // MemberStatus reports one member's role, state, launch state, open tasks and usage.

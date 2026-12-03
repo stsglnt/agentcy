@@ -1838,6 +1838,43 @@ func TestTeamViewShowsActualAndEstimatedTokensAndChatTotal(t *testing.T) {
 	}
 }
 
+func TestTeamViewShowsCachedTokens(t *testing.T) {
+	claudeActual := int64(1200000)
+	fake := &fakeOperator{
+		view: ConversationView{
+			Conversation: testConversation,
+			Brief:        "Track cache spend",
+			Status: ConversationStatus{
+				Open: true,
+				Members: map[string]MemberStatus{
+					"Claude": {Role: "lead", State: "replied", Usage: &MemberUsage{
+						ConversationTokens: 2200000, EstimatedTokens: 3100, ActualTokens: &claudeActual, Source: "reported",
+						CacheReadTokens: 900000, CacheCreationTokens: 100000,
+					}},
+					"Human": {Role: "human", State: "human"},
+				},
+				TokenUsage: &ConversationUsage{
+					TotalTokens: 5200000, ActualTokens: 5200000, ActualMembers: 1, CachedTokens: 4100000,
+				},
+			},
+		},
+	}
+	m := sized(newModel(fake, "/work"), 140, 30)
+	next, cmd := m.openChat(testConversation)
+	m = drive(t, next.(model), cmd)
+
+	panel := ansi.Strip(strings.Join(m.teamView(48, 28), "\n"))
+	for _, want := range []string{
+		"1.2M tok · 1.0M cached · est 3.1k",
+		"CHAT TOKENS 5.2M",
+		"5.2M actual · 4.1M cached",
+	} {
+		if !strings.Contains(panel, want) {
+			t.Fatalf("expected %q in team panel:\n%s", want, panel)
+		}
+	}
+}
+
 func TestBudgetSlashCommandSendsOperatorSetMemberBudget(t *testing.T) {
 	fake := &fakeOperator{}
 	m := chatModel(t, fake)

@@ -140,3 +140,28 @@ func TestClaimTaskDecodeAndValidation(t *testing.T) {
 		}
 	}
 }
+
+// report_usage accepts the cache and session fields, and a request without them encodes as before.
+func TestReportUsageAdditiveFields(t *testing.T) {
+	prefix := `{"workspace":"` + testIsolatedWorkspace + `","action":"report_usage","token":"tok","input_tokens":1,"output_tokens":2`
+	request, err := DecodeRequest([]byte(prefix + `,"cache_read_tokens":30,"cache_creation_tokens":4,"session":"s-1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	usage := request.(*ReportUsage)
+	if usage.CacheReadTokens != 30 || usage.CacheCreationTokens != 4 || usage.Session == nil || *usage.Session != "s-1" {
+		t.Fatalf("unexpected request: %+v", usage)
+	}
+	request, err = DecodeRequest([]byte(prefix + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if encoded := Encode(request).Compact(); strings.Contains(encoded, "cache_") || strings.Contains(encoded, "session") {
+		t.Fatalf("old request should encode without the new fields, got %s", encoded)
+	}
+	for _, bad := range []string{`,"session":""`, `,"session":"a b"`, `,"cache_read_tokens":-1`, `,"cache_creation_tokens":1000000001`} {
+		if _, err := DecodeRequest([]byte(prefix + bad + `}`)); err == nil {
+			t.Fatalf("expected %s to be rejected", bad)
+		}
+	}
+}

@@ -49,6 +49,31 @@ func TestMainShimPoolTaskAndIsolatedArgumentsForwardCleanly(t *testing.T) {
 	}
 }
 
+// report_usage forwards the cache counts and the session, and still accepts the old arguments.
+func TestReportUsageForwardsCacheCountsAndSession(t *testing.T) {
+	core := &fakeCore{answers: map[string]string{"report_usage": `{"participant":"W"}`}}
+	client := connectRaw(t, newTestServer(t, core), true, `{}`)
+	res, rpcErr := client.call("tools/call", `{"name":"report_usage","arguments":{"token":"tok","input_tokens":1,"output_tokens":2,"cache_read_tokens":30,"cache_creation_tokens":4,"session":"s-1"}}`)
+	if rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	if _, isErr := toolText(t, res); isErr {
+		t.Fatalf("report_usage failed: %s", res)
+	}
+	full := core.requests[0].(*wire.ReportUsage)
+	if full.CacheReadTokens != 30 || full.CacheCreationTokens != 4 || full.Session == nil || *full.Session != "s-1" {
+		t.Fatalf("unexpected ReportUsage: %+v", full)
+	}
+	res, _ = client.call("tools/call", `{"name":"report_usage","arguments":{"token":"tok","input_tokens":1,"output_tokens":2}}`)
+	if _, isErr := toolText(t, res); isErr {
+		t.Fatalf("old-style report_usage failed: %s", res)
+	}
+	old := core.requests[1].(*wire.ReportUsage)
+	if old.CacheReadTokens != 0 || old.CacheCreationTokens != 0 || old.Session != nil {
+		t.Fatalf("unexpected old-style ReportUsage: %+v", old)
+	}
+}
+
 func TestFreshWorkerExposesClaimTaskWithHiddenToken(t *testing.T) {
 	core := &fakeCore{answers: map[string]string{
 		"join":       `{"conversation":"c","token":"secret-fresh-token","brief":"B"}`,

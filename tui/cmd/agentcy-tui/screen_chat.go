@@ -2120,7 +2120,12 @@ func memberUsageLine(usage *MemberUsage) string {
 	if usage.ActualTokens == nil {
 		return dimStyle.Render(fmt.Sprintf("%s tok est", formatTokens(usage.EstimatedTokens)))
 	}
-	return dimStyle.Render(fmt.Sprintf("%s tok · est %s", formatTokens(*usage.ActualTokens), formatTokens(usage.EstimatedTokens)))
+	text := formatTokens(*usage.ActualTokens) + " tok"
+	if cached := usage.CacheReadTokens + usage.CacheCreationTokens; cached > 0 {
+		text += " · " + formatTokens(cached) + " cached"
+	}
+	text += " · est " + formatTokens(usage.EstimatedTokens)
+	return dimStyle.Render(text)
 }
 
 // conversationUsageLines formats the whole chat's token spend for the team panel footer.
@@ -2131,6 +2136,9 @@ func conversationUsageLines(usage *ConversationUsage, width int) []string {
 	detail := fmt.Sprintf("%s actual", formatTokens(usage.ActualTokens))
 	if usage.EstimatedMembers > 0 {
 		detail += fmt.Sprintf(" · %s est (%d unreported)", formatTokens(usage.EstimatedTokens), usage.EstimatedMembers)
+	}
+	if usage.CachedTokens > 0 {
+		detail += detailSeparator + formatTokens(usage.CachedTokens) + " cached"
 	}
 	lines := []string{" " + headStyle.Render("CHAT TOKENS") + " " + formatTokens(usage.TotalTokens)}
 	for _, part := range wrapDetail(detail, width-2) {

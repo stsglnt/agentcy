@@ -64,8 +64,12 @@ type Config struct {
 	// DialSession opens a passive Unix socket connection to core.sock for live presence,
 	// without spawning a new daemon; nil disables background session streams.
 	DialSession SessionDialer
-	// OverHTTP disables presence tracking for stateless MCP requests.
+	// OverHTTP disables presence tracking for stateless MCP requests, and automatic usage
+	// capture.
 	OverHTTP bool
+	// HostEnviron is the environment the host started this shim with. Automatic usage
+	// capture finds the host's session through it.
+	HostEnviron []string
 }
 
 // shimServer holds what the tool handlers and the result shaping share.
@@ -75,6 +79,7 @@ type shimServer struct {
 	core           Exchanger
 	state          *listenState
 	presence       *presenceTracker
+	usage          *usageCapture
 	signer         *requestStateSigner
 	instructions   string
 	serverInfo     wire.Value
@@ -102,6 +107,7 @@ func NewServer(config Config) (*mcp.Server, error) {
 		core:           config.Core,
 		state:          newListenState(true),
 		presence:       newPresenceTracker(config.Workspace, config.DialSession, config.OverHTTP),
+		usage:          newUsageCapture(config.Workspace, config.Core, config.HostEnviron, config.OverHTTP),
 		signer:         signer,
 		instructions:   instructions(),
 		withExtensions: true,
@@ -231,6 +237,7 @@ func (shim *shimServer) toolHandler(name string, function toolFunction) mcp.Tool
 			return textResult("Error executing tool "+name+": "+clientErrorText(err), true), nil
 		}
 		shim.touchPresence(call, result)
+		shim.usage.touch(call.request, memberToken(call, result))
 		if viaCallTool {
 			exchange.value = result
 			exchange.hasValue = true

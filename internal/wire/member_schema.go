@@ -161,6 +161,9 @@ func (request *ReportUsage) schema() requestSchema {
 		&intField{key: "input_tokens", target: &request.InputTokens, limits: CountRange, required: true},
 		&intField{key: "output_tokens", target: &request.OutputTokens, limits: CountRange, required: true},
 		&optionalTextField{key: "model", target: &request.Model, rule: checkModel},
+		&intField{key: "cache_read_tokens", target: &request.CacheReadTokens, limits: CountRange, omitZero: true},
+		&intField{key: "cache_creation_tokens", target: &request.CacheCreationTokens, limits: CountRange, omitZero: true},
+		&omittedNullTextField{optionalTextField{key: "session", target: &request.Session, rule: checkSession}},
 	)}
 }
 
