@@ -297,6 +297,7 @@
 <- {
   "result": {
     "conversation": "<room-2>",
+    "directory": "<checkout>",
     "closed": true,
     "archived": false,
     "created": "<now>",
@@ -415,6 +416,7 @@
 <- {
   "result": {
     "conversation": "<room-2>",
+    "directory": "<checkout>",
     "closed": true,
     "archived": false,
     "created": "<now>",
@@ -510,6 +512,7 @@
 <- {
   "result": {
     "conversation": "<room-2>",
+    "directory": "<checkout>",
     "closed": true,
     "archived": true,
     "created": "<now>",

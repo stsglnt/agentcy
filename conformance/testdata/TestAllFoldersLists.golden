@@ -186,6 +186,7 @@
 <- {
   "result": {
     "conversation": "<room-1>",
+    "directory": "<checkout>",
     "closed": true,
     "archived": true,
     "created": "<now>",

@@ -158,6 +158,7 @@
 <- {
   "result": {
     "conversation": "<room-1>",
+    "directory": "<checkout>",
     "closed": true,
     "archived": false,
     "created": "<now>",

@@ -334,6 +334,7 @@ def test_closed_history_from_another_folder_shows_the_folder(bridge_home: Path) 
                 reader, "read_closed_conversation", conversation=created["conversation"]
             )
             assert record["brief"] == BRIEF
+            assert record["directory"] == os.path.realpath(first)
             assert [message["body"] for message in record["messages"]] == [SUMMARY]
 
     asyncio.run(check())

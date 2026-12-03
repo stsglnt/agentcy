@@ -75,13 +75,14 @@ func boolInteger(value bool) int {
 	return 0
 }
 
-// readClosed returns one page of a closed conversation, with the brief and roster from
-// cursor zero.
+// readClosed returns one page of a closed conversation with its project folder, and with
+// the brief and roster from cursor zero.
 func readClosed(ctx context.Context, tx *sql.Tx, conversation string, after int64) (wire.Value, error) {
 	var brief string
 	var created sql.NullInt64
 	var archived bool
-	err := tx.QueryRowContext(ctx, "SELECT conversation.brief, conversation.created, conversation.archived \nFROM conversation \nWHERE conversation.id = ? AND conversation.open = ?", conversation, 0).Scan(&brief, &created, &archived)
+	var directory sql.NullString
+	err := tx.QueryRowContext(ctx, "SELECT conversation.brief, conversation.created, conversation.archived, conversation.directory \nFROM conversation \nWHERE conversation.id = ? AND conversation.open = ?", conversation, 0).Scan(&brief, &created, &archived, &directory)
 	if errors.Is(err, sql.ErrNoRows) {
 		return wire.Value{}, reject(unknownClosed)
 	}
@@ -90,6 +91,7 @@ func readClosed(ctx context.Context, tx *sql.Tx, conversation string, after int6
 	}
 	result := wire.NewObject()
 	result.Set("conversation", wire.TextValue(conversation))
+	result.Set("directory", nullableText(directory))
 	result.Set("closed", wire.BoolValue(true))
 	result.Set("archived", wire.BoolValue(archived))
 	result.Set("created", nullableInt(created))

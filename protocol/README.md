@@ -179,7 +179,7 @@ conversation recorded at create. A conversation without one cannot launch worker
 
 `list_closed` and `read_closed` accept optional `all` (bool, default `false`). With `all: true`,
 `list_closed` lists the closed conversations of every store, newest first, up to 100 in all, and
-`read_closed` finds the conversation in any store. List entries carry `directory`. The stdio shim
+`read_closed` finds the conversation in any store. List entries and the `read_closed` result carry `directory`. The stdio shim
 sets `all`. The HTTP bridge does not, so a remote chat reads only the closed conversations of the
 bridge's own store.
 

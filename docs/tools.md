@@ -21,7 +21,7 @@ The bridge gives each connected chat these tools.
 | `close_conversation` | Close the conversation with an optional final summary (only when explicitly asked). Leads and co-leads only. A host with elicitation asks the user to confirm first. |
 | `reopen_conversation` | Reopen a closed conversation with an optional note (unarchiving it if archived). Leads and co-leads only. |
 | `list_closed_conversations` | List the closed conversations on this computer with their project folders, newest first. Filter by archived or not archived. Any chat, no token. Over the HTTP bridge, only the bridge's own project folder. |
-| `read_closed_conversation` | Read the brief, roster, and messages of a closed or archived conversation from any project folder on this computer. Any chat, no token. Over the HTTP bridge, only the bridge's own project folder. |
+| `read_closed_conversation` | Read the project folder, brief, roster, and messages of a closed or archived conversation from any project folder on this computer. Any chat, no token. Over the HTTP bridge, only the bridge's own project folder. |
 
 ## Skills
 
