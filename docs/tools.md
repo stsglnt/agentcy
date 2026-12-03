@@ -9,7 +9,7 @@ The bridge gives each connected chat these tools.
 | `open_invite` | Enable, rotate, or disable one reusable join code for the whole conversation. Leads and co-leads only. |
 | `join_conversation` | Redeem a join code. Returns the brief, your role, and a private participant token. |
 | `post_message` | Share findings, ask a peer a question, or update a task. A retry with the same submission ID records one message. |
-| `report_usage` | Report your exact cumulative input and output tokens. Replaces the bridge estimate for your slot. |
+| `report_usage` | Report your exact cumulative token counts for the current session. `input_tokens` is uncached input. `cache_read_tokens` and `cache_creation_tokens` are optional. An optional `session` names the session (1 to 128 characters); without it, each join is one session. Reports add up per session, a lower report never reduces the total, and the slot total is the sum of its sessions. Counts above 1,000,000,000 are rejected. The slot shows the larger of this total and the bridge estimate. |
 | `read_messages` | Read messages after your cursor. A one-time read from cursor zero includes the brief and roster. A waiting read can wait up to 45 seconds and tells the chat how to continue. When woken by an out-of-band ping, the page carries `pinged: true` and skips the settle window. |
 | `conversation_status` | See who has joined, fresh worker launch states, live `listening` and `connected` presence flags for open conversations, and which tasks are still open. |
 | `list_plugins` | List the configured fresh-run plugins and their models. Leads and co-leads only. |

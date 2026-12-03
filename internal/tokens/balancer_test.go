@@ -27,8 +27,17 @@ func reported(model, source string, input, output int64) SlotUsage {
 	total := input + output
 	return SlotUsage{
 		Model: text(model), InputTokens: input, OutputTokens: output, ConversationTokens: total,
-		Source: source, ActualTokens: &total, HasUsage: true,
+		Source: source, ActualTokens: &total, HasUsage: true, HasExact: true,
 	}
+}
+
+// cachedReport is a slot whose effective exact usage includes cache tokens.
+func cachedReport(model string, input, output, cacheRead, cacheCreation int64) SlotUsage {
+	slot := reported(model, SourceReported, input, output)
+	slot.CacheReadTokens, slot.CacheCreationTokens = cacheRead, cacheCreation
+	total := input + output + cacheRead + cacheCreation
+	slot.ConversationTokens, slot.ActualTokens = total, &total
+	return slot
 }
 
 // balanceMember builds a status member for the balancer.
@@ -141,6 +150,38 @@ func TestSumConversationUsage(t *testing.T) {
 	}
 	if total := SumConversationUsage([]SlotUsage{{Source: SourceEstimated}}); total != nil {
 		t.Errorf("total without usage = %+v", total)
+	}
+}
+
+// TestCacheTokensCountInChatTotalButNotInBudget checks that cache tokens raise the
+// conversation total while model spend and the budget count input and output only.
+func TestCacheTokensCountInChatTotalButNotInBudget(t *testing.T) {
+	settings := mustParse(t, `{"default_initial_tokens": 1000}`)
+	usage := BuildMemberUsage(cachedReport("m", 100, 50, 600, 200), settings, nil)
+	want := `{"conversation_tokens":950,"input_tokens":100,"output_tokens":50,"cache_read_tokens":600,"cache_creation_tokens":200,"model_tokens_used":150,"estimated_tokens":0,"source":"reported","actual_tokens":950,"model":"m","initial_tokens":1000,"remaining_tokens":850,"used_percent":15.0,"remaining_percent":85.0,"status":"ok"}`
+	if got := usage.Value().Compact(); got != want {
+		t.Errorf("usage:\n got %s\nwant %s", got, want)
+	}
+	if spent := BuildMemberUsage(cachedReport("m", 100, 50, 600, 200), settings, map[string]int64{"m": 120}); spent.ModelTokensUsed != 150 {
+		t.Errorf("model tokens used = %d, want the slot's input and output", spent.ModelTokensUsed)
+	}
+	estimated := SlotUsage{EstimatedTokens: 7, Source: SourceEstimated, HasUsage: true}
+	total := SumConversationUsage([]SlotUsage{cachedReport("m", 100, 50, 600, 200), estimated}).Value().Compact()
+	if want := `{"total_tokens":957,"actual_tokens":950,"estimated_tokens":7,"actual_members":1,"estimated_members":1,"cached_tokens":800}`; total != want {
+		t.Errorf("total = %s", total)
+	}
+}
+
+// TestExactUsageKeepsTrackingWhenTheEstimateWins checks that a slot with exact usage is
+// tracked even when the larger estimate is its effective count.
+func TestExactUsageKeepsTrackingWhenTheEstimateWins(t *testing.T) {
+	raw := SlotUsage{InputTokens: 40, ConversationTokens: 40, EstimatedTokens: 40, Source: SourceEstimated, HasUsage: true, HasExact: true}
+	usage := BuildMemberUsage(raw, nil, nil)
+	if usage == nil {
+		t.Fatal("a slot with exact usage returned no summary")
+	}
+	if want := `{"conversation_tokens":40,"input_tokens":40,"output_tokens":0,"model_tokens_used":40,"estimated_tokens":40,"source":"estimated"}`; usage.Value().Compact() != want {
+		t.Errorf("usage = %s", usage.Value().Compact())
 	}
 }
 

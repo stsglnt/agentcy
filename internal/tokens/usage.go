@@ -7,7 +7,8 @@ import (
 )
 
 // SlotSnapshot is one slot's effective token totals with its bound model, ready to be
-// copied into the user-level ledger. Model is nil when the slot has none.
+// copied into the user-level ledger. Model is nil when the slot has none. InputTokens and
+// OutputTokens leave out cache tokens, because budgets count input and output only.
 type SlotSnapshot struct {
 	Room         string
 	Slot         int64
@@ -21,53 +22,110 @@ type SlotSnapshot struct {
 // SlotUsage is one slot's model, budget override and token totals in a conversation, as
 // BuildMemberUsage and SumConversationUsage read them (one value of Python's room_usage).
 // EstimatedTokens is the bridge estimate and ActualTokens the exact reported or plugin
-// total, nil until exact usage arrives.
+// total, nil while the estimate is the effective count. InputTokens is uncached input;
+// ConversationTokens adds output and both cache counts. HasExact is true once any exact
+// usage arrived, even when the larger estimate is the effective count.
 type SlotUsage struct {
-	Slot               int64
-	Model              *string
-	TokenBudget        *int64
-	InputTokens        int64
-	OutputTokens       int64
-	ConversationTokens int64
-	EstimatedTokens    int64
-	ActualTokens       *int64
-	Source             string
-	HasUsage           bool
+	Slot                int64
+	Model               *string
+	TokenBudget         *int64
+	InputTokens         int64
+	OutputTokens        int64
+	CacheReadTokens     int64
+	CacheCreationTokens int64
+	ConversationTokens  int64
+	EstimatedTokens     int64
+	ActualTokens        *int64
+	Source              string
+	HasUsage            bool
+	HasExact            bool
 }
 
-// ExactUsage is cumulative usage reported by a participant or a fresh-run plugin. A
-// non-nil Model also binds the slot to that model.
+// ExactUsage is cumulative usage of one provider session, reported by a participant or a
+// fresh-run plugin. InputTokens is uncached input. Session names the provider session the
+// counts belong to; an empty Session uses defaultSession. A non-nil Model also binds the
+// slot to that model.
 type ExactUsage struct {
-	InputTokens  int64
-	OutputTokens int64
-	Source       string
-	Model        *string
+	InputTokens         int64
+	OutputTokens        int64
+	CacheReadTokens     int64
+	CacheCreationTokens int64
+	Source              string
+	Session             string
+	Model               *string
 }
 
-// usageCounts are the stored counters of one participant_usage row.
+// defaultSession is the session key of exact usage reported without one.
+const defaultSession = "default"
+
+// usageCounts are a slot's estimated counters from participant_usage and its exact
+// counters summed over session_usage. The exact counters are null without sessions.
 type usageCounts struct {
-	estimatedInput  int64
-	estimatedOutput int64
-	reportedInput   sql.NullInt64
-	reportedOutput  sql.NullInt64
-	source          string
+	estimatedInput      int64
+	estimatedOutput     int64
+	reportedInput       sql.NullInt64
+	reportedOutput      sql.NullInt64
+	reportedCacheRead   sql.NullInt64
+	reportedCacheCreate sql.NullInt64
+	reportedSource      sql.NullString
 }
 
-// effectiveTotals prefers exact counts over estimated ones and returns the input and
-// output tokens with their source.
-func effectiveTotals(counts usageCounts) (int64, int64, string) {
-	if counts.reportedInput.Valid && counts.reportedOutput.Valid {
-		return counts.reportedInput.Int64, counts.reportedOutput.Int64, counts.source
-	}
-	return counts.estimatedInput, counts.estimatedOutput, SourceEstimated
+// effectiveCounts are the token counts a slot shows, with their source.
+type effectiveCounts struct {
+	input         int64
+	output        int64
+	cacheRead     int64
+	cacheCreation int64
+	source        string
+	hasExact      bool
 }
+
+// effectiveTotals returns the exact counts when their total (cache included) is at least
+// the estimated total, and the estimate otherwise: the estimate is a lower bound.
+func effectiveTotals(counts usageCounts) effectiveCounts {
+	estimated := effectiveCounts{
+		input:    counts.estimatedInput,
+		output:   counts.estimatedOutput,
+		source:   SourceEstimated,
+		hasExact: counts.reportedInput.Valid,
+	}
+	if !counts.reportedInput.Valid {
+		return estimated
+	}
+	exact := effectiveCounts{
+		input:         counts.reportedInput.Int64,
+		output:        counts.reportedOutput.Int64,
+		cacheRead:     counts.reportedCacheRead.Int64,
+		cacheCreation: counts.reportedCacheCreate.Int64,
+		source:        counts.reportedSource.String,
+		hasExact:      true,
+	}
+	exactTotal := exact.input + exact.output + exact.cacheRead + exact.cacheCreation
+	if exactTotal >= estimated.input+estimated.output {
+		return exact
+	}
+	return estimated
+}
+
+// slotSessionTotals sums each slot's session_usage rows and takes the source of its most
+// recently updated session. It is joined as "reported" on the slot.
+const slotSessionTotals = `
+LEFT OUTER JOIN (
+	SELECT session_usage.slot AS slot, sum(session_usage.input_tokens) AS input_tokens,
+		sum(session_usage.output_tokens) AS output_tokens,
+		sum(session_usage.cache_read_tokens) AS cache_read_tokens,
+		sum(session_usage.cache_creation_tokens) AS cache_creation_tokens,
+		(SELECT latest.source FROM session_usage AS latest WHERE latest.slot = session_usage.slot
+			ORDER BY latest.updated DESC, latest.rowid DESC LIMIT 1) AS source
+	FROM session_usage GROUP BY session_usage.slot
+) AS reported ON reported.slot = participant.id`
 
 const selectSlotSnapshot = `
 SELECT participant_usage.room, participant_usage.slot, participant_usage.estimated_input,
-	participant_usage.estimated_output, participant_usage.reported_input,
-	participant_usage.reported_output, participant_usage.source, participant_usage.updated,
-	participant.model
-FROM participant_usage JOIN participant ON participant.id = participant_usage.slot
+	participant_usage.estimated_output, reported.input_tokens, reported.output_tokens,
+	reported.cache_read_tokens, reported.cache_creation_tokens, reported.source,
+	participant_usage.updated, participant.model
+FROM participant_usage JOIN participant ON participant.id = participant_usage.slot` + slotSessionTotals + `
 WHERE participant_usage.slot = ?`
 
 // ReadSlotSnapshot returns one slot's effective usage and bound model, or nil when the
@@ -78,14 +136,16 @@ func ReadSlotSnapshot(ctx context.Context, tx *sql.Tx, slot int64) (*SlotSnapsho
 	var model sql.NullString
 	err := tx.QueryRowContext(ctx, selectSlotSnapshot, slot).Scan(
 		&snapshot.Room, &snapshot.Slot, &counts.estimatedInput, &counts.estimatedOutput,
-		&counts.reportedInput, &counts.reportedOutput, &counts.source, &snapshot.Updated, &model)
+		&counts.reportedInput, &counts.reportedOutput, &counts.reportedCacheRead,
+		&counts.reportedCacheCreate, &counts.reportedSource, &snapshot.Updated, &model)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	snapshot.InputTokens, snapshot.OutputTokens, snapshot.Source = effectiveTotals(counts)
+	effective := effectiveTotals(counts)
+	snapshot.InputTokens, snapshot.OutputTokens, snapshot.Source = effective.input, effective.output, effective.source
 	if model.Valid {
 		snapshot.Model = &model.String
 	}
@@ -113,24 +173,46 @@ func AddEstimated(ctx context.Context, tx *sql.Tx, room string, slot, inputToken
 	return ReadSlotSnapshot(ctx, tx, slot)
 }
 
-const upsertExact = `
-INSERT INTO participant_usage
-	(slot, room, estimated_input, estimated_output, reported_input, reported_output, source, updated)
-VALUES (?, ?, 0, 0, ?, ?, ?, ?)
-ON CONFLICT (slot) DO UPDATE SET
-	reported_input = ?, reported_output = ?, source = ?, updated = ?`
+// touchUsageRow makes sure the slot has a participant_usage row, which marks it as having
+// usage and holds its estimate and last update time.
+const touchUsageRow = `
+INSERT INTO participant_usage (slot, room, estimated_input, estimated_output, source, updated)
+VALUES (?, ?, 0, 0, ?, ?)
+ON CONFLICT (slot) DO UPDATE SET updated = excluded.updated`
 
-// RecordExact stores exact cumulative usage for a slot, replacing the previous report,
-// and returns its snapshot.
+// upsertSessionUsage keeps the largest count of each column, so a lower report in the
+// same session never shrinks it.
+const upsertSessionUsage = `
+INSERT INTO session_usage (slot, session, room, input_tokens, output_tokens,
+	cache_read_tokens, cache_creation_tokens, source, updated)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (slot, session) DO UPDATE SET
+	input_tokens = max(session_usage.input_tokens, excluded.input_tokens),
+	output_tokens = max(session_usage.output_tokens, excluded.output_tokens),
+	cache_read_tokens = max(session_usage.cache_read_tokens, excluded.cache_read_tokens),
+	cache_creation_tokens = max(session_usage.cache_creation_tokens, excluded.cache_creation_tokens),
+	source = excluded.source,
+	updated = excluded.updated`
+
+// RecordExact stores exact cumulative usage of one session of a slot and returns the
+// slot's snapshot. Sessions of a slot add up; within a session each count keeps its
+// largest reported value.
 func RecordExact(ctx context.Context, tx *sql.Tx, room string, slot int64, usage ExactUsage, now int64) (*SlotSnapshot, error) {
 	if usage.Model != nil {
 		if err := setParticipantModel(ctx, tx, slot, *usage.Model); err != nil {
 			return nil, err
 		}
 	}
-	_, err := tx.ExecContext(ctx, upsertExact,
-		slot, room, usage.InputTokens, usage.OutputTokens, usage.Source, now,
-		usage.InputTokens, usage.OutputTokens, usage.Source, now)
+	session := usage.Session
+	if session == "" {
+		session = defaultSession
+	}
+	if _, err := tx.ExecContext(ctx, touchUsageRow, slot, room, usage.Source, now); err != nil {
+		return nil, err
+	}
+	_, err := tx.ExecContext(ctx, upsertSessionUsage,
+		slot, session, room, usage.InputTokens, usage.OutputTokens,
+		usage.CacheReadTokens, usage.CacheCreationTokens, usage.Source, now)
 	if err != nil {
 		return nil, err
 	}
@@ -162,11 +244,11 @@ func setParticipantModel(ctx context.Context, tx *sql.Tx, slot int64, model stri
 const selectRoomUsage = `
 SELECT participant.id, participant.model, participant.token_budget, assignment.plugin,
 	participant_usage.estimated_input, participant_usage.estimated_output,
-	participant_usage.reported_input, participant_usage.reported_output,
-	participant_usage.source
+	participant_usage.source, reported.input_tokens, reported.output_tokens,
+	reported.cache_read_tokens, reported.cache_creation_tokens, reported.source
 FROM participant
 LEFT OUTER JOIN participant_usage ON participant_usage.slot = participant.id
-LEFT OUTER JOIN assignment ON assignment.slot = participant.id
+LEFT OUTER JOIN assignment ON assignment.slot = participant.id` + slotSessionTotals + `
 WHERE participant.room = ?`
 
 // RoomUsage returns the usage of every slot of a conversation, in the order SQLite gives
@@ -194,8 +276,9 @@ func scanSlotUsage(rows *sql.Rows) (SlotUsage, error) {
 	var model, plugin, source sql.NullString
 	var budget, estimatedInput, estimatedOutput sql.NullInt64
 	var counts usageCounts
-	err := rows.Scan(&slot.Slot, &model, &budget, &plugin, &estimatedInput, &estimatedOutput,
-		&counts.reportedInput, &counts.reportedOutput, &source)
+	err := rows.Scan(&slot.Slot, &model, &budget, &plugin, &estimatedInput, &estimatedOutput, &source,
+		&counts.reportedInput, &counts.reportedOutput, &counts.reportedCacheRead,
+		&counts.reportedCacheCreate, &counts.reportedSource)
 	if err != nil {
 		return slot, err
 	}
@@ -213,9 +296,12 @@ func scanSlotUsage(rows *sql.Rows) (SlotUsage, error) {
 	if !slot.HasUsage {
 		return slot, nil
 	}
-	counts.estimatedInput, counts.estimatedOutput, counts.source = estimatedInput.Int64, estimatedOutput.Int64, source.String
-	slot.InputTokens, slot.OutputTokens, slot.Source = effectiveTotals(counts)
-	slot.ConversationTokens = slot.InputTokens + slot.OutputTokens
+	counts.estimatedInput, counts.estimatedOutput = estimatedInput.Int64, estimatedOutput.Int64
+	effective := effectiveTotals(counts)
+	slot.InputTokens, slot.OutputTokens, slot.Source = effective.input, effective.output, effective.source
+	slot.CacheReadTokens, slot.CacheCreationTokens = effective.cacheRead, effective.cacheCreation
+	slot.HasExact = effective.hasExact
+	slot.ConversationTokens = slot.InputTokens + slot.OutputTokens + slot.CacheReadTokens + slot.CacheCreationTokens
 	slot.EstimatedTokens = counts.estimatedInput + counts.estimatedOutput
 	if slot.Source != SourceEstimated {
 		actual := slot.ConversationTokens

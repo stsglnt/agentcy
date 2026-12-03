@@ -8,12 +8,14 @@ import (
 )
 
 // SchemaVersion is the current workspace store version.
-const SchemaVersion = 17
+const SchemaVersion = 18
 
-// The embedded Python schema and the first isolated conversation schema.
+// The embedded Python schema, the first isolated conversation schema, and the first
+// schema that records broadcast audiences.
 const (
 	pythonSchemaVersion   = 15
 	isolatedSchemaVersion = 16
+	audienceSchemaVersion = 17
 )
 
 // LedgerSchemaVersion is the only token ledger version this package opens.
@@ -99,7 +101,12 @@ func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, version17Changes)
+	if current < audienceSchemaVersion {
+		if _, err := tx.ExecContext(ctx, version17Changes); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, version18Changes)
 	return err
 }
 
@@ -113,3 +120,38 @@ WHERE recipient IS NULL
   AND (kind = 'task' OR (kind = 'event' AND author IN (
 	SELECT id FROM participant WHERE role IN (1, 2, 3)
   )));`
+
+// Version 18 keeps exact token usage per provider session, so that a reinvite or relaunch
+// adds to a slot instead of replacing its total. The exact counts that participant_usage
+// held move into the session key that the slot's live session keeps reporting under, so
+// the per-session maximum continues the old total instead of adding to it: "run:" and the
+// assignment id for a plugin report, "join:" and the first 16 characters of the token hash
+// for a member report, and 'legacy' when neither is known. The reported columns of
+// participant_usage stay but are no longer read.
+const version18Changes = `CREATE TABLE session_usage (
+	slot INTEGER NOT NULL,
+	session VARCHAR NOT NULL,
+	room VARCHAR NOT NULL,
+	input_tokens INTEGER NOT NULL,
+	output_tokens INTEGER NOT NULL,
+	cache_read_tokens INTEGER DEFAULT 0 NOT NULL,
+	cache_creation_tokens INTEGER DEFAULT 0 NOT NULL,
+	source VARCHAR NOT NULL,
+	updated INTEGER NOT NULL,
+	PRIMARY KEY (slot, session),
+	FOREIGN KEY(slot) REFERENCES participant (id),
+	FOREIGN KEY(room) REFERENCES conversation (id)
+);
+CREATE INDEX session_usage_room ON session_usage (room);
+INSERT INTO session_usage (slot, session, room, input_tokens, output_tokens,
+	cache_read_tokens, cache_creation_tokens, source, updated)
+SELECT participant_usage.slot,
+	COALESCE(
+		(SELECT 'run:' || assignment.id FROM assignment
+			WHERE assignment.slot = participant_usage.slot AND participant_usage.source = 'plugin'),
+		(SELECT 'join:' || substr(participant.token_hash, 1, 16) FROM participant
+			WHERE participant.id = participant_usage.slot AND participant.token_hash IS NOT NULL),
+		'legacy'),
+	participant_usage.room, reported_input, reported_output, 0, 0, participant_usage.source, participant_usage.updated
+FROM participant_usage
+WHERE reported_input IS NOT NULL AND reported_output IS NOT NULL;`

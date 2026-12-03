@@ -162,6 +162,78 @@ func TestUsageUpdatesAndRoomUsage(t *testing.T) {
 	}
 }
 
+// recordExact runs RecordExact for slot 2 of roomSetup or fails the test.
+func recordExact(t *testing.T, ctx context.Context, tx *sql.Tx, usage ExactUsage, now int64) *SlotSnapshot {
+	t.Helper()
+	snapshot, err := RecordExact(ctx, tx, "r1", 2, usage, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snapshot
+}
+
+// slotTwo returns slot 2 of RoomUsage or fails the test.
+func slotTwo(t *testing.T, ctx context.Context, tx *sql.Tx) SlotUsage {
+	t.Helper()
+	slots, err := RoomUsage(ctx, tx, "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, slot := range slots {
+		if slot.Slot == 2 {
+			return slot
+		}
+	}
+	t.Fatal("slot 2 missing")
+	return SlotUsage{}
+}
+
+// TestExactUsageSumsSessionsWithEstimateFloor checks that a lower report in the same
+// session keeps the larger counts, that a second session adds to the slot, and that the
+// estimate wins while it is larger than the exact total.
+func TestExactUsageSumsSessionsWithEstimateFloor(t *testing.T) {
+	workspace, _ := openRoom(t)
+	ctx := context.Background()
+	err := workspace.Write(ctx, func(tx *sql.Tx) error {
+		first := ExactUsage{InputTokens: 50, OutputTokens: 20, CacheReadTokens: 300, CacheCreationTokens: 30, Source: SourceReported, Session: "join:a"}
+		recordExact(t, ctx, tx, first, 100)
+		lower := ExactUsage{InputTokens: 10, OutputTokens: 25, CacheReadTokens: 100, Source: SourceReported, Session: "join:a"}
+		snapshot := recordExact(t, ctx, tx, lower, 101)
+		if snapshot.InputTokens != 50 || snapshot.OutputTokens != 25 || snapshot.Source != SourceReported {
+			t.Errorf("same session snapshot = %+v, want the larger counts 50 and 25", snapshot)
+		}
+		second := ExactUsage{InputTokens: 5, OutputTokens: 5, CacheReadTokens: 40, Source: SourcePlugin, Session: "run:b"}
+		snapshot = recordExact(t, ctx, tx, second, 102)
+		if snapshot.InputTokens != 55 || snapshot.OutputTokens != 30 || snapshot.Source != SourcePlugin || snapshot.Updated != 102 {
+			t.Errorf("two sessions snapshot = %+v, want the sums and the latest source", snapshot)
+		}
+		slot := slotTwo(t, ctx, tx)
+		if slot.CacheReadTokens != 340 || slot.CacheCreationTokens != 30 || slot.ConversationTokens != 455 ||
+			slot.ActualTokens == nil || *slot.ActualTokens != 455 || !slot.HasExact {
+			t.Errorf("summed slot = %+v", slot)
+		}
+		if _, err := AddEstimated(ctx, tx, "r1", 2, 400, 100, 103); err != nil {
+			return err
+		}
+		slot = slotTwo(t, ctx, tx)
+		if slot.Source != SourceEstimated || slot.ConversationTokens != 500 || slot.CacheReadTokens != 0 ||
+			slot.ActualTokens != nil || !slot.HasExact {
+			t.Errorf("estimate floor slot = %+v", slot)
+		}
+		snapshot, err := ReadSlotSnapshot(ctx, tx, 2)
+		if err != nil {
+			return err
+		}
+		if snapshot.InputTokens != 400 || snapshot.OutputTokens != 100 || snapshot.Source != SourceEstimated {
+			t.Errorf("estimate floor snapshot = %+v", snapshot)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRoomUsageWithoutUsageRows(t *testing.T) {
 	workspace, _ := openRoom(t)
 	ctx := context.Background()

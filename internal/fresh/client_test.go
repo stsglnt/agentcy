@@ -134,6 +134,14 @@ func TestClientSkipsServerNotifications(t *testing.T) {
 	}
 }
 
+func TestClientReadsCacheCounts(t *testing.T) {
+	client, plugin := fakeClient(t, "usage", nil)
+	result, err := client.Operate(context.Background(), plugin, ToolInspect, strings.Repeat("f", 32))
+	if err != nil || *result.CacheReadTokens != 3 || *result.CacheCreationTokens != 4 {
+		t.Errorf("Operate = %+v, %v", result, err)
+	}
+}
+
 func TestClientRefusesBadReplies(t *testing.T) {
 	for _, mode := range []string{"bad-version", "malformed", "tool-error", "rpc-error", "no-structured", "bad-state", "exit"} {
 		client, plugin := fakeClient(t, mode, nil)

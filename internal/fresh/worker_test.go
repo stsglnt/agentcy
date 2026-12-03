@@ -297,6 +297,44 @@ func TestWorkerPollsAnAcknowledgedCancelUntilTheGraceEnds(t *testing.T) {
 	}
 }
 
+// usageResult is an active cancel reply that carries token counts.
+func usageResult(state string) RunResult {
+	input, output, cacheRead, cacheCreation := int64(1), int64(2), int64(3), int64(4)
+	return RunResult{State: state, InputTokens: &input, OutputTokens: &output, CacheReadTokens: &cacheRead, CacheCreationTokens: &cacheCreation}
+}
+
+func TestWorkerKeepsUsageFromTheCancelPollAndGrace(t *testing.T) {
+	run := openRun(StateRunning)
+	run.Open = false
+	provider := &fakeProvider{answer: func(string) (RunResult, error) { return usageResult(StateRunning), nil }}
+	fixture := newWorkerFixture(t, newFakeStore(run), provider)
+	fixture.worker.serviceWorkspace(context.Background(), testWorkspace, false)
+	if len(fixture.store.usage) != 0 {
+		t.Fatalf("usage %v before any state change", fixture.store.usage)
+	}
+	// The cancel reply changes the state: the poll path records its usage.
+	provider.answer = func(string) (RunResult, error) { return usageResult(StateCancelled), nil }
+	fixture.clock.Advance(DefaultCancelPoll)
+	fixture.step()
+	if len(fixture.store.usage) != 1 || *fixture.store.usage[0].CacheReadTokens != 3 || *fixture.store.usage[0].CacheCreationTokens != 4 {
+		t.Errorf("poll usage %+v", fixture.store.usage)
+	}
+
+	// An active reply after the grace period records the unknown state with its usage.
+	graceRun := openRun(StateRunning)
+	graceRun.Open = false
+	provider = &fakeProvider{answer: func(string) (RunResult, error) { return usageResult(StateRunning), nil }}
+	fixture = newWorkerFixture(t, newFakeStore(graceRun), provider)
+	fixture.clock.Advance(time.Duration(graceRun.Deadline-fixture.clock.Now().Unix())*time.Second + DefaultCancelDeadlineGrace)
+	fixture.worker.serviceWorkspace(context.Background(), testWorkspace, false)
+	if state := fixture.store.state(testRunID); state != StateUnknown {
+		t.Errorf("state %q", state)
+	}
+	if len(fixture.store.usage) != 1 || *fixture.store.usage[0].OutputTokens != 2 {
+		t.Errorf("grace usage %+v", fixture.store.usage)
+	}
+}
+
 func TestWorkerReconcilesEachStateAfterRestart(t *testing.T) {
 	runs := []Run{openRun(StateQueued), openRun(StateStarting), openRun(StateRunning), openRun(StateRunning)}
 	runs[0].ID, runs[1].ID, runs[2].ID, runs[3].ID = "queued", "starting", "closed", "done"
