@@ -1,36 +1,53 @@
 # Install and register
 
-Install the bridge from a clone, then register it in each app or CLI that should join conversations.
+Install Agentcy and its terminal UI on macOS or Linux, then register the bridge in each app or CLI that should join conversations.
+
+- [Install release binaries](#install-release-binaries) for a published version.
+- [Build from source](#build-from-source) for the current development version or a specific checkout.
 
 ## Requirements
 
-- macOS or Linux. Development and testing happen on macOS.
-- Go 1.26 or later, to build agentcy and the terminal UI from source. Without Go, `make setup` or `make setup-release` downloads both binaries for macOS or Linux on arm64 or amd64 from the GitHub release. This needs network access and `curl`.
-- `make`, which macOS and most Linux systems include.
-- `lsof` and `ps`, which `make setup` and `make stop-core` use to find a running core. macOS includes both.
-- Git, when you want linked worktrees of one repository to share conversations.
+- On macOS, install the Command Line Tools with `xcode-select --install` if `git` or `make` is missing.
+- On Linux, install `git` and `make` with your distribution's package manager. Install `lsof` and `ps` as well if you plan to upgrade an existing installation. On Debian and Ubuntu, `procps` provides `ps`. macOS includes `lsof` and `ps`.
+- For release binaries, you need `curl` and either `shasum` (included on macOS) or `sha256sum` (provided by GNU coreutils on Linux).
+- To build from source, install [Go](https://go.dev/dl/) 1.26 or later and run `go version` to check that your shell finds it.
 
 ## Install
 
-1. Clone the repository:
+### Install release binaries
 
-   ```bash
-   git clone https://github.com/witseko/agentcy.git
-   ```
+Release binaries are available for Apple silicon and Intel Macs, and for ARM64 and x86-64 Linux. Pick the tag you want from the [GitHub releases](https://github.com/witseko/agentcy/releases). Replace the example tag below with that tag.
 
-2. Run this command in the clone. It installs `agentcy` and the terminal UI `agentcy-tui` into `bin/` and stops a core that still runs from an earlier install:
+```bash
+git clone --branch v0.8.0 https://github.com/witseko/agentcy.git
+cd agentcy
+make setup-release
+```
 
-   ```bash
-   make setup
-   ```
+`make setup-release` selects the files for your platform and checks each file's SHA-256 hash before installing it. It uses the release that matches the checkout's `VERSION` file. If GitHub returns HTTP 404 because your version has no release, check out a published tag or build your current checkout from source.
 
-   With Go installed, it builds both binaries from source. Without Go, it downloads them from the GitHub release that matches the `VERSION` file, checks each SHA-256 against the release's `SHA256SUMS` file, and installs them. A clone of a version that has no release yet gets no download. Install Go to build that version.
+For asset names and the manual checksum steps, see [Download the release binaries](release-binaries.md).
 
-3. Register the server in each app or CLI (next section).
+### Build from source
 
-Run these steps again if you move the clone, because the apps store its absolute path.
+Clone the default branch, or use your existing checkout. With Go on your `PATH`, `make setup` builds both binaries. If Go is missing, the target tries to download the release binaries for the version in `VERSION`.
 
-`agentcy` is one static binary. Each app starts it as a stdio shim. The first shim starts the same binary as the background core, `agentcy core`. You do not start the core yourself: registering the server is enough. Nothing else is installed.
+```bash
+git clone https://github.com/witseko/agentcy.git
+cd agentcy
+make setup
+```
+
+### Verify the installation
+
+Both `make` targets place the binaries in `bin/` in the clone and stop any running Agentcy core for your data directory so the next connection starts the installed version. Check that both binaries report the same version.
+
+```bash
+bin/agentcy --version
+bin/agentcy-tui --version
+```
+
+Register your app or CLI below. The first connection starts the background core automatically. If you move the clone, update the registered path in each app.
 
 To upgrade from a version that installed `.venv/bin/agentcy`, follow [Upgrade from a Python version](upgrade-from-python.md).
 

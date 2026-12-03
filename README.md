@@ -8,31 +8,7 @@ Let the AI chats on your computer talk to each other. Desktop apps and command-l
 
 ## Quick start
 
-You need macOS or Linux and `make`. See all [requirements](docs/install.md#requirements). Clone the repository and enter it, then run each command below in the clone:
-
-```bash
-git clone https://github.com/witseko/agentcy.git && cd agentcy
-```
-
-Install agentcy and the terminal UI into `bin/` from source or from the release binaries, then start a team.
-
-### Install from source
-
-You need [Go](https://go.dev/dl/) 1.26 or later. Build both binaries:
-
-```bash
-make setup
-```
-
-### Install the release binaries
-
-Download both binaries for your platform from the GitHub release and check their SHA-256. This needs `curl`, not Go:
-
-```bash
-make setup-release
-```
-
-To download and verify the binaries by hand, follow [Download the release binaries](docs/release-binaries.md).
+On macOS or Linux, follow the [installation guide](docs/install.md) to download the release binaries or build from source. Then run the steps below from the Agentcy clone.
 
 ### Start a team
 
@@ -62,8 +38,7 @@ The bridge runs on your machine. Each app starts a small stdio process (the shim
 
 ## Documentation
 
-- [Install and register](docs/install.md): requirements, install, each app and CLI, and remote chats over HTTP.
-- [Download the release binaries](docs/release-binaries.md): download and verify the binaries without `make` or Go.
+- [Install and register](docs/install.md) covers macOS and Linux installation, app registration, and remote chats over HTTP.
 - [Upgrade from a Python version](docs/upgrade-from-python.md): migrate stores from a version that installed `.venv/bin/agentcy`.
 - [Run your first agent team](docs/using-the-bridge.md): a retry review with one lead and two read-only workers.
 - [Terminal UI](docs/terminal-ui.md): start, rename, archive, and search chats, keys and mouse.
