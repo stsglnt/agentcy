@@ -181,16 +181,32 @@ func TestIncomingActionHints(t *testing.T) {
 	messages := parse(t, `[{"id": 3, "label": "Lead", "kind": "task", "to": "Alpha", "due_minutes": 30, "body": "Add jitter to backoff\nDetails"},
 		{"id": 4, "label": "Alpha", "kind": "handoff", "to": "Bravo", "reply_to": 3},
 		{"id": 5, "label": "Lead", "kind": "question", "to": "Alpha"}]`).Items
-	if got := incomingActionHint(messages[:1], "Alpha", "worker"); !strings.Contains(got, "New task #3 assigned to you, due in 30 minutes") {
+	if got := incomingActionHint(messages[:1], "c0ffee", "Alpha", "worker"); !strings.Contains(got, "New task #3 assigned to you, due in 30 minutes") {
 		t.Errorf("task hint %q", got)
 	}
-	if got := incomingActionHint(messages[:1], "Alpha", "worker"); !strings.HasSuffix(got, `set its title to "Alpha (worker) - Add jitter to backoff".`) {
+	if got := incomingActionHint(messages[:1], "c0ffee", "Alpha", "worker"); !strings.HasSuffix(got, `set its title to "[c0ffee] Alpha (worker) - Add jitter to backoff".`) {
 		t.Errorf("task hint does not rename the session after the task: %q", got)
 	}
-	if got := incomingActionHint(messages, "Bravo", "worker"); got != "Handoff #4 offered to you for task #3. Reply with reply_to=4 using kind='accept' or kind='decline'." {
+	if got := incomingActionHint(messages, "c0ffee", "Bravo", "worker"); got != "Handoff #4 offered to you for task #3. Reply with reply_to=4 using kind='accept' or kind='decline'." {
 		t.Errorf("handoff hint %q", got)
 	}
-	if got := incomingActionHint(messages, "Alpha", "worker"); !strings.HasPrefix(got, "Direct question #5 from Lead") {
+	if got := incomingActionHint(messages, "c0ffee", "Alpha", "worker"); !strings.HasPrefix(got, "Direct question #5 from Lead") {
 		t.Errorf("question hint %q", got)
+	}
+}
+
+// A waiting read titles the session after a new task with the conversation ID that the
+// core sends in the private _conversation field, and hides that field from the agent.
+func TestTaskHintUsesConversationIDFromPage(t *testing.T) {
+	status := `{"open": true, "participant": "Alpha", "members": {"Lead": {"role": "lead", "state": "replied"},
+		"Alpha": {"role": "worker", "state": "replied"}}}`
+	page := `{"messages": [{"id": 3, "label": "Lead", "kind": "task", "to": "Alpha", "body": "Add jitter"}],
+		"wake": true, "_conversation": "c0ffee"}`
+	finished := finish(t, newListenState(true), page, status, 0, 0)
+	if finished.Has("_conversation") {
+		t.Errorf("the page shows the private conversation field: %s", finished.Compact())
+	}
+	if got := nextOf(finished); !strings.Contains(got, `set its title to "[c0ffee] Alpha (worker) - Add jitter".`) {
+		t.Errorf("next = %q", got)
 	}
 }
