@@ -3097,3 +3097,24 @@ func TestCopyJoinPromptButtonFitsNarrowTeamPanel(t *testing.T) {
 		t.Fatalf("expected the full copy label at %d columns:\n%s", teamWidth, wide)
 	}
 }
+
+func TestMemberUsageWithCachedTokensWrapsAndTeamRowsFollow(t *testing.T) {
+	m := archivedTeamModel(t)
+	actual := int64(304400)
+	member := MemberStatus{
+		Role: "worker", State: "replied",
+		Usage: &MemberUsage{ActualTokens: &actual, CacheReadTokens: 120000, EstimatedTokens: 304400},
+	}
+	m.chat.view.Status.Members = map[string]MemberStatus{"Worker": member}
+
+	block := m.memberBlock("Worker", member, "", teamWidth)
+	assertLinesFit(t, block, teamWidth)
+	text := ansi.Strip(strings.Join(block, "\n"))
+	if !strings.Contains(text, "304.4k tok · 120.0k cached\n") || !strings.Contains(text, "est 304.4k") {
+		t.Fatalf("expected the usage wrapped at a separator:\n%s", text)
+	}
+	rows := m.teamRows()
+	if len(rows) != 1 || rows[0].size != len(block) {
+		t.Fatalf("expected a team row of %d lines, got %+v", len(block), rows)
+	}
+}
