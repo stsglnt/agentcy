@@ -164,7 +164,14 @@ func (m model) openChatAt(conversation string, target int64) (tea.Model, tea.Cmd
 func (m model) openChatMode(conversation string, mode showMode, target int64) (tea.Model, tea.Cmd) {
 	m.screen = screenChat
 	_, center, _ := m.columnWidths()
+	var numbers taskNumbers
+	if m.chat.id == conversation {
+		// Task numbers stay valid when the same chat opens again, as after a jump from the
+		// Tasks tab, so the transcript does not show message IDs while they reload.
+		numbers = m.chat.tasks.numbers
+	}
 	m.chat = newChat(conversation, center)
+	m.chat.tasks.numbers = numbers
 	if mode == showStart || mode == showJump {
 		m.chat.jumping = true
 		m.chat.jumpTarget = target
@@ -293,7 +300,8 @@ func (m model) onShow(msg showMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if msg.mode == showOlder {
-		return m.onShowOlder(msg)
+		next, cmd := m.onShowOlder(msg)
+		return next.(model).loadMissingTaskNumbers(cmd)
 	}
 	m.chat.polling = false
 	if msg.err != nil {
@@ -309,7 +317,18 @@ func (m model) onShow(msg showMsg) (tea.Model, tea.Cmd) {
 	default:
 		next, cmd = m.onShowWindow(msg)
 	}
-	return next.(model).flushPendingShow(next.(model), cmd)
+	next, cmd = next.(model).flushPendingShow(next.(model), cmd)
+	return next.(model).loadMissingTaskNumbers(cmd)
+}
+
+// loadMissingTaskNumbers adds a task list request when the chat shows a task that has no
+// number yet.
+func (m model) loadMissingTaskNumbers(cmd tea.Cmd) (tea.Model, tea.Cmd) {
+	if !m.missingTaskNumbers() {
+		return m, cmd
+	}
+	m, load := m.loadTasks()
+	return m, tea.Batch(cmd, load)
 }
 
 // flushPendingShow runs a queued tail jump or refresh once the in-flight Show finishes.
@@ -495,7 +514,7 @@ func (m model) onShowAfter(msg showMsg) (tea.Model, tea.Cmd) {
 	m.restoreSelection(selectedName)
 	m.syncOpenChatInList()
 	if wasScrolledUp && len(added) > 0 {
-		m.chat.scroll += len(messageLines(added, msg.view.Status.Members, center, 0))
+		m.chat.scroll += len(messageLines(added, msg.view.Status.Members, m.chat.tasks.numbers, center, 0))
 	}
 	m.clampChatScroll()
 	m = m.succeed()
@@ -612,7 +631,7 @@ func (m model) scrollToTarget() model {
 				continue
 			}
 		}
-		cursor += len(singleMessageLines(message, m.chat.view.Status.Members, center, m.chat.highlight))
+		cursor += len(singleMessageLines(message, m.chat.view.Status.Members, m.chat.tasks.numbers, center, m.chat.highlight))
 	}
 	height := m.transcriptHeight(center)
 	m.chat.scroll = max(min(total-top-height, total-height), 0)
@@ -1810,7 +1829,7 @@ func (m model) transcriptLines(width int) []string {
 		if !ok || cached.role != role {
 			cached = cachedMessageLines{
 				role:  role,
-				lines: singleMessageLines(message, members, width, m.chat.highlight),
+				lines: singleMessageLines(message, members, m.chat.tasks.numbers, width, m.chat.highlight),
 			}
 			perMessage[message.ID] = cached
 		}
@@ -1884,7 +1903,7 @@ func scrollbar(total int, height int, top int) []string {
 }
 
 // singleMessageLines renders one message as a header line, wrapped body lines, and a trailing blank line.
-func singleMessageLines(message TranscriptMessage, members map[string]MemberStatus, width int, highlight int64) []string {
+func singleMessageLines(message TranscriptMessage, members map[string]MemberStatus, numbers taskNumbers, width int, highlight int64) []string {
 	role := members[message.Label].Role
 	author := cleanLine(message.Label)
 	if role == "human" {
@@ -1894,13 +1913,13 @@ func singleMessageLines(message TranscriptMessage, members map[string]MemberStat
 		roleStyle(role).Render(author)
 	switch {
 	case message.ReplyTo != nil:
-		header += dimStyle.Render(fmt.Sprintf(" ↳ re #%d", *message.ReplyTo))
+		header += dimStyle.Render(" ↳ re " + numbers.reference(*message.ReplyTo))
 	case message.To != "":
 		header += dimStyle.Render(" → " + cleanLine(message.To))
 	case role == "human":
 		header += dimStyle.Render(" to everyone")
 	}
-	if label := kindLabel(message); label != "" {
+	if label := kindLabel(message, numbers); label != "" {
 		header += "  " + label
 	}
 	body := wrapLines(message.Body, width-1, messageIndent)
@@ -1928,22 +1947,25 @@ func singleMessageLines(message TranscriptMessage, members map[string]MemberStat
 // messageLines draws each message as a header line and its wrapped body, with a blank line
 // between messages. The human's messages sit on a band, and the highlighted message on the
 // selection color with a marker. Highlighting never changes the number of lines.
-func messageLines(messages []TranscriptMessage, members map[string]MemberStatus, width int, highlight int64) []string {
+func messageLines(messages []TranscriptMessage, members map[string]MemberStatus, numbers taskNumbers, width int, highlight int64) []string {
 	var lines []string
 	for _, message := range messages {
-		lines = append(lines, singleMessageLines(message, members, width, highlight)...)
+		lines = append(lines, singleMessageLines(message, members, numbers, width, highlight)...)
 	}
 	return lines
 }
 
-// kindLabel draws the tag for a message kind. Plain notes have none.
-func kindLabel(message TranscriptMessage) string {
+// kindLabel draws the tag for a message kind. Plain notes have none. A task tag shows the
+// task's number in the conversation, a handoff tag the message ID.
+func kindLabel(message TranscriptMessage, numbers taskNumbers) string {
 	kind := cleanLine(message.Kind)
 	switch kind {
 	case "", "note":
 		return ""
-	case "task", "handoff":
-		return tag(fmt.Sprintf("%s #%d", strings.ToUpper(kind), message.ID), colorAccent)
+	case "task":
+		return tag("TASK "+numbers.label(message.ID), colorAccent)
+	case "handoff":
+		return tag(fmt.Sprintf("HANDOFF #%d", message.ID), colorAccent)
 	case "blocker":
 		return badge("BLOCKED", colorWarn)
 	case "done", "accept":
@@ -2102,7 +2124,7 @@ func conversationUsageLines(usage *ConversationUsage) []string {
 // memberBlock renders one member's lines with selection or hover highlight.
 func (m model) memberBlock(name string, member MemberStatus, selected string, width int) []string {
 	chatOpen := !m.chat.loaded || m.chat.view.Status.Open
-	glyph, detail := memberStateForChat(member, chatOpen)
+	glyph, detail := memberStateForChat(member, chatOpen, m.chat.tasks.numbers)
 	label := cleanLine(name)
 	if member.Role == "human" {
 		label = "You"
@@ -2156,7 +2178,7 @@ func (m model) memberTasks(label string, member MemberStatus, width int) []strin
 		} else if task.Overdue {
 			state = warnStyle.Render("overdue")
 		}
-		line := " " + accentStyle.Render(fmt.Sprintf("#%d", task.ID)) + " " + label + " " + state
+		line := " " + accentStyle.Render(m.chat.tasks.numbers.label(task.ID)) + " " + label + " " + state
 		if m.hover == fmt.Sprintf("team-task:%d", task.ID) {
 			line = fill(accentStyle.Render("▎")+line[1:], width, colorBand)
 		}
@@ -2334,11 +2356,11 @@ func isLaunchEnded(launchState string) bool {
 
 // memberState returns a glyph that reads without color and a one-line detail for an open chat.
 func memberState(member MemberStatus) (string, string) {
-	return memberStateForChat(member, true)
+	return memberStateForChat(member, true, nil)
 }
 
 // memberStateForChat returns a glyph and one-line detail reflecting current launch and conversation state.
-func memberStateForChat(member MemberStatus, chatOpen bool) (string, string) {
+func memberStateForChat(member MemberStatus, chatOpen bool, numbers taskNumbers) (string, string) {
 	blockedTask := int64(0)
 	for _, task := range member.OpenTasks {
 		if task.Blocked != nil && *task.Blocked {
@@ -2370,7 +2392,7 @@ func memberStateForChat(member MemberStatus, chatOpen bool) (string, string) {
 		}
 		return dimStyle.Render("○"), member.State
 	case blockedTask != 0:
-		return warnStyle.Render("▲"), fmt.Sprintf("blocked on task #%d", blockedTask)
+		return warnStyle.Render("▲"), "blocked on task " + numbers.label(blockedTask)
 	case member.State == "blocked":
 		return warnStyle.Render("▲"), "blocked"
 	case member.State == "invited" && member.LaunchState != "":
@@ -2380,7 +2402,7 @@ func memberStateForChat(member MemberStatus, chatOpen bool) (string, string) {
 	}
 	detail := member.State
 	if len(member.OpenTasks) == 1 {
-		detail = fmt.Sprintf("working on #%d", member.OpenTasks[0].ID)
+		detail = "working on " + numbers.label(member.OpenTasks[0].ID)
 	} else if len(member.OpenTasks) > 1 {
 		detail = fmt.Sprintf("working on %d tasks", len(member.OpenTasks))
 	} else if member.State == "done" {

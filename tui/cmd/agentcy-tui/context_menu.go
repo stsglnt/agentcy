@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -578,7 +577,7 @@ func (m model) rightClickTeam(x int, y int, row int, bodyHeight int) (tea.Model,
 	}
 	for _, item := range m.teamTaskRows(bodyHeight) {
 		if row == item.row {
-			title := fmt.Sprintf("Task #%d", item.id)
+			title := "Task " + m.chat.tasks.numbers.label(item.id)
 			return m.openContextMenu(title, x, y, m.teamTaskMenuItems(item.id)), nil
 		}
 	}
@@ -879,7 +878,7 @@ func (m model) rightClickTasks(x int, y int, row int, bodyHeight int) model {
 		}
 	}
 	if task, _, ok := m.selectedTask(); ok {
-		title := fmt.Sprintf("Task #%d · %s", task.ID, cleanLine(task.Owner))
+		title := fmt.Sprintf("Task %s · %s", m.chat.tasks.numbers.label(task.ID), cleanLine(task.Owner))
 		return m.openContextMenu(title, x, y, m.taskMenuItems(task))
 	}
 	return m.openContextMenu("Tasks", x, y, m.chatConversationMenuItems())
@@ -1028,7 +1027,7 @@ func (m model) transcriptMessageMenuItems(message TranscriptMessage) []contextIt
 		taskID := message.ID
 		items = append(items, contextItem{
 			id:    "msg:open-task",
-			label: "Open Task #" + strconv.FormatInt(taskID, 10) + " in Tasks",
+			label: "Open Task " + m.chat.tasks.numbers.label(taskID) + " in Tasks",
 			action: func(m model) (tea.Model, tea.Cmd) {
 				return m.openTaskInTab(taskID)
 			},
@@ -1038,14 +1037,14 @@ func (m model) transcriptMessageMenuItems(message TranscriptMessage) []contextIt
 		items = append(items,
 			contextItem{
 				id:    "msg:open-task",
-				label: "Open Task #" + strconv.FormatInt(targetID, 10) + " in Tasks",
+				label: "Open Task " + m.chat.tasks.numbers.label(targetID) + " in Tasks",
 				action: func(m model) (tea.Model, tea.Cmd) {
 					return m.openTaskInTab(targetID)
 				},
 			},
 			contextItem{
 				id:    "msg:jump-parent",
-				label: "Jump to #" + strconv.FormatInt(targetID, 10),
+				label: "Jump to " + m.chat.tasks.numbers.reference(targetID),
 				action: func(m model) (tea.Model, tea.Cmd) {
 					return m.openChatAt(m.chat.id, targetID)
 				},

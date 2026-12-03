@@ -1913,7 +1913,12 @@ func TestTasksTabShowsListDetailsFiltersAndJumpsToChat(t *testing.T) {
 	next, cmd := m.openChat(testConversation)
 	m = drive(t, next.(model), cmd)
 
-	// Header shows the Tasks tab button with open task count from status before loading tasks.
+	// The transcript shows tasks, so opening the chat loads the task list for their numbers.
+	if len(fake.taskCalls) != 1 {
+		t.Fatalf("expected 1 Tasks() call to number the transcript's tasks, got %d", len(fake.taskCalls))
+	}
+
+	// Header shows the Tasks tab button with open task count from status.
 	screenText := ansi.Strip(m.View().Content)
 	if !strings.Contains(screenText, "Tasks (1)") {
 		t.Fatalf("expected Tasks (1) tab button in header:\n%s", screenText)
@@ -1922,14 +1927,14 @@ func TestTasksTabShowsListDetailsFiltersAndJumpsToChat(t *testing.T) {
 	// Switch to Tasks tab with ctrl+t.
 	m, cmd = press(t, m, "ctrl+t")
 	m = drive(t, m, cmd)
-	if m.chat.tab != tabTasks || len(fake.taskCalls) != 1 {
-		t.Fatalf("expected tabTasks and 1 Tasks() call, got tab=%v calls=%d", m.chat.tab, len(fake.taskCalls))
+	if m.chat.tab != tabTasks || len(fake.taskCalls) != 2 {
+		t.Fatalf("expected tabTasks and 2 Tasks() calls, got tab=%v calls=%d", m.chat.tab, len(fake.taskCalls))
 	}
 
 	tasksText := ansi.Strip(m.View().Content)
 	for _, want := range []string{
 		"Open (1)", "All (2)", "Done (1)",
-		"#93", "Design the tasks tab layout",
+		"Task #1 · claude designer", "Design the tasks tab layout",
 		"HANDOFF → Gemini Neon",
 		"Include list and detail panes.",
 		"ACTIVITY (1)",
@@ -1960,6 +1965,16 @@ func TestTasksTabShowsListDetailsFiltersAndJumpsToChat(t *testing.T) {
 	m = drive(t, m, cmd)
 	if m.chat.tab != tabChat || m.chat.highlight != 105 {
 		t.Fatalf("expected jump to Chat tab highlighting #105, got tab=%v highlight=%d", m.chat.tab, m.chat.highlight)
+	}
+	// The transcript and the team panel show conversation task numbers, not message IDs.
+	chatText := ansi.Strip(m.View().Content)
+	for _, want := range []string{"TASK #1", "TASK #2", "working on #1"} {
+		if !strings.Contains(chatText, want) {
+			t.Fatalf("chat missing %q:\n%s", want, chatText)
+		}
+	}
+	if strings.Contains(chatText, "#93") || strings.Contains(chatText, "#105") {
+		t.Fatalf("chat still shows message IDs as task numbers:\n%s", chatText)
 	}
 
 	// Clicking an open task row in the right-hand TEAM panel opens it in the Tasks tab.
@@ -2122,7 +2137,7 @@ func TestRightClickTranscriptMessageCopiesAndOpensTask(t *testing.T) {
 		t.Fatalf("expected context menu on message #42 with highlight, got open=%v highlight=%d", m.contextMenu.open, m.chat.highlight)
 	}
 	menuView := ansi.Strip(m.View().Content)
-	for _, want := range []string{"Message #42 · Lead", "Copy message", "Message @Lead", "Open Task #42 in Tasks"} {
+	for _, want := range []string{"Message #42 · Lead", "Copy message", "Message @Lead", "Open Task #1 in Tasks"} {
 		if !strings.Contains(menuView, want) {
 			t.Fatalf("message context menu missing %q:\n%s", want, menuView)
 		}
@@ -2135,7 +2150,7 @@ func TestRightClickTranscriptMessageCopiesAndOpensTask(t *testing.T) {
 		t.Fatalf("expected copied message body, got %v", copied)
 	}
 
-	// Right-click message #42 again and choose "Open Task #42 in Tasks".
+	// Right-click message #42 again and choose "Open Task #1 in Tasks".
 	m, cmd = rightClick(t, m, 60, 1+msgRow)
 	m = drive(t, m, cmd)
 	for index, item := range m.contextMenu.items {
@@ -2842,5 +2857,38 @@ func TestMentionSuggestionsStopAfterACompletedNameThatStartsALongerOne(t *testin
 	m = typeText(t, m, "2")
 	if got := m.mentionCandidates(); !slices.Equal(got, []string{"Reviewer 2"}) {
 		t.Fatalf("candidates for the longer name = %v, want [Reviewer 2]", got)
+	}
+}
+
+func TestTaskNumbersCountTasksInCreationOrder(t *testing.T) {
+	numbers := numberTasks([]TaskDetail{{ID: 312}, {ID: 40}, {ID: 77}})
+	for id, want := range map[int64]string{40: "#1", 77: "#2", 312: "#3", 500: "#500"} {
+		if got := numbers.label(id); got != want {
+			t.Fatalf("label(%d) = %q, want %q", id, got, want)
+		}
+	}
+	if got := numbers.reference(77); got != "task #2" {
+		t.Fatalf("reference of a task = %q, want task #2", got)
+	}
+	if got := numbers.reference(500); got != "#500" {
+		t.Fatalf("reference of a plain message = %q, want #500", got)
+	}
+}
+
+func TestMissingTaskNumbersAsksForTheTaskList(t *testing.T) {
+	m := newModel(&fakeOperator{}, "/work")
+	m.chat = newChat(testConversation, 80)
+	m.chat.loaded = true
+	m.chat.messages = []TranscriptMessage{{ID: 7, Kind: "note"}, {ID: 9, Kind: "task"}}
+	if !m.missingTaskNumbers() {
+		t.Fatal("an unnumbered task message must ask for the task list")
+	}
+	m.chat.tasks.numbers = taskNumbers{9: 1}
+	if m.missingTaskNumbers() {
+		t.Fatal("numbered tasks must not ask for the task list again")
+	}
+	m.chat.view.Status.Members = map[string]MemberStatus{"Worker": {OpenTasks: []OpenTask{{ID: 11}}}}
+	if !m.missingTaskNumbers() {
+		t.Fatal("an unnumbered open task in the team status must ask for the task list")
 	}
 }

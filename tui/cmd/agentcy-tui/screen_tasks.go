@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +37,65 @@ type tasksState struct {
 	filter       taskFilter
 	selectedID   int64
 	detailScroll int
+	numbers      taskNumbers
+}
+
+// taskNumbers maps a task's message ID to its number in the conversation, counted from 1
+// in the order the tasks were created. Message IDs count every message in the workspace,
+// so the window shows these numbers instead. Agents still name tasks by message ID.
+type taskNumbers map[int64]int
+
+// numberTasks numbers the conversation's tasks in creation order.
+func numberTasks(tasks []TaskDetail) taskNumbers {
+	ids := make([]int64, 0, len(tasks))
+	for _, task := range tasks {
+		ids = append(ids, task.ID)
+	}
+	slices.Sort(ids)
+	numbers := make(taskNumbers, len(ids))
+	for index, id := range ids {
+		numbers[id] = index + 1
+	}
+	return numbers
+}
+
+// label returns "#N" for a numbered task. Before the task list loads it falls back to the
+// message ID.
+func (numbers taskNumbers) label(id int64) string {
+	if number, ok := numbers[id]; ok {
+		return "#" + strconv.Itoa(number)
+	}
+	return "#" + strconv.FormatInt(id, 10)
+}
+
+// reference names a message that may be a task: "task #N" for a numbered task, otherwise
+// the message ID as "#ID".
+func (numbers taskNumbers) reference(id int64) string {
+	if _, ok := numbers[id]; ok {
+		return "task " + numbers.label(id)
+	}
+	return "#" + strconv.FormatInt(id, 10)
+}
+
+// missingTaskNumbers reports whether the transcript or the team status shows a task that
+// the loaded task list has not numbered yet.
+func (m model) missingTaskNumbers() bool {
+	if !m.chat.loaded {
+		return false
+	}
+	for _, message := range m.chat.messages {
+		if _, ok := m.chat.tasks.numbers[message.ID]; message.Kind == "task" && !ok {
+			return true
+		}
+	}
+	for _, member := range m.chat.view.Status.Members {
+		for _, task := range member.OpenTasks {
+			if _, ok := m.chat.tasks.numbers[task.ID]; !ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // tasksMsg carries the result of an operator_tasks request.
@@ -132,6 +194,14 @@ func (m model) onTasks(msg tasksMsg) model {
 	}
 	m.chat.tasks.items = msg.list.Tasks
 	m.chat.tasks.loaded = true
+	numbers := numberTasks(msg.list.Tasks)
+	if !maps.Equal(numbers, m.chat.tasks.numbers) {
+		m.chat.tasks.numbers = numbers
+		// Transcript headers show task numbers, so the cached lines are stale.
+		if m.chat.linesCache != nil {
+			*m.chat.linesCache = transcriptLinesCache{}
+		}
+	}
 	m.syncTaskSelection()
 	return m.succeed()
 }
@@ -340,7 +410,7 @@ func (m model) tasksView(width int, height int) []string {
 		}
 		lines = append(lines, m.taskRowLine(visible[index], index == selectedIdx, width))
 	}
-	dividerTitle := fmt.Sprintf(" Task #%d · %s ", selected.ID, cleanLine(selected.Owner))
+	dividerTitle := fmt.Sprintf(" Task %s · %s ", m.chat.tasks.numbers.label(selected.ID), cleanLine(selected.Owner))
 	fillWidth := max(width-ansi.StringWidth(dividerTitle)-3, 0)
 	lines = append(lines,
 		borderStyle.Render("───")+headStyle.Render(dividerTitle)+borderStyle.Render(strings.Repeat("─", fillWidth)))
@@ -355,7 +425,7 @@ func (m model) tasksView(width int, height int) []string {
 
 // taskRowLine renders one compact row in the Tasks list pane.
 func (m model) taskRowLine(task TaskDetail, selected bool, width int) string {
-	idText := accentStyle.Render(fmt.Sprintf("#%-4d", task.ID))
+	idText := accentStyle.Render(fmt.Sprintf("%-5s", m.chat.tasks.numbers.label(task.ID)))
 	stateText := taskStatePill(task)
 	ownerRole := m.chat.view.Status.Members[task.Owner].Role
 	ownerName := ansi.Truncate(cleanLine(task.Owner), 16, "…")
@@ -407,7 +477,7 @@ func (m model) taskDetailLines(task TaskDetail, width int) []string {
 	default:
 		stateBadge = badge("OPEN", colorAccent)
 	}
-	header := fmt.Sprintf(" %s  %s", brightStyle.Render(fmt.Sprintf("Task #%d", task.ID)), stateBadge)
+	header := fmt.Sprintf(" %s  %s", brightStyle.Render("Task "+m.chat.tasks.numbers.label(task.ID)), stateBadge)
 	if task.PendingHandoffTo != "" {
 		header += "  " + tag("HANDOFF → "+cleanLine(task.PendingHandoffTo), colorAccent)
 	}
@@ -457,7 +527,7 @@ func (m model) taskEventLines(event TaskEvent, width int) []string {
 	if event.To != "" {
 		header += dimStyle.Render(" → " + cleanLine(event.To))
 	}
-	if label := kindLabel(TranscriptMessage{ID: event.ID, Kind: event.Kind}); label != "" {
+	if label := kindLabel(TranscriptMessage{ID: event.ID, Kind: event.Kind}, m.chat.tasks.numbers); label != "" {
 		header += "  " + label
 	}
 	lines := []string{header}
