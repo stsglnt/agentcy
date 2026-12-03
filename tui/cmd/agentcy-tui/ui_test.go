@@ -2828,3 +2828,19 @@ func TestMentionCompletionKeepsTheTextAfterTheCursor(t *testing.T) {
 		t.Fatalf("input = %q cursor = %d", m.chat.input.Value(), m.chat.input.Position())
 	}
 }
+
+func TestMentionSuggestionsStopAfterACompletedNameThatStartsALongerOne(t *testing.T) {
+	fake := &fakeOperator{}
+	m := chatModel(t, fake)
+	m.chat.view.Status.Members["Reviewer 2"] = MemberStatus{Role: "worker", State: "invited"}
+
+	m = typeText(t, m, "@rev")
+	m, _ = press(t, m, "tab")
+	if m.chat.input.Value() != "@Reviewer " || len(m.mentionCandidates()) != 0 {
+		t.Fatalf("input = %q candidates = %v, want the finished name and no list", m.chat.input.Value(), m.mentionCandidates())
+	}
+	m = typeText(t, m, "2")
+	if got := m.mentionCandidates(); !slices.Equal(got, []string{"Reviewer 2"}) {
+		t.Fatalf("candidates for the longer name = %v, want [Reviewer 2]", got)
+	}
+}

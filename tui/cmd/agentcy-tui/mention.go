@@ -55,9 +55,17 @@ func (m model) mentionCandidates() []string {
 	}
 	members := chat.view.Status.Members
 	active, _ := partitionMembers(members)
+	// A name followed by a space is finished, also when a longer name starts the same way.
+	finished, hasSpace := strings.CutSuffix(typed, " ")
 	var candidates []string
 	for _, name := range active {
-		if members[name].Role != "human" && strings.HasPrefix(foldName(name), foldName(typed)) {
+		if members[name].Role == "human" {
+			continue
+		}
+		if hasSpace && foldName(name) == foldName(finished) {
+			return nil
+		}
+		if strings.HasPrefix(foldName(name), foldName(typed)) {
 			candidates = append(candidates, name)
 		}
 	}
