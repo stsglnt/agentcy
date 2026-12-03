@@ -141,7 +141,8 @@ jobs:
   e2e:
     name: End-to-end tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # Hosted macos-15 arm64 runners can queue >15m under load; step timeouts bound test execution.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -159,10 +160,13 @@ jobs:
           go-version: '1.27.4'
           cache: false
       - name: Build bin/agentcy
+        timeout-minutes: 5
         run: make build
       - name: Run end-to-end tests on the Go shim and core
+        timeout-minutes: 10
         run: |
           AGENTCY_BIN="$PWD/bin/agentcy" AGENTCY_CORE_CMD="$PWD/bin/agentcy core" \
             uv run --locked pytest tests/e2e
       - name: Run terminal UI end-to-end tests against the Go core
+        timeout-minutes: 10
         run: AGENTCY_CORE_CMD="$PWD/bin/agentcy core" uv run --locked go test -tags e2e ./tui/...
