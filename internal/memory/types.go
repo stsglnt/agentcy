@@ -115,6 +115,7 @@ func (ev Evidence) ToWire() wire.Value {
 
 // Claim is one verified knowledge base entry across Tier 1 and Tier 2.
 type Claim struct {
+	checkoutPath  string
 	Seq           int64
 	ID            string
 	RepoKey       string
@@ -284,6 +285,7 @@ func (res RecordFindingResult) ToWire() wire.Value {
 // SearchKBRequest holds all inputs for SearchKB. RepoKey is the caller's workspace key,
 // whose federation the search covers unless Repo or Group narrows it.
 type SearchKBRequest struct {
+	Checkout Repo
 	RepoKey  string
 	Query    string
 	Repo     string
@@ -315,6 +317,7 @@ func (res SearchKBResult) ToWire() wire.Value {
 
 // RequestKBRequest holds all inputs for RequestKB.
 type RequestKBRequest struct {
+	Checkout       Repo
 	TargetRepo     string
 	Scope          string
 	Question       string
@@ -365,6 +368,7 @@ func (delta KBDelta) ToWire() wire.Value {
 
 // ListKBRequest holds all inputs for operator-facing KB listing.
 type ListKBRequest struct {
+	Checkout     Repo
 	RepoKey      string
 	Group        string
 	Tier         string

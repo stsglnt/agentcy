@@ -59,7 +59,7 @@ func refreshMarkdownIndex(ctx context.Context, kbStore *store.Store, repo Repo, 
 		return nil
 	}
 	discovered := discoverEnrolledMarkdown(repo.RootPath, repo.EnrolledPaths)
-	existing, err := loadIndexedFiles(ctx, kbStore, repo.RepoKey)
+	existing, err := loadIndexedFiles(ctx, kbStore, repo)
 	if err != nil {
 		return err
 	}
@@ -67,7 +67,7 @@ func refreshMarkdownIndex(ctx context.Context, kbStore *store.Store, repo Repo, 
 	if len(updates) == 0 && len(deleted) == 0 {
 		return nil
 	}
-	return applyMarkdownUpdates(ctx, kbStore, repo.RepoKey, updates, deleted, now)
+	return applyMarkdownUpdates(ctx, kbStore, repo, updates, deleted, now)
 }
 
 // discoverEnrolledMarkdown walks every enrolled path inside rootReal and returns all
@@ -156,13 +156,13 @@ func isMarkdownPath(path string) bool {
 }
 
 // loadIndexedFiles reads the cached markdown_file metadata for repoKey.
-func loadIndexedFiles(ctx context.Context, kbStore *store.Store, repoKey string) (map[string]indexedFileMeta, error) {
+func loadIndexedFiles(ctx context.Context, kbStore *store.Store, repo Repo) (map[string]indexedFileMeta, error) {
 	result := map[string]indexedFileMeta{}
 	err := kbStore.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx,
 			`SELECT rel_path, file_size, file_mtime_ns, content_sha256
-			 FROM markdown_file WHERE repo_key = ?`,
-			repoKey,
+			 FROM markdown_file WHERE repo_key = ? AND checkout_path = ?`,
+			repo.RepoKey, repo.RootPath,
 		)
 		if err != nil {
 			return err
@@ -233,15 +233,15 @@ func buildMarkdownUpdate(file discoveredMarkdownFile, prev indexedFileMeta, hadP
 
 // applyMarkdownUpdates writes planned Markdown index changes in one write transaction.
 // Sections are deleted explicitly before markdown_file deletion so markdown_fts triggers fire.
-func applyMarkdownUpdates(ctx context.Context, kbStore *store.Store, repoKey string, updates []markdownUpdate, deleted []string, now int64) error {
+func applyMarkdownUpdates(ctx context.Context, kbStore *store.Store, repo Repo, updates []markdownUpdate, deleted []string, now int64) error {
 	return kbStore.Write(ctx, func(tx *sql.Tx) error {
 		for _, relPath := range deleted {
-			if err := deleteMarkdownFileTx(ctx, tx, repoKey, relPath); err != nil {
+			if err := deleteMarkdownFileTx(ctx, tx, repo, relPath); err != nil {
 				return err
 			}
 		}
 		for _, upd := range updates {
-			if err := upsertMarkdownUpdateTx(ctx, tx, repoKey, upd, now); err != nil {
+			if err := upsertMarkdownUpdateTx(ctx, tx, repo, upd, now); err != nil {
 				return err
 			}
 		}
@@ -250,31 +250,31 @@ func applyMarkdownUpdates(ctx context.Context, kbStore *store.Store, repoKey str
 }
 
 // deleteMarkdownFileTx removes one Markdown file's sections (firing FTS triggers) and metadata.
-func deleteMarkdownFileTx(ctx context.Context, tx *sql.Tx, repoKey, relPath string) error {
+func deleteMarkdownFileTx(ctx context.Context, tx *sql.Tx, repo Repo, relPath string) error {
 	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM markdown_section WHERE repo_key = ? AND rel_path = ?`,
-		repoKey, relPath,
+		`DELETE FROM markdown_section WHERE repo_key = ? AND checkout_path = ? AND rel_path = ?`,
+		repo.RepoKey, repo.RootPath, relPath,
 	); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx,
-		`DELETE FROM markdown_file WHERE repo_key = ? AND rel_path = ?`,
-		repoKey, relPath,
+		`DELETE FROM markdown_file WHERE repo_key = ? AND checkout_path = ? AND rel_path = ?`,
+		repo.RepoKey, repo.RootPath, relPath,
 	)
 	return err
 }
 
 // upsertMarkdownUpdateTx writes one refreshed Markdown file and its sections.
-func upsertMarkdownUpdateTx(ctx context.Context, tx *sql.Tx, repoKey string, upd markdownUpdate, now int64) error {
+func upsertMarkdownUpdateTx(ctx context.Context, tx *sql.Tx, repo Repo, upd markdownUpdate, now int64) error {
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO markdown_file (repo_key, rel_path, file_size, file_mtime_ns, content_sha256, updated)
-		 VALUES (?, ?, ?, ?, ?, ?)
-		 ON CONFLICT(repo_key, rel_path) DO UPDATE SET
+		`INSERT INTO markdown_file (repo_key, checkout_path, rel_path, file_size, file_mtime_ns, content_sha256, updated)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(repo_key, checkout_path, rel_path) DO UPDATE SET
 			file_size = excluded.file_size,
 			file_mtime_ns = excluded.file_mtime_ns,
 			content_sha256 = excluded.content_sha256,
 			updated = excluded.updated`,
-		repoKey, upd.relPath, upd.size, upd.mtimeNs, upd.sha256, now,
+		repo.RepoKey, repo.RootPath, upd.relPath, upd.size, upd.mtimeNs, upd.sha256, now,
 	); err != nil {
 		return err
 	}
@@ -282,16 +282,16 @@ func upsertMarkdownUpdateTx(ctx context.Context, tx *sql.Tx, repoKey string, upd
 		return nil
 	}
 	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM markdown_section WHERE repo_key = ? AND rel_path = ?`,
-		repoKey, upd.relPath,
+		`DELETE FROM markdown_section WHERE repo_key = ? AND checkout_path = ? AND rel_path = ?`,
+		repo.RepoKey, repo.RootPath, upd.relPath,
 	); err != nil {
 		return err
 	}
 	for _, sec := range upd.sections {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO markdown_section (repo_key, rel_path, heading, level, start_line, end_line, summary, body)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			repoKey, upd.relPath, sec.heading, sec.level, sec.startLine, sec.endLine, sec.summary, sec.body,
+			`INSERT INTO markdown_section (repo_key, checkout_path, rel_path, heading, level, start_line, end_line, summary, body)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			repo.RepoKey, repo.RootPath, upd.relPath, sec.heading, sec.level, sec.startLine, sec.endLine, sec.summary, sec.body,
 		); err != nil {
 			return err
 		}
@@ -423,18 +423,22 @@ func ftsMatchExpression(query string) string {
 	return strings.Join(quoted, " ")
 }
 
-// searchMarkdownFTSTx queries markdown_fts for sections matching expression in repoKeys.
-func searchMarkdownFTSTx(ctx context.Context, tx *sql.Tx, expression string, repoKeys []string, scope string, limit int) ([]MarkdownHit, error) {
-	if expression == "" || len(repoKeys) == 0 {
+// searchMarkdownFTSTx searches only the selected checkout of each repository.
+func searchMarkdownFTSTx(ctx context.Context, tx *sql.Tx, expression string, repos []Repo, scope string, limit int) ([]MarkdownHit, error) {
+	if expression == "" || len(repos) == 0 {
 		return []MarkdownHit{}, nil
 	}
-	placeholders, args := inPlaceholders(repoKeys)
-	queryArgs := append([]any{expression}, args...)
+	checkouts := make([]string, 0, len(repos))
+	queryArgs := []any{expression}
+	for _, repo := range repos {
+		checkouts = append(checkouts, "(?, ?)")
+		queryArgs = append(queryArgs, repo.RepoKey, repo.RootPath)
+	}
 	query := `SELECT ms.repo_key, r.name, ms.rel_path, ms.heading, ms.level, ms.start_line, ms.end_line, ms.summary
 		 FROM markdown_fts
 		 JOIN markdown_section ms ON ms.id = markdown_fts.rowid
 		 JOIN repo r ON r.repo_key = ms.repo_key
-		 WHERE markdown_fts MATCH ? AND ms.repo_key IN (` + placeholders + `)`
+		 WHERE markdown_fts MATCH ? AND (ms.repo_key, ms.checkout_path) IN (VALUES ` + strings.Join(checkouts, ", ") + `)`
 	if scope != "" {
 		query += ` AND (ms.rel_path LIKE ? ESCAPE '\' OR ms.heading LIKE ? ESCAPE '\')`
 		like := "%" + escapeLike(scope) + "%"

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	_ "embed"
 	"errors"
 	"path/filepath"
@@ -11,22 +12,39 @@ import (
 // data directory.
 const KnowledgeFilename = "knowledge.sqlite3"
 
-// KnowledgeSchemaVersion is the only knowledge base schema version this package opens.
-const KnowledgeSchemaVersion = 1
+// KnowledgeSchemaVersion is the current knowledge base schema version.
+const KnowledgeSchemaVersion = 2
 
-// knowledgeSchema is the DDL of the cross-repo knowledge base store at
-// KnowledgeSchemaVersion.
+// knowledgeSchema is the initial cross-repo knowledge base schema.
 //
 //go:embed knowledge.sql
 var knowledgeSchema string
 
+// knowledgeV2 adds a change cursor and separates checkout-specific state.
+//
+//go:embed knowledge_v2.sql
+var knowledgeV2 string
+
+// migrateKnowledgeToV2 upgrades the initial schema in the open transaction. Version 1 is
+// the only earlier version, so the current version is not needed.
+func migrateKnowledgeToV2(ctx context.Context, tx *sql.Tx, _ int) error {
+	_, err := tx.ExecContext(ctx, knowledgeV2)
+	return err
+}
+
 // ErrUnsupportedKnowledgeVersion is returned when an existing knowledge store has a
-// PRAGMA user_version other than KnowledgeSchemaVersion.
+// unsupported PRAGMA user_version.
 var ErrUnsupportedKnowledgeVersion = errors.New("Unsupported knowledge database version")
 
 // OpenKnowledge returns the user-level cross-repo knowledge base store, creating it at
-// KnowledgeSchemaVersion when it is missing or empty. Later calls return the same *Store.
+// KnowledgeSchemaVersion when it is missing or empty and upgrading version 1 stores.
 func (registry *Registry) OpenKnowledge(ctx context.Context) (*Store, error) {
 	path := filepath.Join(registry.dataDir, KnowledgeFilename)
-	return registry.cachedOpen(ctx, path, KnowledgeSchemaVersion, knowledgeSchema, ErrUnsupportedKnowledgeVersion)
+	return registry.cachedOpenSpec(ctx, path, schemaSpec{
+		version:     KnowledgeSchemaVersion,
+		ddl:         knowledgeSchema,
+		unsupported: ErrUnsupportedKnowledgeVersion,
+		upgrade:     migrateKnowledgeToV2,
+		oldest:      1,
+	})
 }

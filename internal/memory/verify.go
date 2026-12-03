@@ -148,18 +148,18 @@ type evidenceStatUpdate struct {
 // refreshClaimsFreshness performs lazy staleness verification on active/contested claims.
 // Unchanged files cost only an os.Stat; modified files re-check the cited line range and
 // auto-update claim status to "stale" in SQLite when lines diverge.
-func refreshClaimsFreshness(ctx context.Context, kbStore *store.Store, reposByKey map[string]Repo, claims []Claim, now int64) error {
+func refreshClaimsFreshness(ctx context.Context, kbStore *store.Store, claims []Claim, now int64) error {
 	var staleIDs []string
 	var statUpdates []evidenceStatUpdate
 	for i := range claims {
 		if claims[i].Status == StatusStale || len(claims[i].Evidence) == 0 {
 			continue
 		}
-		repo, ok := reposByKey[claims[i].RepoKey]
-		if !ok || repo.RootPath == "" {
+		root := claims[i].checkoutPath
+		if info, err := os.Stat(root); err != nil || !info.IsDir() {
 			continue
 		}
-		stale, updates := verifyClaimEvidenceOnDisk(repo.RootPath, claims[i])
+		stale, updates := verifyClaimEvidenceOnDisk(root, claims[i])
 		statUpdates = append(statUpdates, updates...)
 		if stale {
 			claims[i].Status = StatusStale

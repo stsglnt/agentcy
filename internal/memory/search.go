@@ -70,7 +70,11 @@ func searchRepos(ctx context.Context, kbStore *store.Store, repos []Repo, req Se
 	if len(repos) == 0 {
 		return SearchKBResult{Claims: []Claim{}, MarkdownHits: []MarkdownHit{}, OpenGaps: []KnowledgeGap{}}, nil
 	}
-	for _, repo := range repos {
+	for i, repo := range repos {
+		if repo.RepoKey == req.Checkout.RepoKey {
+			repos[i] = req.Checkout
+			repo = req.Checkout
+		}
 		if err := refreshMarkdownIndex(ctx, kbStore, repo, req.Now); err != nil {
 			return SearchKBResult{}, err
 		}
@@ -79,7 +83,7 @@ func searchRepos(ctx context.Context, kbStore *store.Store, repos []Repo, req Se
 	if err != nil {
 		return SearchKBResult{}, err
 	}
-	if err := refreshClaimsFreshness(ctx, kbStore, indexReposByKey(repos), result.Claims, req.Now); err != nil {
+	if err := refreshClaimsFreshness(ctx, kbStore, result.Claims, req.Now); err != nil {
 		return SearchKBResult{}, err
 	}
 	result.Claims = sortActiveFirst(result.Claims)
@@ -108,7 +112,7 @@ func executeSearchRead(ctx context.Context, kbStore *store.Store, repos []Repo, 
 		if err := attachEvidenceTx(ctx, tx, claims); err != nil {
 			return err
 		}
-		mdHits, err := searchMarkdownFTSTx(ctx, tx, expr, repoKeys, scope, limit)
+		mdHits, err := searchMarkdownFTSTx(ctx, tx, expr, repos, scope, limit)
 		if err != nil {
 			return err
 		}

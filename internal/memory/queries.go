@@ -13,7 +13,7 @@ import (
 // owning repo row, and empty claim references read as "".
 const claimColumnsSQL = `SELECT c.seq, c.id, c.repo_key, r.name, r.group_name, c.scope, c.kind, c.tier, c.status,
 	c.claim_text, c.author_label, c.room_id, c.submission_key, COALESCE(c.supersedes_id, ''),
-	COALESCE(c.contradicts_id, ''), c.target_path, c.created, c.updated`
+	COALESCE(c.contradicts_id, ''), c.target_path, c.created, c.updated, c.checkout_path`
 
 // claimSelectSQL selects claims with their owning repo, ready for a WHERE clause.
 const claimSelectSQL = claimColumnsSQL + ` FROM claim c JOIN repo r ON r.repo_key = c.repo_key`
@@ -27,7 +27,6 @@ type claimQuery struct {
 	tier            string
 	includeRejected bool
 	afterSeq        int64
-	ascOrder        bool
 	limit           int
 }
 
@@ -89,8 +88,6 @@ func buildClaimQuerySQL(q claimQuery) (string, []any) {
 	switch {
 	case q.ftsExpr != "":
 		sb.WriteString(` ORDER BY claim_fts.rank, c.seq DESC`)
-	case q.ascOrder:
-		sb.WriteString(` ORDER BY c.seq ASC`)
 	default:
 		sb.WriteString(` ORDER BY c.seq DESC`)
 	}
@@ -174,13 +171,14 @@ func maxClaimSeqTx(ctx context.Context, tx *sql.Tx, repoKeys []string) (int64, e
 }
 
 // scanClaim decodes one row selected with claimColumnsSQL.
-func scanClaim(scanner repoScanner) (Claim, error) {
+func scanClaim(scanner repoScanner, extra ...any) (Claim, error) {
 	var c Claim
-	err := scanner.Scan(
+	destinations := []any{
 		&c.Seq, &c.ID, &c.RepoKey, &c.RepoName, &c.GroupName, &c.Scope, &c.Kind,
 		&c.Tier, &c.Status, &c.ClaimText, &c.AuthorLabel, &c.RoomID, &c.SubmissionKey,
-		&c.SupersedesID, &c.ContradictsID, &c.TargetPath, &c.Created, &c.Updated,
-	)
+		&c.SupersedesID, &c.ContradictsID, &c.TargetPath, &c.Created, &c.Updated, &c.checkoutPath,
+	}
+	err := scanner.Scan(append(destinations, extra...)...)
 	return c, err
 }
 
@@ -211,15 +209,6 @@ func extractRepoKeys(repos []Repo) []string {
 		keys = append(keys, repo.RepoKey)
 	}
 	return keys
-}
-
-// indexReposByKey maps RepoKey to Repo.
-func indexReposByKey(repos []Repo) map[string]Repo {
-	byKey := make(map[string]Repo, len(repos))
-	for _, repo := range repos {
-		byKey[repo.RepoKey] = repo
-	}
-	return byKey
 }
 
 // filterOutStale returns the claims whose status is not stale, in their original order.

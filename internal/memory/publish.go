@@ -20,14 +20,10 @@ const indexLinksHeading = "## Knowledge notes"
 
 // plannedWrite describes one journaled Markdown file mutation.
 type plannedWrite struct {
-	journalID       int64
-	claimID         string
 	targetRel       string
-	targetAbs       string
 	baseSHA256      string
 	intendedSHA256  string
 	intendedContent []byte
-	mode            os.FileMode
 }
 
 // ApproveClaim promotes a verified claim to Tier 2 by journaling the base and intended
@@ -56,11 +52,25 @@ func (service *Service) RejectClaim(ctx context.Context, claimID string, now int
 	if err != nil {
 		return Claim{}, err
 	}
+	repoKey, err := claimRepoKey(ctx, kbStore, claimID)
+	if err != nil {
+		return Claim{}, err
+	}
+	mu := service.lockRepo(repoKey)
+	mu.Lock()
+	defer mu.Unlock()
 	var updated Claim
 	err = kbStore.Write(ctx, func(tx *sql.Tx) error {
 		claim, err := loadUnpublishedClaimTx(ctx, tx, claimID)
 		if err != nil {
 			return err
+		}
+		var started bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM publication_journal WHERE claim_id = ?)`, claimID).Scan(&started); err != nil {
+			return err
+		}
+		if started {
+			return validationErrorf(ErrPublicationConflict, "Claim %q has an approved publication in progress", claimID)
 		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE claim SET tier = ?, updated = ? WHERE id = ?`,
@@ -94,35 +104,73 @@ func approveClaim(ctx context.Context, kbStore *store.Store, req ApproveClaimReq
 	if err != nil {
 		return ApproveClaimResult{}, err
 	}
-	targetRel, err := resolvePublishTarget(repo, claim, req.TargetPath)
+	rows, err := approvedPlan(ctx, kbStore, repo, claim, req)
 	if err != nil {
 		return ApproveClaimResult{}, err
 	}
-	writes, indexRel, err := planPublicationWrites(repo, claim, targetRel)
+	conflict, err := reconcilePublication(ctx, kbStore, repo, claim.ID, rows, req.Now)
 	if err != nil {
 		return ApproveClaimResult{}, err
 	}
-	if err := recordJournalRows(ctx, kbStore, writes, req.Now); err != nil {
-		return ApproveClaimResult{}, err
+	if conflict != nil {
+		return ApproveClaimResult{}, validationErrorf(ErrPublicationConflict, "Publication conflict for %s: %s", conflict.TargetPath, conflict.Reason)
 	}
-	if err := executeJournalWrites(ctx, kbStore, writes, req.Now); err != nil {
-		return ApproveClaimResult{}, err
-	}
-	if err := finalizeClaimPublished(ctx, kbStore, claim.ID, writes[0].targetRel, req.Now); err != nil {
-		return ApproveClaimResult{}, err
-	}
-	// The Markdown files are already written; a failed index refresh is retried by the
-	// next search, so it must not fail the approval.
+	// The Markdown files are already written. The next search retries a failed index refresh.
 	_ = refreshMarkdownIndex(ctx, kbStore, repo, req.Now)
 	claim.Tier = TierPublished
-	claim.TargetPath = writes[0].targetRel
+	claim.TargetPath = rows[0].targetPath
 	claim.Updated = req.Now
-	return ApproveClaimResult{
-		Claim:      claim,
-		TargetPath: writes[0].targetRel,
-		IndexPath:  indexRel,
-		Published:  true,
-	}, nil
+	result := ApproveClaimResult{Claim: claim, TargetPath: claim.TargetPath, Published: true}
+	if len(rows) > 1 {
+		result.IndexPath = rows[1].targetPath
+	}
+	return result, nil
+}
+
+// approvedPlan reuses the saved plan on retry or journals a new plan before any disk write.
+func approvedPlan(ctx context.Context, kbStore *store.Store, repo Repo, claim Claim, req ApproveClaimRequest) ([]journalRow, error) {
+	rows, err := loadPublicationRows(ctx, kbStore, claim.ID, repo.RootPath)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) > 0 {
+		return resumeApprovedPlan(ctx, kbStore, repo, req, rows)
+	}
+	target, err := resolvePublishTarget(repo, claim, req.TargetPath)
+	if err != nil {
+		return nil, err
+	}
+	writes, err := planPublicationWrites(repo, claim, target)
+	if err != nil {
+		return nil, err
+	}
+	if err := recordJournalRows(ctx, kbStore, repo, claim.ID, writes, req.Now); err != nil {
+		return nil, err
+	}
+	return loadPublicationRows(ctx, kbStore, claim.ID, repo.RootPath)
+}
+
+// resumeApprovedPlan verifies the retry target and binds an unscoped v1 plan.
+func resumeApprovedPlan(ctx context.Context, kbStore *store.Store, repo Repo, req ApproveClaimRequest, rows []journalRow) ([]journalRow, error) {
+	if req.TargetPath != "" {
+		_, target, err := IsEnrolledPath(repo.RootPath, repo.EnrolledPaths, req.TargetPath)
+		if err != nil {
+			return nil, err
+		}
+		if target != rows[0].targetPath {
+			return nil, validationErrorf(ErrPublicationConflict, "Claim %q was already approved for %s", req.ClaimID, rows[0].targetPath)
+		}
+	}
+	if rows[0].checkoutPath != "" {
+		return rows, nil
+	}
+	if req.Caller.RepoKey != repo.RepoKey {
+		return nil, validationErrorf(ErrPublicationConflict, "Retry approval in the intended checkout of repository %q", repo.Name)
+	}
+	if err := bindLegacyPublication(ctx, kbStore, req.ClaimID, repo.RootPath); err != nil {
+		return nil, err
+	}
+	return loadPublicationRows(ctx, kbStore, req.ClaimID, repo.RootPath)
 }
 
 // loadClaimAndRepoForPublish loads an unpublished claim and the checkout to write it
@@ -227,65 +275,62 @@ func slugifyScope(scope string) string {
 }
 
 // planPublicationWrites prepares the topic file write and optional nearest-index link write.
-func planPublicationWrites(repo Repo, claim Claim, targetRel string) ([]plannedWrite, string, error) {
+func planPublicationWrites(repo Repo, claim Claim, targetRel string) ([]plannedWrite, error) {
 	targetAbs, cleanRel, err := IsEnrolledPath(repo.RootPath, repo.EnrolledPaths, targetRel)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	existing, baseHash, mode, isNew, err := readTargetForPublish(targetAbs)
+	existing, baseHash, isNew, err := readTargetForPublish(targetAbs)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	title := noteTitle(cleanRel, claim.Scope)
 	entry := formatClaimMarkdownEntry(claim)
 	intended := insertClaimMarkdown(existing, isNew, title, entry, claim.ID)
 	writes := []plannedWrite{{
-		claimID:         claim.ID,
 		targetRel:       cleanRel,
-		targetAbs:       targetAbs,
 		baseSHA256:      baseHash,
 		intendedSHA256:  sha256Hex(intended),
 		intendedContent: intended,
-		mode:            mode,
 	}}
 	if !isNew {
-		return writes, "", nil
+		return writes, nil
 	}
-	indexWrite, ok, err := planIndexLinkWrite(repo, claim.ID, targetAbs, title)
+	indexWrite, ok, err := planIndexLinkWrite(repo, targetAbs, title)
 	if err != nil || !ok {
-		return writes, "", err
+		return writes, err
 	}
 	writes = append(writes, indexWrite)
-	return writes, indexWrite.targetRel, nil
+	return writes, nil
 }
 
 // readTargetForPublish reads an existing Markdown file or reports it as new.
-func readTargetForPublish(targetAbs string) ([]byte, string, os.FileMode, bool, error) {
+func readTargetForPublish(targetAbs string) ([]byte, string, bool, error) {
 	info, err := os.Stat(targetAbs)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, "", 0o644, true, nil
+		return nil, "", true, nil
 	}
 	if err != nil {
-		return nil, "", 0, false, err
+		return nil, "", false, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, "", 0, false, validationErrorf(ErrInvalidInput, "Publication target is not a regular file")
+		return nil, "", false, validationErrorf(ErrInvalidInput, "Publication target is not a regular file")
 	}
 	data, err := readBoundedFile(targetAbs, maxMarkdownBytes)
 	if err != nil {
-		return nil, "", 0, false, err
+		return nil, "", false, err
 	}
-	return data, sha256Hex(data), info.Mode().Perm(), false, nil
+	return data, sha256Hex(data), false, nil
 }
 
 // planIndexLinkWrite builds a journaled update linking a new topic file into the nearest
 // enrolled README.md or index.md.
-func planIndexLinkWrite(repo Repo, claimID, targetAbs, title string) (plannedWrite, bool, error) {
+func planIndexLinkWrite(repo Repo, targetAbs, title string) (plannedWrite, bool, error) {
 	indexAbs, indexRel, found := findNearestEnrolledIndex(repo, targetAbs)
 	if !found {
 		return plannedWrite{}, false, nil
 	}
-	existing, baseHash, mode, isNew, err := readTargetForPublish(indexAbs)
+	existing, baseHash, isNew, err := readTargetForPublish(indexAbs)
 	if err != nil || isNew {
 		return plannedWrite{}, false, err
 	}
@@ -300,13 +345,10 @@ func planIndexLinkWrite(repo Repo, claimID, targetAbs, title string) (plannedWri
 	bullet := fmt.Sprintf("- [%s](%s)", title, linkSlash)
 	intended := insertUnderHeading(existing, indexLinksHeading, bullet)
 	return plannedWrite{
-		claimID:         claimID,
 		targetRel:       indexRel,
-		targetAbs:       indexAbs,
 		baseSHA256:      baseHash,
 		intendedSHA256:  sha256Hex(intended),
 		intendedContent: intended,
-		mode:            mode,
 	}, true, nil
 }
 

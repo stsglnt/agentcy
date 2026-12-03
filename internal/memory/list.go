@@ -20,7 +20,7 @@ func (service *Service) ListKB(ctx context.Context, req ListKBRequest) (ListKBRe
 	if err != nil {
 		return ListKBResult{}, err
 	}
-	if err := refreshClaimsFreshness(ctx, kbStore, indexReposByKey(result.Repos), result.Claims, req.Now); err != nil {
+	if err := refreshClaimsFreshness(ctx, kbStore, result.Claims, req.Now); err != nil {
 		return ListKBResult{}, err
 	}
 	if !req.IncludeStale {
@@ -34,6 +34,9 @@ func readListKBTx(ctx context.Context, tx *sql.Tx, req ListKBRequest, result *Li
 	caller, _, err := loadRepoTx(ctx, tx, req.RepoKey)
 	if err != nil {
 		return err
+	}
+	if req.Checkout.RepoKey == caller.RepoKey && req.Checkout.RootPath != "" {
+		caller = req.Checkout
 	}
 	result.Repo = caller
 	result.GroupName = strings.TrimSpace(req.Group)

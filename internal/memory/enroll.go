@@ -12,9 +12,8 @@ import (
 )
 
 // EnrollRepo reads optional <rootPath>/.agentcy.json (falling back to README.md and
-// docs), validates every enrolled path stays strictly inside rootPath, and upserts the
-// repository record in knowledge.sqlite3. An existing operator-configured group name is
-// preserved when .agentcy.json does not override it.
+// docs) and validates the checkout paths. The first checkout enrolled for a repository
+// remains its default for searches that do not name a checkout.
 func (service *Service) EnrollRepo(ctx context.Context, repoKey, rootPath string, now int64) (Repo, error) {
 	kbStore, err := service.knowledgeStore(ctx)
 	if err != nil {
@@ -61,8 +60,15 @@ func enrollRepo(ctx context.Context, kbStore *store.Store, repoKey, rootPath str
 		if err != nil {
 			return err
 		}
-		if found && existing.GroupName != "" {
-			repo.GroupName = existing.GroupName
+		if found {
+			repo.Name = existing.Name
+			if existing.RootPath != repo.RootPath {
+				repo.GroupName = existing.GroupName
+				return nil
+			}
+			if existing.GroupName != "" {
+				repo.GroupName = existing.GroupName
+			}
 		}
 		return upsertRepoTx(ctx, tx, repo)
 	})

@@ -465,6 +465,20 @@ def test_isolated_conversation_kb_deltas(bridge_home: Path) -> None:  # noqa: F8
             )
             assert "kb_deltas" not in caught_up
 
+            # A waiting read delivers and acknowledges a status-only change.
+            (repo_api / "auth" / "token.go").write_text(API_AUTH_UPDATED, encoding="utf-8")
+            await call(lead, "search_kb", query="TokenTTLSeconds")
+            stale_page = await call(
+                w1, "read_messages", token=w1_joined["token"], after=claimed["task_id"], wait_seconds=1
+            )
+            assert [(c["id"], c["status"]) for c in stale_page["kb_deltas"]["claims"]] == [
+                (seeded["id"], "stale")
+            ]
+            repeated = await call(
+                w1, "read_messages", token=w1_joined["token"], after=claimed["task_id"]
+            )
+            assert "kb_deltas" not in repeated
+
             assert await call(lead, "close_conversation", token=lead_tok) == {"closed": True}
 
     asyncio.run(exercise_kb_deltas())

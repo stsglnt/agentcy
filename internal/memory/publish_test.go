@@ -222,9 +222,10 @@ func TestRecoverPublicationsInterruptedAndDivergedConflict(t *testing.T) {
 		"code.go":          "package code\nconst Safe = true\n",
 	})
 
+	repo := enrollTestRepo(t, svc, key, root)
 	// Claim 1: simulate crash AFTER topic file written, BEFORE index file written.
 	rec1, err := svc.RecordFinding(ctx, RecordFindingRequest{
-		Repo:            enrollTestRepo(t, svc, key, root),
+		Repo:            repo,
 		Scope:           "recovery/ok",
 		Kind:            "fact",
 		ClaimText:       "Crash recovery completes interrupted index updates",
@@ -244,16 +245,16 @@ func TestRecoverPublicationsInterruptedAndDivergedConflict(t *testing.T) {
 	writeTestFile(t, filepath.Join(root, "docs/recovered.md"), topicContent)
 	if err := kbStore.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO publication_journal (claim_id, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			rec1.Claim.ID, "docs/recovered.md", "", sha256Hex([]byte(topicContent)), topicContent, JournalPending, 601, 601,
+			`INSERT INTO publication_journal (claim_id, checkout_path, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			rec1.Claim.ID, repo.RootPath, "docs/recovered.md", "", sha256Hex([]byte(topicContent)), topicContent, JournalPending, 601, 601,
 		); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO publication_journal (claim_id, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			rec1.Claim.ID, "docs/README.md", sha256Hex([]byte(indexOrig)), sha256Hex([]byte(indexIntended)), indexIntended, JournalPending, 601, 601,
+			`INSERT INTO publication_journal (claim_id, checkout_path, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			rec1.Claim.ID, repo.RootPath, "docs/README.md", sha256Hex([]byte(indexOrig)), sha256Hex([]byte(indexIntended)), indexIntended, JournalPending, 601, 601,
 		)
 		return err
 	}); err != nil {
@@ -262,7 +263,7 @@ func TestRecoverPublicationsInterruptedAndDivergedConflict(t *testing.T) {
 
 	// Claim 2: simulate human editing docs/conflict.md before recovery runs.
 	rec2, err := svc.RecordFinding(ctx, RecordFindingRequest{
-		Repo:            enrollTestRepo(t, svc, key, root),
+		Repo:            repo,
 		Scope:           "recovery/conflict",
 		Kind:            "fact",
 		ClaimText:       "Human edits are never overwritten on conflict",
@@ -278,9 +279,9 @@ func TestRecoverPublicationsInterruptedAndDivergedConflict(t *testing.T) {
 	intendedConflict := origConflict + "\n## Verified claims\n\n- Human edits are never overwritten on conflict <!-- agentcy-claim: " + rec2.Claim.ID + " -->\n"
 	if err := kbStore.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO publication_journal (claim_id, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			rec2.Claim.ID, "docs/conflict.md", sha256Hex([]byte(origConflict)), sha256Hex([]byte(intendedConflict)), intendedConflict, JournalPending, 603, 603,
+			`INSERT INTO publication_journal (claim_id, checkout_path, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			rec2.Claim.ID, repo.RootPath, "docs/conflict.md", sha256Hex([]byte(origConflict)), sha256Hex([]byte(intendedConflict)), intendedConflict, JournalPending, 603, 603,
 		)
 		return err
 	}); err != nil {
@@ -290,7 +291,7 @@ func TestRecoverPublicationsInterruptedAndDivergedConflict(t *testing.T) {
 	humanEdit := "# Conflict\n\nHuman edited this line!\n"
 	writeTestFile(t, filepath.Join(root, "docs/conflict.md"), humanEdit)
 
-	report, err := svc.RecoverPublications(ctx, enrollTestRepo(t, svc, key, root), 604)
+	report, err := svc.RecoverPublications(ctx, repo, 604)
 	if err != nil {
 		t.Fatalf("RecoverPublications: %v", err)
 	}
@@ -397,5 +398,98 @@ func TestConcurrentServiceOperationsRace(t *testing.T) {
 		if !strings.Contains(string(raw), id) {
 			t.Fatalf("lost concurrent publication for %s in:\n%s", id, string(raw))
 		}
+	}
+}
+
+func TestRecoverPublicationAfterAllJournalFilesWereApplied(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	kbStore, svc := newTestEnv(t)
+	key, root := makeTestRepo(t, "recover-finalize", map[string]string{
+		"README.md": "# Root\n", "docs/README.md": "# Notes\n", "version.txt": "Version one\n",
+	})
+	repo := enrollTestRepo(t, svc, key, root)
+	record, err := svc.RecordFinding(ctx, RecordFindingRequest{
+		Repo: repo, Scope: "version", Kind: "fact", ClaimText: "Version one is installed",
+		ProposeMarkdown: true, Now: 1,
+		Evidence: []EvidenceInput{{Path: "version.txt", StartLine: 1, EndLine: 1, Excerpt: "Version one"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writes, err := planPublicationWrites(repo, record.Claim, "docs/version.md")
+	if err != nil || len(writes) != 2 {
+		t.Fatalf("publication plan has %d files, want topic and index: %v", len(writes), err)
+	}
+	if err := recordJournalRows(ctx, kbStore, repo, record.Claim.ID, writes, 2); err != nil {
+		t.Fatal(err)
+	}
+	for _, write := range writes {
+		writeTestFile(t, filepath.Join(root, write.targetRel), string(write.intendedContent))
+	}
+	// Version 1 marked each file applied before finalizing the claim and kept no checkout.
+	if err := kbStore.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE publication_journal SET state = ?, checkout_path = '' WHERE claim_id = ?`, JournalApplied, record.Claim.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := svc.RecoverPublications(ctx, repo, 3)
+	if err != nil || len(report.Applied) != 1 || report.Applied[0] != record.Claim.ID {
+		t.Fatalf("recovery = %+v, %v, want claim finalized", report, err)
+	}
+	listed, err := svc.ListKB(ctx, ListKBRequest{RepoKey: key, Tier: TierPublished, Now: 4})
+	if err != nil || len(listed.Claims) != 1 || listed.Claims[0].TargetPath != "docs/version.md" {
+		t.Fatalf("published claims = %+v, %v, want recovered topic", listed.Claims, err)
+	}
+	retried, err := svc.RecoverPublications(ctx, repo, 5)
+	if err != nil || len(retried.Applied) != 0 || len(retried.Conflicts) != 0 {
+		t.Fatalf("repeated recovery = %+v, %v, want no further changes", retried, err)
+	}
+}
+
+func TestLegacyPublicationRequiresCheckoutBeforeWriting(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	kbStore, svc := newTestEnv(t)
+	key, root := makeTestRepo(t, "legacy-publication", map[string]string{
+		"README.md": "# Root\n", "version.txt": "Version one\n",
+	})
+	repo := enrollTestRepo(t, svc, key, root)
+	record, err := svc.RecordFinding(ctx, RecordFindingRequest{
+		Repo: repo, Scope: "version", Kind: "fact", ClaimText: "Version one is installed",
+		ProposeMarkdown: true, Now: 1,
+		Evidence: []EvidenceInput{{Path: "version.txt", StartLine: 1, EndLine: 1, Excerpt: "Version one"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := "docs/version.md"
+	writes, err := planPublicationWrites(repo, record.Claim, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := recordJournalRows(ctx, kbStore, repo, record.Claim.ID, writes, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := kbStore.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE publication_journal SET checkout_path = '' WHERE claim_id = ?`, record.Claim.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := svc.RecoverPublications(ctx, repo, 3)
+	if err != nil || len(report.Conflicts) != 1 || len(report.Applied) != 0 {
+		t.Fatalf("legacy recovery = %+v, %v, want conflict awaiting the approving checkout", report, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, target)); !os.IsNotExist(err) {
+		t.Fatalf("legacy recovery target: stat error = %v, want file absent", err)
+	}
+	approved, err := svc.ApproveClaim(ctx, ApproveClaimRequest{
+		Caller: repo, ClaimID: record.Claim.ID, TargetPath: target, Now: 4,
+	})
+	if err != nil || !approved.Published {
+		t.Fatalf("explicit approval = %+v, %v, want published", approved, err)
 	}
 }

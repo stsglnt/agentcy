@@ -33,10 +33,11 @@ func (service *Service) RequestKB(ctx context.Context, req RequestKBRequest) (Re
 		searchScope = []Repo{target}
 	}
 	searchRes, err := searchRepos(ctx, kbStore, searchScope, SearchKBRequest{
-		Query: req.Question,
-		Scope: req.Scope,
-		Limit: defaultSearchLimit,
-		Now:   req.Now,
+		Checkout: req.Checkout,
+		Query:    req.Question,
+		Scope:    req.Scope,
+		Limit:    defaultSearchLimit,
+		Now:      req.Now,
 	})
 	if err != nil {
 		return RequestKBResult{}, err

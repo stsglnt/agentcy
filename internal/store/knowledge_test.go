@@ -150,3 +150,57 @@ func TestOpenKnowledgeConcurrentAndFTS(t *testing.T) {
 		t.Fatal("expected a foreign key error for a supersedes_id that names no claim")
 	}
 }
+
+func TestOpenKnowledgeMigratesV1CheckoutAndChangeCursor(t *testing.T) {
+	t.Parallel()
+	directory := newDataDir(t)
+	raw := openRaw(t, filepath.Join(directory, KnowledgeFilename))
+	if _, err := raw.Exec(knowledgeSchema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`
+		INSERT INTO repo (repo_key, root_path, name, entry_doc, enrolled_paths_json, updated)
+			VALUES ('repository', '/tmp/original', 'repo', 'README.md', '["README.md"]', 1);
+		INSERT INTO claim (seq, id, repo_key, scope, kind, tier, status, claim_text, author_label, created, updated)
+			VALUES (7, 'claim', 'repository', 'topic', 'fact', 'pending_publish', 'active', 'Legacy claim', 'author', 1, 1);
+		INSERT INTO publication_journal (claim_id, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
+			VALUES ('claim', 'README.md', 'base', 'intended', 'note', 'applied', 1, 1);
+		INSERT INTO markdown_file (repo_key, rel_path, file_size, file_mtime_ns, content_sha256, updated)
+			VALUES ('repository', 'README.md', 4, 1, 'cached', 1);
+		PRAGMA user_version = 1;
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := context.Background()
+	kb, err := newRegistry(t, directory).OpenKnowledge(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version := userVersion(t, raw); version != KnowledgeSchemaVersion {
+		t.Fatalf("migrated version = %d, want %d", version, KnowledgeSchemaVersion)
+	}
+	var claimCheckout, journalCheckout string
+	var cursor int64
+	if err := raw.QueryRow(`SELECT c.checkout_path, j.checkout_path, cc.seq
+		FROM claim c JOIN publication_journal j ON j.claim_id = c.id
+		JOIN claim_change cc ON cc.claim_id = c.id`).Scan(&claimCheckout, &journalCheckout, &cursor); err != nil {
+		t.Fatal(err)
+	}
+	if claimCheckout != "/tmp/original" || journalCheckout != "" || cursor != 7 {
+		t.Fatalf("migrated checkout and cursor = %q, %q, %d", claimCheckout, journalCheckout, cursor)
+	}
+	var cached int
+	if err := raw.QueryRow(`SELECT COUNT(*) FROM markdown_file`).Scan(&cached); err != nil || cached != 0 {
+		t.Fatalf("migrated Markdown cache has %d files, want empty: %v", cached, err)
+	}
+	if err := kb.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE claim SET status = 'stale' WHERE id = 'claim'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := raw.QueryRow(`SELECT seq FROM claim_change WHERE claim_id = 'claim'`).Scan(&cursor); err != nil || cursor <= 7 {
+		t.Fatalf("change cursor = %d, want greater than 7: %v", cursor, err)
+	}
+}

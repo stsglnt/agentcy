@@ -522,6 +522,51 @@ func TestIsolatedModeWiringAndKBDeltas(t *testing.T) {
 	}
 }
 
+func TestIsolatedReadDeliversStaleClaimOnce(t *testing.T) {
+	t.Parallel()
+	handler, _ := newKBTestHandler(t)
+	dir, key := makeKBTestRepo(t, "repo-stale", map[string]string{
+		"README.md":   "# Stale claim test\n",
+		"version.txt": "Version one\n",
+	})
+	record := mustMember(t, handler, &wire.RecordFinding{
+		Workspace: key, Directory: dir, SubmissionID: "version-claim",
+		Scope: "version", Kind: "fact", Claim: "Version one is installed",
+		Evidence: []wire.FindingEvidence{{Path: "version.txt", StartLine: 1, EndLine: 1, Excerpt: "Version one"}},
+	}, startUnix).Result
+	created := mustMember(t, handler, &wire.Create{
+		Workspace: key, Brief: "Follow version changes", Initiator: "Lead", Isolated: true,
+	}, startUnix).Result
+	read := &wire.Read{Workspace: key, Token: text(created, "token")}
+	first := mustMember(t, handler, read, startUnix).Result
+	before := field(first, "kb_deltas")
+	beforeClaims := field(before, "claims").Items
+	if len(beforeClaims) != 1 || text(beforeClaims[0], "status") != "active" {
+		t.Fatalf("initial claims = %s, want one active claim", before.Compact())
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "version.txt"), []byte("Version two is installed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustMember(t, handler, &wire.SearchKB{Workspace: key, Directory: &dir, Query: "version"}, startUnix+1)
+	read.After = 1
+	updated := mustMember(t, handler, read, startUnix+1).Result
+	after := field(updated, "kb_deltas")
+	claims := field(after, "claims").Items
+	if len(claims) != 1 || text(claims[0], "id") != text(record, "id") || text(claims[0], "status") != "stale" {
+		t.Fatalf("updated claims = %s, want the original claim marked stale", updated.Compact())
+	}
+	oldCursor, _ := field(before, "latest_seq").IntOf()
+	newCursor, _ := field(after, "latest_seq").IntOf()
+	if newCursor <= oldCursor {
+		t.Fatalf("delta cursor = %d, want greater than %d", newCursor, oldCursor)
+	}
+	repeated := mustMember(t, handler, read, startUnix+2).Result
+	if _, ok := repeated.Get("kb_deltas"); ok {
+		t.Fatalf("stale claim delivered again: %s", repeated.Compact())
+	}
+}
+
 // deltaClaimCount returns the number of claims in a response's kb_deltas, or -1 when it
 // has none.
 func deltaClaimCount(result wire.Value) int {
@@ -639,9 +684,9 @@ func TestAutoRecoverPublicationsOnCheckoutAccess(t *testing.T) {
 	}
 	if err := kbStore.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO publication_journal (claim_id, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
-			 VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
-			claimID, "README.md", hex.EncodeToString(baseSum[:]), hex.EncodeToString(intendedSum[:]), intended, startUnix, startUnix,
+			`INSERT INTO publication_journal (claim_id, checkout_path, target_path, base_sha256, intended_sha256, intended_content, state, created, updated)
+			 VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+			claimID, repoDir, "README.md", hex.EncodeToString(baseSum[:]), hex.EncodeToString(intendedSum[:]), intended, startUnix, startUnix,
 		)
 		return err
 	}); err != nil {

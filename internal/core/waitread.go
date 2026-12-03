@@ -55,7 +55,8 @@ func (server *server) waitForRead(ctx context.Context, request *wire.Read) (wire
 	if err != nil {
 		return wire.Value{}, err
 	}
-	if !page.Ready || !page.HasMessages {
+	_, hasDeltas := page.Page.Get("kb_deltas")
+	if !hasDeltas && (!page.Ready || !page.HasMessages) {
 		return page.Page, nil
 	}
 	return page.Page, server.handler.RecordDelivery(ctx, request, page.Page, server.settings.now())

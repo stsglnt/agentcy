@@ -209,8 +209,9 @@ remains valid and older shims receive unchanged v1 responses.
 - `create` accepts optional `isolated` (bool, default `false`). When `true`, non-leader workers
   read and wake only for the brief, their own tasks and replies, unassigned pool tasks, and leader
   or human lifecycle guidance; worker-to-worker `post` is rejected; and `read`, `listen`, and
-  `claim_task` responses piggyback `kb_deltas` (new, stale, or contested claims and open gaps for
-  the repo or its group). Non-isolated conversations (`isolated: false`) never emit `kb_deltas`
+  `claim_task` responses piggyback `kb_deltas` with new claims, status and tier changes, and open
+  gaps for the repo or its group. `kb_deltas.latest_seq` is a change cursor independent of the
+  insertion sequence on each claim. Non-isolated conversations (`isolated: false`) never emit `kb_deltas`
   and stay byte-identical to v1.
 - `post` accepts optional `supersedes` (integer >= 1). A note, question, or finding can replace
   an earlier message of those kinds by the same author, in the same conversation, with the same

@@ -23,9 +23,11 @@ func (service *Service) RecordFinding(ctx context.Context, req RecordFindingRequ
 	}
 	repo := req.Repo
 	if req.GroupName != "" && repo.GroupName == "" {
-		if repo, err = setRepoGroup(ctx, kbStore, repo.RepoKey, req.GroupName, req.Now); err != nil {
+		grouped, err := setRepoGroup(ctx, kbStore, repo.RepoKey, req.GroupName, req.Now)
+		if err != nil {
 			return RecordFindingResult{}, err
 		}
+		repo.GroupName = grouped.GroupName
 	}
 	targetClean, err := validateOptionalTargetPath(repo, req.TargetPath)
 	if err != nil {
@@ -49,6 +51,7 @@ func newClaim(repo Repo, req RecordFindingRequest, targetPath string, evidence [
 		author = defaultAuthorLabel
 	}
 	return Claim{
+		checkoutPath:  repo.RootPath,
 		RepoKey:       repo.RepoKey,
 		RepoName:      repo.Name,
 		GroupName:     repo.GroupName,
@@ -203,12 +206,12 @@ func insertClaimTx(ctx context.Context, tx *sql.Tx, claim *Claim) error {
 		`INSERT INTO claim (
 			id, repo_key, scope, kind, tier, status, claim_text,
 			author_label, room_id, submission_key, supersedes_id, contradicts_id,
-			target_path, created, updated
-		 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			target_path, created, updated, checkout_path
+		 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		claim.ID, claim.RepoKey, claim.Scope, claim.Kind, claim.Tier,
 		claim.Status, claim.ClaimText, claim.AuthorLabel, claim.RoomID, claim.SubmissionKey,
 		nullableID(claim.SupersedesID), nullableID(claim.ContradictsID), claim.TargetPath,
-		claim.Created, claim.Updated,
+		claim.Created, claim.Updated, claim.checkoutPath,
 	)
 	if err != nil {
 		return err
