@@ -2756,3 +2756,91 @@ func TestTopBarDisplaysVersionAndFitsNarrowTerminals(t *testing.T) {
 		}
 	}
 }
+
+func TestMentionSuggestionsCompleteTheTypedName(t *testing.T) {
+	fake := &fakeOperator{}
+	m := chatModel(t, fake)
+
+	m = typeText(t, m, "@")
+	if got := m.mentionCandidates(); !slices.Equal(got, []string{"Lead", "Reviewer"}) {
+		t.Fatalf("candidates after @ = %v, want the members without the human", got)
+	}
+	if view := strings.Join(m.chatView(80, 20), "\n"); !strings.Contains(view, "@Lead") || !strings.Contains(view, "@Reviewer") {
+		t.Fatalf("composer does not list the names:\n%s", view)
+	}
+	m, _ = press(t, m, "down")
+	m, _ = press(t, m, "tab")
+	if m.chat.input.Value() != "@Reviewer " || m.chat.focus != focusInput {
+		t.Fatalf("input = %q focus = %v, want the second name and the focus kept", m.chat.input.Value(), m.chat.focus)
+	}
+
+	m.chat.input.Reset()
+	m = typeText(t, m, "?@le")
+	m, command := press(t, m, "enter")
+	m = drive(t, m, command)
+	if m.chat.input.Value() != "?@Lead " || len(fake.posts) != 0 {
+		t.Fatalf("input = %q posts = %+v, want enter to complete and not post", m.chat.input.Value(), fake.posts)
+	}
+	m = typeText(t, m, "Status?")
+	m, command = press(t, m, "enter")
+	drive(t, m, command)
+	if len(fake.posts) != 1 || fake.posts[0].To != "Lead" || fake.posts[0].Kind != "question" || fake.posts[0].Body != "Status?" {
+		t.Fatalf("posts = %+v", fake.posts)
+	}
+}
+
+func TestMentionSuggestionsHideOnEscAndIgnoreOtherText(t *testing.T) {
+	fake := &fakeOperator{}
+	m := chatModel(t, fake)
+
+	for _, text := range []string{"hello @Le", "@Nobody", "/ping @Le"} {
+		m.chat.input.SetValue(text)
+		if got := m.mentionCandidates(); len(got) != 0 {
+			t.Errorf("candidates for %q = %v, want none", text, got)
+		}
+	}
+
+	m.chat.input.Reset()
+	m = typeText(t, m, "@Le")
+	m, _ = press(t, m, "esc")
+	if len(m.mentionCandidates()) != 0 || m.chat.focus != focusInput || m.chat.input.Value() != "@Le" {
+		t.Fatalf("esc: candidates %v focus %v input %q", m.mentionCandidates(), m.chat.focus, m.chat.input.Value())
+	}
+	m, _ = press(t, m, "tab")
+	if m.chat.focus != focusTeam {
+		t.Fatalf("tab after esc kept focus %v, want the team panel", m.chat.focus)
+	}
+	m, _ = press(t, m, "shift+tab")
+	m = typeText(t, m, "a")
+	if got := m.mentionCandidates(); !slices.Equal(got, []string{"Lead"}) {
+		t.Fatalf("candidates after typing again = %v, want [Lead]", got)
+	}
+}
+
+func TestMentionCompletionKeepsTheTextAfterTheCursor(t *testing.T) {
+	fake := &fakeOperator{}
+	m := chatModel(t, fake)
+
+	m.chat.input.SetValue("@rev fix the test")
+	m.chat.input.SetCursor(4)
+	m, _ = press(t, m, "tab")
+	if m.chat.input.Value() != "@Reviewer fix the test" || m.chat.input.Position() != len("@Reviewer ") {
+		t.Fatalf("input = %q cursor = %d", m.chat.input.Value(), m.chat.input.Position())
+	}
+}
+
+func TestMentionSuggestionsStopAfterACompletedNameThatStartsALongerOne(t *testing.T) {
+	fake := &fakeOperator{}
+	m := chatModel(t, fake)
+	m.chat.view.Status.Members["Reviewer 2"] = MemberStatus{Role: "worker", State: "invited"}
+
+	m = typeText(t, m, "@rev")
+	m, _ = press(t, m, "tab")
+	if m.chat.input.Value() != "@Reviewer " || len(m.mentionCandidates()) != 0 {
+		t.Fatalf("input = %q candidates = %v, want the finished name and no list", m.chat.input.Value(), m.mentionCandidates())
+	}
+	m = typeText(t, m, "2")
+	if got := m.mentionCandidates(); !slices.Equal(got, []string{"Reviewer 2"}) {
+		t.Fatalf("candidates for the longer name = %v, want [Reviewer 2]", got)
+	}
+}
