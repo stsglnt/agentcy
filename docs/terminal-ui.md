@@ -94,6 +94,7 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | `tab` | Move between the message line, the team panel, and the chat list |
 | `↑` `↓` | Scroll, choose a chat or member, or move between form fields |
 | `⏎` | Send a message. Start it with `@Name` to address one member or `?` to ask a question |
+| `@` | List the members whose names match what you type after it. `tab` or `⏎` completes the name, `↑` `↓` choose, `esc` hides the list (in the message line) |
 | `ctrl+p` | Open the join prompts window again |
 | `ctrl+x` | Close the chat, with an optional summary |
 | `ctrl+o` | Turn the mouse off so the terminal can select text, or back on |
