@@ -1639,8 +1639,26 @@ func (m model) chatHeader(width int) []string {
 		}
 	}
 	tabs, _ := m.chatTabButtons()
-	lines = append(lines, " "+tabs)
+	row := " " + tabs
+	if idButton, _ := m.chatIDButton(width); idButton != "" {
+		row += strings.Repeat(" ", width-1-ansi.StringWidth(row)-ansi.StringWidth(idButton)) + idButton
+	}
+	lines = append(lines, row)
 	return append(lines, rule(width))
+}
+
+// chatIDButton draws the conversation ID as a button that copies it, at the right end of
+// the tab row. It returns nothing when the row is too narrow to hold it.
+func (m model) chatIDButton(width int) (string, []span) {
+	if m.chat.id == "" {
+		return "", nil
+	}
+	tabs, _ := m.chatTabButtons()
+	text, spans := m.buttons(button{id: "copy-id", label: "ID " + cleanLine(m.chat.id)})
+	if width-1-(1+ansi.StringWidth(tabs))-ansi.StringWidth(text) < 2 {
+		return "", nil
+	}
+	return text, spans
 }
 
 // headerParts is what fits on the header line: the title as shown, the state badge, the
