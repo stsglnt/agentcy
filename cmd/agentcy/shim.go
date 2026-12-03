@@ -115,6 +115,7 @@ func runShim(arguments []string) int {
 	server, err := shim.NewServer(shim.Config{
 		Workspace: key, Directory: directory, Version: version,
 		Core: coreClient(), DialSession: dialCorePassive, OverHTTP: options.httpSet,
+		HostEnviron: os.Environ(),
 	})
 	if err != nil {
 		return fail(err)

@@ -1,0 +1,103 @@
+package hostusage
+
+import (
+	"bytes"
+	"encoding/json"
+	"path/filepath"
+)
+
+// claudeSessionVariable is the variable in which Claude Code gives its session ID to the
+// MCP servers it starts. Claude Desktop does not set it.
+const claudeSessionVariable = "CLAUDE_CODE_SESSION_ID"
+
+// claudeReader reads the session JSONL file of one Claude Code session.
+type claudeReader struct {
+	sessionID string
+	// pattern matches the session file in any project directory.
+	pattern string
+}
+
+// claudeLine is the part of a session line that carries usage.
+type claudeLine struct {
+	Type      string `json:"type"`
+	SessionID string `json:"sessionId"`
+	// RequestSessionID is set on a line that a fork copied from its parent session.
+	RequestSessionID string `json:"requestSessionId"`
+	Message          struct {
+		ID    string `json:"id"`
+		Usage *struct {
+			Input         int64 `json:"input_tokens"`
+			Output        int64 `json:"output_tokens"`
+			CacheRead     int64 `json:"cache_read_input_tokens"`
+			CacheCreation int64 `json:"cache_creation_input_tokens"`
+		} `json:"usage"`
+	} `json:"message"`
+}
+
+// detectClaude returns a reader when environ names a Claude Code session.
+func detectClaude(environ []string) (Reader, bool) {
+	sessionID := lookup(environ, claudeSessionVariable)
+	directory := configDirectory(environ, "CLAUDE_CONFIG_DIR", ".claude")
+	if !sessionIDPattern.MatchString(sessionID) || directory == "" {
+		return nil, false
+	}
+	pattern := filepath.Join(directory, "projects", "*", sessionID+".jsonl")
+	return &claudeReader{sessionID: sessionID, pattern: pattern}, true
+}
+
+// SessionKey returns "claude-" plus a digest of the session ID.
+func (reader *claudeReader) SessionKey() string {
+	return sessionKey("claude-", reader.sessionID)
+}
+
+// Read sums the usage of the session's own model responses. One response spans several
+// lines with the same message ID, so the last line of each ID counts once.
+func (reader *claudeReader) Read() (Counters, error) {
+	path, err := findSessionFile(reader.pattern)
+	if err != nil {
+		return Counters{}, err
+	}
+	perMessage := map[string]Counters{}
+	err = eachLine(path, func(line []byte) {
+		if messageID, usage, found := reader.ownUsage(line); found {
+			perMessage[messageID] = usage
+		}
+	})
+	if err != nil {
+		return Counters{}, err
+	}
+	var total Counters
+	for _, usage := range perMessage {
+		total.Input += usage.Input
+		total.Output += usage.Output
+		total.CacheRead += usage.CacheRead
+		total.CacheCreation += usage.CacheCreation
+	}
+	return total.clamped(), nil
+}
+
+// ownUsage returns the message ID and usage of a line that this session produced. It
+// skips history that a resume or a fork copied from another session, which that session
+// already counted.
+func (reader *claudeReader) ownUsage(line []byte) (string, Counters, bool) {
+	if !bytes.Contains(line, []byte(`"usage"`)) {
+		return "", Counters{}, false
+	}
+	var parsed claudeLine
+	if err := json.Unmarshal(line, &parsed); err != nil {
+		return "", Counters{}, false
+	}
+	usage := parsed.Message.Usage
+	if parsed.Type != "assistant" || usage == nil || parsed.Message.ID == "" {
+		return "", Counters{}, false
+	}
+	copied := parsed.SessionID != reader.sessionID ||
+		(parsed.RequestSessionID != "" && parsed.RequestSessionID != reader.sessionID)
+	if copied {
+		return "", Counters{}, false
+	}
+	return parsed.Message.ID, Counters{
+		Input: usage.Input, Output: usage.Output,
+		CacheRead: usage.CacheRead, CacheCreation: usage.CacheCreation,
+	}, true
+}

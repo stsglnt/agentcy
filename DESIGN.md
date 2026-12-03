@@ -17,7 +17,7 @@ The first release does not include multi-user access, a hosted or shared core, r
 
 ## Core and plugin interface
 
-Use the Model Context Protocol (MCP) for both public interfaces. A desktop app or CLI acts as an MCP client of the core. The core acts as an MCP client of each configured provider plugin. The core coordinates conversations and memory. Each plugin owns the details of its provider. [MCP architecture](https://modelcontextprotocol.io/specification/2026-07-28/architecture)
+Use the Model Context Protocol (MCP) for both public interfaces. A desktop app or CLI acts as an MCP client of the core. The core acts as an MCP client of each configured provider plugin. The core coordinates conversations and memory. Each plugin owns the details of its provider. The one exception is `internal/hostusage/`: the stdio shim reads the token usage that Claude Code and Codex record for their own session and reports it through `report_usage`, because an interactive member has no plugin and otherwise reports usage only when its model volunteers it. [MCP architecture](https://modelcontextprotocol.io/specification/2026-07-28/architecture)
 
 The shim serves MCP revision 2026-07-28 and also the older revisions that the SDK supports, on stdio and on the HTTP transport. A host on an older revision keeps the full tool interface. A provider plugin may use either revision.
 
@@ -31,6 +31,7 @@ The shim serves MCP revision 2026-07-28 and also the older revisions that the SD
 | `internal/store/` | SQLite access, the embedded schema, the token ledger database, and file permissions. |
 | `internal/fresh/` | Plugin settings, the fresh-run contract, the client used to call plugins, and the assignment worker. |
 | `internal/shim/` | Tools exposed to chats over MCP on stdio and on the HTTP transport, guidance, skills, MCP tasks, and confirmation. |
+| `internal/hostusage/` | Readers of the token usage that a host records for its own session, one file per host. No other package knows a host's file format. |
 | `internal/wire/` | Member and operator requests, their validation, size caps, and the line codec that shim, core, and tests share. |
 | `internal/tokens/`, `internal/progress/`, `internal/paths/` | Token estimates, balance, and ledger; progress rules over status; data directory checks, workspace keys, and absolute `PATH` lookup. |
 | `tui/` | Terminal UI for the human, written in Go, on the operator protocol. |
