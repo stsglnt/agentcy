@@ -1,7 +1,8 @@
 // Package sessiontitle builds the title that an agent gives its own session in its app,
-// such as Claude Desktop or Codex. The title starts with the member's name and role, so
-// a short sidebar entry still shows who the session is, and then names the subject: the
-// shared job at join time, the task title after the lead assigns a task.
+// such as Claude Desktop or Codex. The title starts with the conversation ID in square
+// brackets, so the human can find the chat of a session, then the member's name and
+// role, so a short sidebar entry still shows who the session is, and then names the
+// subject: the shared job at join time, the task title after the lead assigns a task.
 package sessiontitle
 
 import (
@@ -13,10 +14,19 @@ import (
 // few characters, and the name and role come first.
 const subjectLength = 60
 
-// Format returns "<name> (<role>) - <subject>". It drops the role when it repeats the
-// name ("Lead - <subject>") and leaves out any empty part. The subject is the first
-// non-empty line of text, shortened to subjectLength code points.
-func Format(name, role, text string) string {
+// Format returns "[<conversation>] <name> (<role>) - <subject>". It drops the role when
+// it repeats the name ("Lead - <subject>") and leaves out any empty part. The subject is
+// the first non-empty line of text, shortened to subjectLength code points.
+func Format(conversation, name, role, text string) string {
+	title := memberTitle(name, role, text)
+	if conversation == "" || title == "" {
+		return title
+	}
+	return "[" + conversation + "] " + title
+}
+
+// memberTitle returns "<name> (<role>) - <subject>" without the conversation ID.
+func memberTitle(name, role, text string) string {
 	label := name
 	if role != "" && !strings.EqualFold(name, role) {
 		if label != "" {

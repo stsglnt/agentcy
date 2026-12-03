@@ -12,19 +12,19 @@ import (
 // members (operator.py).
 
 // readyPrompt returns the join prompt for a slot with its topic, name, and code filled in.
-func readyPrompt(role, code, brief, participant string) string {
+func readyPrompt(conversation, role, code, brief, participant string) string {
 	return formatJoinPrompt(brief, joinPromptOptions{
-		participant: participant, role: role, template: roleJoinTemplate(role), code: code, hasCode: true,
+		conversation: conversation, participant: participant, role: role, template: roleJoinTemplate(role), code: code, hasCode: true,
 	})
 }
 
 // invitationValue describes one slot's invitation with a ready join prompt.
-func invitationValue(label, role, code, brief string) wire.Value {
+func invitationValue(conversation, label, role, code, brief string) wire.Value {
 	entry := wire.NewObject()
 	entry.Set("participant", wire.TextValue(label))
 	entry.Set("role", wire.TextValue(role))
 	entry.Set("code", wire.TextValue(code))
-	entry.Set("join_prompt", wire.TextValue(readyPrompt(role, code, brief, label)))
+	entry.Set("join_prompt", wire.TextValue(readyPrompt(conversation, role, code, brief, label)))
 	return entry
 }
 
@@ -89,7 +89,7 @@ func operatorCreate(ctx context.Context, tx *sql.Tx, workspace string, request *
 		if err != nil {
 			return wire.Value{}, err
 		}
-		invitations = append(invitations, invitationValue(slot.label, roleLabel(slot.role), code, request.Brief))
+		invitations = append(invitations, invitationValue(room.id, slot.label, roleLabel(slot.role), code, request.Brief))
 	}
 	if _, err := addHuman(ctx, tx, room.id); err != nil {
 		return wire.Value{}, err
@@ -106,7 +106,7 @@ func operatorCreate(ctx context.Context, tx *sql.Tx, workspace string, request *
 	if room.openCode != "" {
 		openInvite := wire.NewObject()
 		openInvite.Set("code", wire.TextValue(room.openCode))
-		openInvite.Set("join_prompt", wire.TextValue(formatOpenJoinPrompt(request.Brief, room.openCode, true)))
+		openInvite.Set("join_prompt", wire.TextValue(formatOpenJoinPrompt(room.id, request.Brief, room.openCode, true)))
 		result.Set("open_invite", openInvite)
 	}
 	if request.Isolated {
@@ -156,7 +156,7 @@ func operatorInvite(ctx context.Context, tx *sql.Tx, workspace string, request *
 	if err != nil {
 		return wire.Value{}, 0, err
 	}
-	return invitationValue(invited.label, invited.role, invited.code, human.Brief), invited.slotID, nil
+	return invitationValue(request.Conversation, invited.label, invited.role, invited.code, human.Brief), invited.slotID, nil
 }
 
 // operatorOpenInvite enables, rotates, or disables the open invite as the human.
@@ -172,7 +172,7 @@ func operatorOpenInvite(ctx context.Context, tx *sql.Tx, workspace string, reque
 	ready := wire.NewObject()
 	ready.Set("open_invite", wire.BoolValue(true))
 	ready.Set("code", wire.TextValue(opened.code))
-	ready.Set("join_prompt", wire.TextValue(formatOpenJoinPrompt(human.Brief, opened.code, true)))
+	ready.Set("join_prompt", wire.TextValue(formatOpenJoinPrompt(request.Conversation, human.Brief, opened.code, true)))
 	return ready, nil
 }
 

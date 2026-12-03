@@ -39,9 +39,11 @@ const (
 
 // joinPromptOptions are the optional parts of a join prompt heading and body.
 type joinPromptOptions struct {
-	participant string
-	role        string
-	template    string
+	// conversation is the conversation ID that starts the session title.
+	conversation string
+	participant  string
+	role         string
+	template     string
 	// code replaces CODE in the template when set.
 	code    string
 	hasCode bool
@@ -56,8 +58,8 @@ func roleJoinTemplate(role string) string {
 	return leadJoinPrompt
 }
 
-// formatJoinPrompt prefixes a join prompt with a "<name> (<role>) - <shared job>"
-// heading and asks the agent to title its session with the heading (join_prompt in
+// formatJoinPrompt prefixes a join prompt with a "[<conversation>] <name> (<role>) -
+// <shared job>" heading and asks the agent to title its session with the heading (join_prompt in
 // repository.py). An empty template means joinPrompt.
 func formatJoinPrompt(brief string, options joinPromptOptions) string {
 	body := options.template
@@ -67,7 +69,7 @@ func formatJoinPrompt(brief string, options joinPromptOptions) string {
 	if options.hasCode {
 		body = strings.ReplaceAll(body, "CODE", options.code)
 	}
-	heading := sessiontitle.Format(options.participant, options.role, brief)
+	heading := sessiontitle.Format(options.conversation, options.participant, options.role, brief)
 	if heading == "" {
 		return body
 	}
@@ -76,6 +78,8 @@ func formatJoinPrompt(brief string, options joinPromptOptions) string {
 
 // formatOpenJoinPrompt is the shared open-invite join prompt for any agent joining the
 // room, with the code filled in when hasCode is set.
-func formatOpenJoinPrompt(brief, code string, hasCode bool) string {
-	return formatJoinPrompt(brief, joinPromptOptions{role: "worker", template: openJoinPrompt, code: code, hasCode: hasCode})
+func formatOpenJoinPrompt(conversation, brief, code string, hasCode bool) string {
+	return formatJoinPrompt(brief, joinPromptOptions{
+		conversation: conversation, role: "worker", template: openJoinPrompt, code: code, hasCode: hasCode,
+	})
 }
