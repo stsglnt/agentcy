@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/witseko/agentcy/internal/sessiontitle"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -141,7 +142,8 @@ func roundSettings(result wire.Value, room insertedRoom) {
 	}
 }
 
-// create returns the creator credential and a different invitation for each slot.
+// create returns the creator credential, a different invitation for each slot with its
+// ready join prompt, and a request to title the creator's session like a joined member's.
 func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (wire.Value, error) {
 	team, err := teamRoles(request.Initiator, request.Invitees)
 	if err != nil {
@@ -162,12 +164,14 @@ func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (w
 		return wire.Value{}, err
 	}
 	invitations := wire.NewObject()
+	joinPrompts := wire.NewObject()
 	for _, slot := range team[1:] {
 		_, code, err := insertInvitation(ctx, tx, room.id, request.Workspace, slot, now)
 		if err != nil {
 			return wire.Value{}, err
 		}
 		invitations.Set(slot.label, wire.TextValue(code))
+		joinPrompts.Set(slot.label, wire.TextValue(readyPrompt(room.id, roleLabel(slot.role), code, request.Brief, slot.label)))
 	}
 	members, err := roster(ctx, tx, room.id)
 	if err != nil {
@@ -177,18 +181,23 @@ func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (w
 	result.Set("conversation", wire.TextValue(room.id))
 	result.Set("token", wire.TextValue(token))
 	result.Set("invitations", invitations)
-	result.Set("join_prompt", wire.TextValue(formatJoinPrompt(request.Brief, joinPromptOptions{})))
+	result.Set("join_prompt", wire.TextValue(formatJoinPrompt(request.Brief, joinPromptOptions{conversation: room.id})))
+	if len(team) > 1 {
+		result.Set("join_prompts", joinPrompts)
+	}
 	result.Set("role", wire.TextValue(roleLabel(initiator.role)))
 	result.Set("roster", members)
 	roundSettings(result, room)
 	if room.openCode != "" {
 		openInvite := wire.NewObject()
 		openInvite.Set("code", wire.TextValue(room.openCode))
-		openInvite.Set("join_prompt", wire.TextValue(formatOpenJoinPrompt(request.Brief, "", false)))
+		openInvite.Set("join_prompt", wire.TextValue(formatOpenJoinPrompt(room.id, request.Brief, "", false)))
 		result.Set("open_invite", openInvite)
 	}
 	if request.Isolated {
 		result.Set("isolated", wire.BoolValue(true))
 	}
+	title := sessiontitle.Format(room.id, initiator.label, roleLabel(initiator.role), request.Brief)
+	result.Set("next", wire.TextValue(sessiontitle.RenameRequest(title)))
 	return result, nil
 }

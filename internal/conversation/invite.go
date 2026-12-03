@@ -137,7 +137,7 @@ func invite(ctx context.Context, tx *sql.Tx, actor *participant, request inviteR
 		role:   roleName,
 		code:   code,
 		joinPrompt: formatJoinPrompt(actor.Brief, joinPromptOptions{
-			participant: wanted.label, role: roleName, template: roleJoinTemplate(roleName),
+			conversation: actor.Room, participant: wanted.label, role: roleName, template: roleJoinTemplate(roleName),
 		}),
 	}, nil
 }
@@ -270,6 +270,6 @@ func setOpenInvite(ctx context.Context, tx *sql.Tx, actor *participant, workspac
 	return openInviteOutcome{
 		enabled:    true,
 		code:       code,
-		joinPrompt: formatOpenJoinPrompt(actor.Brief, "", false),
+		joinPrompt: formatOpenJoinPrompt(actor.Room, actor.Brief, "", false),
 	}, nil
 }

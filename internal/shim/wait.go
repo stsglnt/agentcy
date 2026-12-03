@@ -114,6 +114,7 @@ func readMember(ctx context.Context, core Exchanger, state *listenState, workspa
 			return wire.Value{}, err
 		}
 		page.Delete("_task_blockers")
+		page.Delete("_conversation")
 		if messagesOf(page).Truthy() {
 			state.resetWaits(digest)
 		}
@@ -228,6 +229,7 @@ func finishWait(page wire.Value, status progress.Status, statusValue wire.Value,
 		}
 	}
 	taskBlockers, _ := page.Delete("_task_blockers")
+	conversation, _ := page.Delete("_conversation")
 	blockerReceived := false
 	for _, message := range messages {
 		if progress.IsCurrentBlocker(messageOf(message), status.Members, containsNumber(taskBlockers, message)) {
@@ -237,7 +239,7 @@ func finishWait(page wire.Value, status progress.Status, statusValue wire.Value,
 	}
 	actionHint := ""
 	if hasMessages {
-		actionHint = incomingActionHint(messages, me, caller.Role)
+		actionHint = incomingActionHint(messages, conversation.StringOf(), me, caller.Role)
 	}
 	page.Set("next", wire.TextValue(guidance(waitContext{
 		status:          status,
