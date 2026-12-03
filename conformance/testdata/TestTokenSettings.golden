@@ -9,14 +9,20 @@
       "Bravo": "<code-2>",
       "Plain": "<code-3>"
     },
-    "join_prompt": "Budgets: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"Budgets\".",
+    "join_prompt": "[<room-1>] Budgets: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Budgets\".",
+    "join_prompts": {
+      "Alpha": "[<room-1>] Alpha (worker) - Budgets: Use agentcy to join with <code-1>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Alpha (worker) - Budgets\".",
+      "Bravo": "[<room-1>] Bravo (worker) - Budgets: Use agentcy to join with <code-2>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Bravo (worker) - Budgets\".",
+      "Plain": "[<room-1>] Plain (worker) - Budgets: Use agentcy to join with <code-3>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Plain (worker) - Budgets\"."
+    },
     "role": "lead",
     "roster": {
       "Alpha": "worker",
       "Bravo": "worker",
       "Lead": "lead",
       "Plain": "worker"
-    }
+    },
+    "next": "If your app lets you rename this session, set its title to \"[<room-1>] Lead - Budgets\"."
   }
 }
 
@@ -283,12 +289,16 @@
     "invitations": {
       "Gamma": "<code-4>"
     },
-    "join_prompt": "Budgets two: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"Budgets two\".",
+    "join_prompt": "[<room-2>] Budgets two: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-2>] Budgets two\".",
+    "join_prompts": {
+      "Gamma": "[<room-2>] Gamma (worker) - Budgets two: Use agentcy to join with <code-4>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-2>] Gamma (worker) - Budgets two\"."
+    },
     "role": "lead",
     "roster": {
       "Gamma": "worker",
       "Lead": "lead"
-    }
+    },
+    "next": "If your app lets you rename this session, set its title to \"[<room-2>] Lead - Budgets two\"."
   }
 }
 

@@ -9,7 +9,12 @@
       "Second": "<code-2>",
       "Third": "<code-3>"
     },
-    "join_prompt": "Propose: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"Propose\".",
+    "join_prompt": "[<room-1>] Propose: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Propose\".",
+    "join_prompts": {
+      "First": "[<room-1>] First (worker) - Propose: Use agentcy to join with <code-1>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] First (worker) - Propose\".",
+      "Second": "[<room-1>] Second (worker) - Propose: Use agentcy to join with <code-2>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Second (worker) - Propose\".",
+      "Third": "[<room-1>] Third (worker) - Propose: Use agentcy to join with <code-3>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Third (worker) - Propose\"."
+    },
     "role": "lead",
     "roster": {
       "First": "worker",
@@ -18,7 +23,8 @@
       "Third": "worker"
     },
     "round": "sealed",
-    "round_deadline": "<now+30m>"
+    "round_deadline": "<now+30m>",
+    "next": "If your app lets you rename this session, set its title to \"[<room-1>] Lead - Propose\"."
   }
 }
 
@@ -190,6 +196,7 @@
     "cursor": 4,
     "wake": true,
     "round": "critique",
+    "_conversation": "<room-1>",
     "brief": "Propose",
     "role": "worker",
     "roster": {
@@ -235,6 +242,7 @@
     "cursor": 4,
     "wake": true,
     "round": "critique",
+    "_conversation": "<room-1>",
     "brief": "Propose",
     "role": "worker",
     "roster": {

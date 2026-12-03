@@ -5,20 +5,22 @@ import (
 	"testing"
 )
 
-func TestFormatPutsNameAndRoleBeforeSubject(t *testing.T) {
+func TestFormatPutsIDNameAndRoleBeforeSubject(t *testing.T) {
 	cases := []struct {
-		name, role, text, want string
+		conversation, name, role, text, want string
 	}{
-		{"Reviewer", "worker", "Review the retry behavior\nmore", "Reviewer (worker) - Review the retry behavior"},
-		{"Lead", "lead", "Ship it", "Lead - Ship it"},
-		{"", "worker", "Ship it", "worker - Ship it"},
-		{"Reviewer", "worker", "  \n ", "Reviewer (worker)"},
-		{"", "", "Ship it", "Ship it"},
-		{"", "", "", ""},
+		{"", "Reviewer", "worker", "Review the retry behavior\nmore", "Reviewer (worker) - Review the retry behavior"},
+		{"", "Lead", "lead", "Ship it", "Lead - Ship it"},
+		{"", "", "worker", "Ship it", "worker - Ship it"},
+		{"", "Reviewer", "worker", "  \n ", "Reviewer (worker)"},
+		{"", "", "", "Ship it", "Ship it"},
+		{"", "", "", "", ""},
+		{"0123abcd", "Lead", "lead", "Ship it", "[0123abcd] Lead - Ship it"},
+		{"0123abcd", "", "", "", ""},
 	}
 	for _, test := range cases {
-		if got := Format(test.name, test.role, test.text); got != test.want {
-			t.Errorf("Format(%q, %q, %q) = %q, want %q", test.name, test.role, test.text, got, test.want)
+		if got := Format(test.conversation, test.name, test.role, test.text); got != test.want {
+			t.Errorf("Format(%q, %q, %q, %q) = %q, want %q", test.conversation, test.name, test.role, test.text, got, test.want)
 		}
 	}
 }
