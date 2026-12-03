@@ -2124,7 +2124,7 @@ func memberUsageLine(usage *MemberUsage) string {
 }
 
 // conversationUsageLines formats the whole chat's token spend for the team panel footer.
-func conversationUsageLines(usage *ConversationUsage) []string {
+func conversationUsageLines(usage *ConversationUsage, width int) []string {
 	if usage == nil {
 		return nil
 	}
@@ -2132,30 +2132,57 @@ func conversationUsageLines(usage *ConversationUsage) []string {
 	if usage.EstimatedMembers > 0 {
 		detail += fmt.Sprintf(" · %s est (%d unreported)", formatTokens(usage.EstimatedTokens), usage.EstimatedMembers)
 	}
-	return []string{
-		" " + headStyle.Render("CHAT TOKENS") + " " + formatTokens(usage.TotalTokens),
-		" " + dimStyle.Render(detail),
-		"",
+	lines := []string{" " + headStyle.Render("CHAT TOKENS") + " " + formatTokens(usage.TotalTokens)}
+	for _, part := range wrapDetail(detail, width-2) {
+		lines = append(lines, " "+dimStyle.Render(part))
 	}
+	return append(lines, "")
+}
+
+// memberDetailIndent is the columns a member detail line loses to its indent and margin.
+const memberDetailIndent = 4
+
+// memberLabel returns the name the team panel shows for a member.
+func memberLabel(name string, member MemberStatus) string {
+	if member.Role == "human" {
+		return "You"
+	}
+	return cleanLine(name)
+}
+
+// memberHeader returns a member's styled name and role, wrapped to the team panel width.
+func memberHeader(name string, member MemberStatus, width int) []string {
+	nameStyle := roleStyle(member.Role)
+	if member.State == "retired" {
+		nameStyle = dimStyle
+	}
+	return wrapWithTail(memberLabel(name, member), nameStyle.Render, cleanLine(member.Role), dimStyle.Render, width-memberDetailIndent)
+}
+
+// prefixMemberHeader puts the state glyph before the first header line and indents the rest.
+func prefixMemberHeader(glyph string, header []string) []string {
+	lines := make([]string, 0, len(header))
+	for index, line := range header {
+		if index == 0 {
+			lines = append(lines, glyph+" "+line)
+			continue
+		}
+		lines = append(lines, "  "+line)
+	}
+	return lines
 }
 
 // memberBlock renders one member's lines with selection or hover highlight.
 func (m model) memberBlock(name string, member MemberStatus, selected string, width int) []string {
 	chatOpen := !m.chat.loaded || m.chat.view.Status.Open
 	glyph, detail := memberStateForChat(member, chatOpen, m.chat.tasks.numbers)
-	label := cleanLine(name)
-	if member.Role == "human" {
-		label = "You"
-	}
-	styledName := roleStyle(member.Role).Render(label)
-	if member.State == "retired" {
-		styledName = dimStyle.Render(label)
-	}
-	block := []string{glyph + " " + styledName + " " + dimStyle.Render(member.Role)}
+	block := prefixMemberHeader(glyph, memberHeader(name, member, width))
 	if providerModel := memberProviderModel(name, member); providerModel != "" {
 		block = append(block, "  "+dimStyle.Render(ansi.Truncate(providerModel, max(width-3, 1), "…")))
 	}
-	block = append(block, "  "+dimStyle.Render(detail))
+	for _, part := range wrapDetail(detail, width-memberDetailIndent) {
+		block = append(block, "  "+dimStyle.Render(part))
+	}
 	if usageLine := memberUsageLine(member.Usage); usageLine != "" {
 		block = append(block, "  "+usageLine)
 	}
@@ -2180,29 +2207,44 @@ func (m model) memberBlock(name string, member MemberStatus, selected string, wi
 	return block
 }
 
-// memberTasks formats open task lines for one member.
-func (m model) memberTasks(label string, member MemberStatus, width int) []string {
-	var tasks []string
-	for _, task := range member.OpenTasks {
-		state := dimStyle.Render("open")
-		if member.State == "retired" {
-			state = dimStyle.Render("archived")
-		} else if isLaunchEnded(member.LaunchState) {
-			state = dimStyle.Render("run " + strings.ReplaceAll(member.LaunchState, "_", " "))
-		} else if task.Blocked != nil && *task.Blocked {
-			state = warnStyle.Render("blocked")
-		} else if member.State == "invited" {
-			state = dimStyle.Render("waiting to join")
-		} else if task.Overdue {
-			state = warnStyle.Render("overdue")
-		}
-		line := " " + accentStyle.Render(m.chat.tasks.numbers.label(task.ID)) + " " + label + " " + state
-		if m.hover == fmt.Sprintf("team-task:%d", task.ID) {
-			line = fill(accentStyle.Render("▎")+line[1:], width, colorBand)
-		}
-		tasks = append(tasks, line)
+// taskStateLabel returns the state shown after an open task in the team panel and the
+// function that styles it.
+func taskStateLabel(member MemberStatus, task OpenTask) (string, func(...string) string) {
+	switch {
+	case member.State == "retired":
+		return "archived", dimStyle.Render
+	case isLaunchEnded(member.LaunchState):
+		return "run " + strings.ReplaceAll(member.LaunchState, "_", " "), dimStyle.Render
+	case task.Blocked != nil && *task.Blocked:
+		return "blocked", warnStyle.Render
+	case member.State == "invited":
+		return "waiting to join", dimStyle.Render
+	case task.Overdue:
+		return "overdue", warnStyle.Render
 	}
-	return tasks
+	return "open", dimStyle.Render
+}
+
+// taskLines formats one open task for the team panel, wrapped under its task number.
+func (m model) taskLines(label string, member MemberStatus, task OpenTask, width int) []string {
+	number := m.chat.tasks.numbers.label(task.ID)
+	indent := strings.Repeat(" ", ansi.StringWidth(number)+1)
+	room := width - 2 - ansi.StringWidth(indent)
+	hovered := m.hover == fmt.Sprintf("team-task:%d", task.ID)
+	state, renderState := taskStateLabel(member, task)
+	var lines []string
+	for index, text := range wrapWithTail(label, nil, state, renderState, room) {
+		line := indent + text
+		if index == 0 {
+			line = accentStyle.Render(number) + " " + text
+		}
+		if hovered {
+			lines = append(lines, fill(accentStyle.Render("▎")+line, width, colorBand))
+			continue
+		}
+		lines = append(lines, " "+line)
+	}
+	return lines
 }
 
 // archivedHoverID is the hover id of the ARCHIVED section header in the team panel.
@@ -2227,7 +2269,6 @@ func (m model) teamView(width int, height int) []string {
 	active, archived := partitionMembers(members)
 	lines := []string{" " + headStyle.Render("TEAM"), ""}
 	selected := m.selectedMember()
-	var tasks []string
 	appendGroup := func(names []string, drawMembers bool) {
 		for _, name := range names {
 			member := members[name]
@@ -2235,11 +2276,6 @@ func (m model) teamView(width int, height int) []string {
 				lines = append(lines, m.memberBlock(name, member, selected, width)...)
 				lines = append(lines, "")
 			}
-			label := cleanLine(name)
-			if member.Role == "human" {
-				label = "You"
-			}
-			tasks = append(tasks, m.memberTasks(label, member, width)...)
 		}
 	}
 	appendGroup(active, true)
@@ -2247,26 +2283,61 @@ func (m model) teamView(width int, height int) []string {
 		lines = append(lines, m.archivedHeader(len(archived), width), "")
 		appendGroup(archived, !m.archivedCollapsed)
 	}
-	footer := conversationUsageLines(m.chat.view.Status.TokenUsage)
-	if balance := m.chat.view.Status.TokenBalance; balance != nil && !balance.Balanced {
-		summary := fmt.Sprintf("gap %.0f%%", balance.ImbalanceGapPercent)
-		if len(balance.Preferred) > 0 {
-			summary += " · prefer " + cleanLine(balance.Preferred[0])
-		}
-		footer = append(footer, " "+warnStyle.Render("▲ TOKEN BALANCE"), " "+dimStyle.Render(summary), "")
-	}
-	if len(tasks) > 0 {
-		footer = append(footer, " "+headStyle.Render("OPEN TASKS"))
-		footer = append(footer, tasks...)
-	}
-	if m.chat.view.Status.Open {
-		invite, _ := m.buttons(button{id: "invite-member", label: "+ Invite member"})
-		footer = append(footer, "", " "+invite)
-	}
+	footer, _ := m.teamFooter(width)
 	for len(lines)+len(footer) < height {
 		lines = append(lines, "")
 	}
 	return append(lines, footer...)
+}
+
+// teamFooter draws the token usage, the balance warning, the open tasks and the invite
+// button. It also returns the footer row of every open task line.
+func (m model) teamFooter(width int) ([]string, []teamTaskRow) {
+	footer := conversationUsageLines(m.chat.view.Status.TokenUsage, width)
+	footer = append(footer, tokenBalanceLines(m.chat.view.Status.TokenBalance, width)...)
+	footer, rows := m.appendOpenTasks(footer, width)
+	if m.chat.view.Status.Open {
+		invite, _ := m.buttons(button{id: "invite-member", label: "+ Invite member"})
+		footer = append(footer, "", " "+invite)
+	}
+	return footer, rows
+}
+
+// tokenBalanceLines draws the token balance warning, or nothing when the team is balanced.
+func tokenBalanceLines(balance *TokenBalance, width int) []string {
+	if balance == nil || balance.Balanced {
+		return nil
+	}
+	summary := fmt.Sprintf("gap %.0f%%", balance.ImbalanceGapPercent)
+	if len(balance.Preferred) > 0 {
+		summary += detailSeparator + "prefer " + cleanLine(balance.Preferred[0])
+	}
+	lines := []string{" " + warnStyle.Render("▲ TOKEN BALANCE")}
+	for _, part := range wrapDetail(summary, width-2) {
+		lines = append(lines, " "+dimStyle.Render(part))
+	}
+	return append(lines, "")
+}
+
+// appendOpenTasks appends the OPEN TASKS heading and every open task line to footer. It
+// also returns the footer row of every open task line.
+func (m model) appendOpenTasks(footer []string, width int) ([]string, []teamTaskRow) {
+	members := m.chat.view.Status.Members
+	active, archived := partitionMembers(members)
+	var rows []teamTaskRow
+	for _, name := range append(active, archived...) {
+		member := members[name]
+		for _, task := range member.OpenTasks {
+			if len(rows) == 0 {
+				footer = append(footer, " "+headStyle.Render("OPEN TASKS"))
+			}
+			for _, line := range m.taskLines(memberLabel(name, member), member, task, width) {
+				rows = append(rows, teamTaskRow{id: task.ID, row: len(footer)})
+				footer = append(footer, line)
+			}
+		}
+	}
+	return footer, rows
 }
 
 // teamRow places one member block in the team panel.
@@ -2285,7 +2356,7 @@ func (m model) teamRows() []teamRow {
 }
 
 // teamLayout returns where teamView draws each member and the row of the ARCHIVED section
-// header, or -1 when no member is archived.
+// header, or -1 when no member is archived. It assumes the panel is teamCols wide.
 func (m model) teamLayout() ([]teamRow, int) {
 	members := m.chat.view.Status.Members
 	chatOpen := !m.chat.loaded || m.chat.view.Status.Open
@@ -2295,7 +2366,8 @@ func (m model) teamLayout() ([]teamRow, int) {
 	addGroup := func(names []string) {
 		for _, name := range names {
 			member := members[name]
-			size := 2
+			_, detail := memberStateForChat(member, chatOpen, m.chat.tasks.numbers)
+			size := len(memberHeader(name, member, m.teamCols)) + len(wrapDetail(detail, m.teamCols-memberDetailIndent))
 			if memberProviderModel(name, member) != "" {
 				size++
 			}
@@ -2329,17 +2401,11 @@ type teamTaskRow struct {
 	row int
 }
 
-// teamTaskRows returns the body row of each open task drawn in teamView.
+// teamTaskRows returns the body row of each open task line drawn in teamView. A wrapped
+// task has one entry per line.
 func (m model) teamTaskRows(height int) []teamTaskRow {
-	members := m.chat.view.Status.Members
-	active, archived := partitionMembers(members)
-	var taskIDs []int64
-	for _, name := range append(active, archived...) {
-		for _, task := range members[name].OpenTasks {
-			taskIDs = append(taskIDs, task.ID)
-		}
-	}
-	if len(taskIDs) == 0 {
+	footer, rows := m.teamFooter(m.teamCols)
+	if len(rows) == 0 {
 		return nil
 	}
 	teamRows, archivedHeaderRow := m.teamLayout()
@@ -2347,19 +2413,9 @@ func (m model) teamTaskRows(height int) []teamTaskRow {
 	for _, row := range teamRows {
 		memberLines = max(memberLines, row.top+row.size+1)
 	}
-	footerLen := 1 + len(taskIDs)
-	tasksOffset := 1
-	if balance := m.chat.view.Status.TokenBalance; balance != nil && !balance.Balanced {
-		footerLen += 3
-		tasksOffset += 3
-	}
-	if m.chat.view.Status.Open {
-		footerLen += 2
-	}
-	footerStart := max(height-footerLen, memberLines)
-	rows := make([]teamTaskRow, 0, len(taskIDs))
-	for index, id := range taskIDs {
-		rows = append(rows, teamTaskRow{id: id, row: footerStart + tasksOffset + index})
+	footerStart := max(height-len(footer), memberLines)
+	for index := range rows {
+		rows[index].row += footerStart
 	}
 	return rows
 }
