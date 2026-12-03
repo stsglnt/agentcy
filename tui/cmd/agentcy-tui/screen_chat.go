@@ -80,8 +80,10 @@ type chatState struct {
 	version        uint64
 	linesCache     *transcriptLinesCache
 	input          textinput.Model
-	summary        textinput.Model
-	closing        bool
+	// mention is the state of the @Name suggestions under the message line.
+	mention mentionState
+	summary textinput.Model
+	closing bool
 	// deprecateOnClose makes the close also end the unfinished tasks as deprecated.
 	deprecateOnClose bool
 	retiring         string
@@ -633,6 +635,9 @@ func (m model) chatKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.chat.retiring != "" {
 		return m.retiringKey(msg)
 	}
+	if next, handled := m.mentionKey(msg); handled {
+		return next, nil
+	}
 	switch msg.String() {
 	case "tab":
 		return m.setChatFocus(m.chat.focus + 1)
@@ -689,8 +694,12 @@ func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "up", "down":
 		return m.scrollTranscript(msg.String())
 	}
+	before, position := m.chat.input.Value(), m.chat.input.Position()
 	var command tea.Cmd
 	m.chat, command = m.chat.updateInput(msg)
+	if m.chat.input.Value() != before || m.chat.input.Position() != position {
+		m.chat.mention = mentionState{}
+	}
 	return m, command
 }
 
@@ -1547,6 +1556,9 @@ func (m model) mainHelp() []hint {
 		return []hint{{"↑↓", "select"}, {"⏎", "jump to chat"}, {"f", "filter"}, {"pgdn", "scroll details"},
 			{"ctrl+t", "chat"}, {"tab", "team"}, mouse}
 	}
+	if len(m.mentionCandidates()) > 0 {
+		return []hint{{"tab", "complete name"}, {"↑↓", "choose name"}, {"esc", "hide names"}, mouse}
+	}
 	return []hint{{"⏎", "send"}, {"ctrl+t", "tasks"}, {"tab", "team"}, {"↑↓", "scroll"}, {"ctrl+p", "join prompts"},
 		{"ctrl+x", "close chat"}, mouse}
 }
@@ -1730,10 +1742,14 @@ func (m model) composer(width int) []string {
 		marker = accentStyle.Render("›")
 	}
 	send, _ := m.sendButton()
+	hint := dimStyle.Render(m.inputPreview())
+	if candidates := m.mentionCandidates(); len(candidates) > 0 {
+		hint = m.mentionLine(candidates, width-3)
+	}
 	return []string{
 		rule(width),
 		pad(" "+marker+" "+m.chat.input.View(), width-1-ansi.StringWidth(send)) + send,
-		"   " + dimStyle.Render(m.inputPreview()),
+		"   " + hint,
 	}
 }
 
@@ -1745,7 +1761,7 @@ func (m model) inputPreview() string {
 	}
 	switch {
 	case text == "":
-		return "⏎ send · @ address one member · ? ask a question"
+		return "⏎ send · @ address one member, tab completes the name · ? ask a question"
 	case strings.HasPrefix(text, "/"):
 		return "command · /invite Name · /launch Name plugin · /lead Name · /role Name role · /retire Name"
 	}
