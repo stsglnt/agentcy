@@ -425,7 +425,7 @@ def test_isolated_conversation_kb_deltas(bridge_home: Path) -> None:  # noqa: F8
                 due_minutes=20,
             )
 
-            claimed = await call(w1, "claim_task", token=w1_joined["token"])
+            claimed = await call(w1, "claim_task", token=w1_joined["token"], submission_id="kb-claim")
             assert [c["id"] for c in claimed["kb_deltas"]["claims"]] == [seeded["id"]]
             assert claimed["kb_deltas"]["latest_seq"] > 0
 
