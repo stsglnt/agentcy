@@ -136,42 +136,16 @@
         "path": "decisions/retry",
         "type": "Decision",
         "title": "Retry only idempotent jobs",
-        "description": "The worker retries a job only when it is idempotent.",
-        "body": "Only idempotent jobs retry.[^f1]",
-        "tags": [
-          "worker"
-        ],
         "status": "draft",
-        "superseded_by": null,
-        "author": "Lead",
-        "author_model": "lead/model",
-        "generated": "<now>",
-        "updated": "<now>",
         "trust": "unverified",
-        "sources": [
-          {
-            "id": "f1",
-            "message": 1,
-            "resource": null,
-            "excerpt": null,
-            "commit": null
-          },
-          {
-            "id": "retry-go",
-            "message": null,
-            "resource": "internal/worker/retry.go#L40",
-            "excerpt": "if !job.Idempotent {",
-            "commit": "abc1234"
-          }
-        ],
-        "verifications": []
+        "updated": "<now>"
       }
     ]
   }
 }
 
 == 11. the human verifies the concept
--> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "path": "decisions/retry", "version": 1}
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "path": "decisions/retry", "revision": 1, "version": 1}
 <- {
   "result": {
     "path": "decisions/retry",
@@ -188,6 +162,7 @@
     "author_model": "lead/model",
     "generated": "<now>",
     "updated": "<now>",
+    "revision": 1,
     "trust": "human-reviewed",
     "sources": [
       {
@@ -208,14 +183,15 @@
     "verifications": [
       {
         "by": "Human",
-        "at": "<now>"
+        "at": "<now>",
+        "revision": 1
       }
     ]
   }
 }
 
 == 12. an unknown concept
--> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "path": "decisions/missing", "version": 1}
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "path": "decisions/missing", "revision": 1, "version": 1}
 <- {
   "error": "Unknown concept"
 }

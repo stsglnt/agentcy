@@ -59,7 +59,7 @@ var (
 	usageArguments      = sameNames("token", "input_tokens", "output_tokens", "model", "cache_read_tokens", "cache_creation_tokens", "session", "context_tokens", "context_window")
 	postArguments       = sameNames("token", "submission_id", "body", "kind", "to", "reply_to", "due_minutes", "supersedes", "checkpoint")
 	freshPostArguments  = sameNames("submission_id", "body", "kind", "to", "reply_to", "supersedes")
-	readArguments       = sameNames("token", "after", "wait_seconds")
+	readArguments       = sameNames("token", "after", "wait_seconds", "task_id")
 	freshReadArguments  = sameNames("after", "wait_seconds")
 	launchArguments     = []wire.Argument{
 		{Name: "token", Field: "token"},
@@ -187,6 +187,9 @@ func (shim *shimServer) joinConversation(call toolCall) (wire.Value, error) {
 	if more, _ := result.Get("more"); more.Truthy() {
 		next += checkpointMoreNote
 	}
+	if moreTasks, found := result.Get("more_open_tasks"); found && moreTasks.Boolean {
+		next += " The open task preview is incomplete. Get your open task IDs with conversation_status and read each missing task with read_messages(task_id=ID) before you act."
+	}
 	result.Set("next", wire.TextValue(next))
 	return result, nil
 }
@@ -216,6 +219,9 @@ func (shim *shimServer) readFor(call toolCall, request *wire.Read, bindings []wi
 		return wire.Value{}, err
 	}
 	shim.presence.touch(call.request, request.Token)
+	if request.TaskID != nil {
+		return shim.core.Exchange(call.ctx, request)
+	}
 	return readMember(call.ctx, shim.core, shim.state, request.Workspace, request.Token, request.After, request.WaitSeconds)
 }
 

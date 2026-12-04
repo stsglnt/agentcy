@@ -29,7 +29,7 @@ type joinedMember struct {
 // estimated input tokens of the brief and that page once. A slot that joins from its
 // checkpoint gets checkpoint and open_tasks first, and a page that starts after the
 // checkpoint and still shows its own messages, which the new chat has not seen;
-// open_tasks holds the slot's open tasks that are not on that page. It sets messages,
+// open_tasks previews the slot's open tasks that are not on that page. It sets messages,
 // cursor and more on result, in that order.
 func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member joinedMember, result wire.Value, now int64) error {
 	rejoin, err := loadRejoinContext(ctx, tx, member)
@@ -54,6 +54,15 @@ func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member jo
 			return err
 		}
 		bodies = append(bodies, rejoin.set(result)...)
+		if len(rows) > pageSize {
+			last, err := lastRoomMessage(ctx, tx, member.room)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE participant SET catch_up_through = ? WHERE id = ?", last, member.id); err != nil {
+				return err
+			}
+		}
 	}
 	if err := recordJoinUsage(ctx, tx, book, member, bodies, now); err != nil {
 		return err
@@ -302,12 +311,15 @@ func join(ctx context.Context, tx *sql.Tx, book *usageBook, workspace string, re
 		return wire.Value{}, err
 	}
 	roundFields(result, slot.round, slot.roundDeadline)
+	if len(result.Compact())+replyEnvelopeBytes > wire.MaxResponseBytes {
+		return wire.Value{}, reject("Join response exceeds the reply limit")
+	}
 	return result, nil
 }
 
 // claimSlot gives a slot its token and the joining chat's optional model and budget.
 func claimSlot(ctx context.Context, tx *sql.Tx, slot int64, token string, request *wire.Join) error {
-	query := "UPDATE participant SET token_hash=?"
+	query := "UPDATE participant SET token_hash=?, catch_up_through=0"
 	arguments := []any{digest(token)}
 	if request.Model != nil {
 		query += ", model=?"

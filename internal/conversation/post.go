@@ -37,6 +37,7 @@ type postContent struct {
 	replyTo    sql.NullInt64
 	dueMinutes sql.NullInt64
 	supersedes sql.NullInt64
+	checkpoint bool
 }
 
 const selectRecipients = `SELECT participant.id, participant.label, participant.retired 
@@ -50,7 +51,7 @@ WHERE message.room = ? AND message.id = ?`
 // resolveContent resolves the recipient (case-insensitively) and the reply target within
 // the conversation (post_content in repository.py).
 func resolveContent(ctx context.Context, tx *sql.Tx, room string, submission submissionRequest) (postContent, error) {
-	content := postContent{body: submission.body}
+	content := postContent{body: submission.body, checkpoint: submission.checkpoint}
 	if submission.kind != "note" {
 		content.kind = sql.NullString{String: submission.kind, Valid: true}
 	}
@@ -107,7 +108,7 @@ func resolveRecipient(ctx context.Context, tx *sql.Tx, room, name string) (int64
 	return 0, rejectf("Unknown recipient '%s' in this conversation. Active members: %s", name, strings.Join(active, ", "))
 }
 
-const selectReceiptMessage = `SELECT message.id, message.body, message.kind, message.recipient, message.reply_to, message.due_minutes, message.supersedes, submission.claim_selector
+const selectReceiptMessage = `SELECT message.id, message.body, message.kind, message.recipient, message.reply_to, message.due_minutes, message.supersedes, message.is_checkpoint, submission.claim_selector
 FROM message JOIN submission ON message.id = submission.message_id 
 WHERE submission.author = ? AND submission."key" = ?`
 
@@ -122,12 +123,13 @@ func resolvePostContent(ctx context.Context, tx *sql.Tx, member *participant, su
 }
 
 // previousSubmission returns the message stored under a submission ID, or nil.
-func previousSubmission(ctx context.Context, tx *sql.Tx, author int64, key string) (*postContent, int64, error) {
+func previousSubmission(ctx context.Context, tx *sql.Tx, author int64, key string, checkpoint bool) (*postContent, int64, error) {
 	var previous postContent
 	var id int64
 	var claimSelector sql.NullInt64
+	var checkpointMarker sql.NullBool
 	err := tx.QueryRowContext(ctx, selectReceiptMessage, author, key).Scan(
-		&id, &previous.body, &previous.kind, &previous.recipient, &previous.replyTo, &previous.dueMinutes, &previous.supersedes, &claimSelector)
+		&id, &previous.body, &previous.kind, &previous.recipient, &previous.replyTo, &previous.dueMinutes, &previous.supersedes, &checkpointMarker, &claimSelector)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, nil
 	}
@@ -137,6 +139,11 @@ func previousSubmission(ctx context.Context, tx *sql.Tx, author int64, key strin
 	if claimSelector.Valid {
 		return nil, 0, reject(submissionIDReused)
 	}
+	// Old receipts have no checkpoint flag. A matching retry can safely return its ID.
+	previous.checkpoint = checkpointMarker.Bool
+	if !checkpointMarker.Valid {
+		previous.checkpoint = checkpoint
+	}
 	return &previous, id, nil
 }
 
@@ -144,7 +151,7 @@ const selectRecentDuplicate = `SELECT message.id
 FROM message
 WHERE message.author = ? AND message.created >= ? AND message.body = ?
 	AND message.kind IS ? AND message.recipient IS ? AND message.reply_to IS ? AND message.due_minutes IS ?
-	AND message.supersedes IS ?
+	AND message.supersedes IS ? AND coalesce(message.is_checkpoint, 0) = ?
 ORDER BY message.id DESC
 LIMIT 1 OFFSET 0`
 
@@ -154,10 +161,10 @@ LIMIT 1 OFFSET 0`
 func recentDuplicate(ctx context.Context, tx *sql.Tx, author int64, content postContent, now int64) (sql.NullInt64, error) {
 	return firstInteger(ctx, tx, selectRecentDuplicate,
 		author, now-contentDedupSeconds, content.body,
-		content.kind, content.recipient, content.replyTo, content.dueMinutes, content.supersedes)
+		content.kind, content.recipient, content.replyTo, content.dueMinutes, content.supersedes, content.checkpoint)
 }
 
-const insertFullMessage = `INSERT INTO message (room, author, body, created, kind, recipient, reply_to, due_minutes, supersedes, isolated_broadcast) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+const insertFullMessage = `INSERT INTO message (room, author, body, created, kind, recipient, reply_to, due_minutes, supersedes, isolated_broadcast, is_checkpoint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 // post stores a message, deduplicating retries with the same text, kind, addressee,
 // reply target and due time (post in repository.py). scope.workspace is "" for the
@@ -167,7 +174,7 @@ func post(ctx context.Context, scope writeScope, member *participant, submission
 	if err != nil {
 		return wire.Value{}, err
 	}
-	previous, previousID, err := previousSubmission(ctx, scope.tx, member.ID, submission.submissionID)
+	previous, previousID, err := previousSubmission(ctx, scope.tx, member.ID, submission.submissionID, submission.checkpoint)
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -200,6 +207,9 @@ func post(ctx context.Context, scope writeScope, member *participant, submission
 		if number, err = insertMessage(ctx, scope, member, content); err != nil {
 			return wire.Value{}, err
 		}
+		if err := advanceCheckpoint(ctx, scope.tx, member.ID, number.Int64, content); err != nil {
+			return wire.Value{}, err
+		}
 	}
 	if _, err := scope.tx.ExecContext(ctx, insertMessageReceipt, member.ID, submission.submissionID, number.Int64); err != nil {
 		return wire.Value{}, err
@@ -224,7 +234,7 @@ func insertMessage(ctx context.Context, scope writeScope, member *participant, c
 func recordMessage(ctx context.Context, scope writeScope, member *participant, content postContent) (sql.NullInt64, error) {
 	poolBroadcast := content.kind.String == kindTask && !content.recipient.Valid
 	inserted, err := scope.tx.ExecContext(ctx, insertFullMessage, member.Room, member.ID, content.body, scope.now,
-		content.kind, content.recipient, content.replyTo, content.dueMinutes, content.supersedes, poolBroadcast)
+		content.kind, content.recipient, content.replyTo, content.dueMinutes, content.supersedes, poolBroadcast, content.checkpoint)
 	if err != nil {
 		return sql.NullInt64{}, err
 	}
@@ -280,16 +290,7 @@ func postMessage(ctx context.Context, scope writeScope, member *participant, sub
 	if err := checkCheckpointReplacement(ctx, scope.tx, member.ID, submission); err != nil {
 		return wire.Value{}, err
 	}
-	result, err := post(ctx, scope, member, submission)
-	switch {
-	case err != nil:
-		return result, err
-	case submission.checkpoint:
-		return result, recordCheckpoint(ctx, scope.tx, member.ID, result)
-	case submission.supersedes != nil:
-		return result, recordReplacement(ctx, scope.tx, member.ID, *submission.supersedes, result)
-	}
-	return result, nil
+	return post(ctx, scope, member, submission)
 }
 
 const selectReceiptMessageID = `SELECT submission.message_id 

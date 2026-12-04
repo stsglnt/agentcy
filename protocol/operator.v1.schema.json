@@ -1046,6 +1046,11 @@
           "const": "operator_export",
           "title": "Action",
           "type": "string"
+        },
+        "stream": {
+          "default": false,
+          "title": "Stream",
+          "type": "boolean"
         }
       },
       "required": [
@@ -1103,7 +1108,7 @@
     },
     "ListConcepts": {
       "additionalProperties": false,
-      "description": "List the curated concepts of a conversation with their full text, sorted by path.",
+      "description": "List curated concept summaries in path order, or load one concept when path is supplied.",
       "properties": {
         "version": {
           "const": 1,
@@ -1131,6 +1136,22 @@
           "const": "operator_concepts",
           "title": "Action",
           "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[a-z0-9-]+(/[a-z0-9-]+){0,3}$",
+              "title": "Path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
         }
       },
       "required": [
@@ -1145,7 +1166,7 @@
     },
     "VerifyConcept": {
       "additionalProperties": false,
-      "description": "Record the human's review of one concept now. A draft becomes stable; a deprecated concept stays deprecated.",
+      "description": "Record the human's review of the specified text revision. A draft becomes stable; a deprecated concept stays deprecated.",
       "properties": {
         "version": {
           "const": 1,
@@ -1180,6 +1201,11 @@
           "pattern": "^[a-z0-9-]+(/[a-z0-9-]+){0,3}$",
           "title": "Path",
           "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
         }
       },
       "required": [
@@ -1188,7 +1214,8 @@
         "directory",
         "conversation",
         "action",
-        "path"
+        "path",
+        "revision"
       ],
       "title": "VerifyConcept",
       "type": "object"
@@ -1203,7 +1230,14 @@
         },
         "concepts": {
           "items": {
-            "$ref": "#/$defs/Concept"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ConceptSummary"
+              },
+              {
+                "$ref": "#/$defs/Concept"
+              }
+            ]
           },
           "title": "Concepts",
           "type": "array"
@@ -1218,7 +1252,7 @@
     },
     "Concept": {
       "additionalProperties": false,
-      "description": "One curated concept. Every text is untrusted agent text. trust is human-reviewed when a verification is not older than generated, the time of the last change of type, title, description or body.",
+      "description": "One curated concept. Every text is untrusted agent text. Trust is human-reviewed when a verification names the current text revision.",
       "properties": {
         "path": {
           "title": "Path",
@@ -1318,6 +1352,11 @@
           },
           "title": "Verifications",
           "type": "array"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
         }
       },
       "required": [
@@ -1335,7 +1374,8 @@
         "updated",
         "trust",
         "sources",
-        "verifications"
+        "verifications",
+        "revision"
       ],
       "title": "Concept",
       "type": "object"
@@ -1414,11 +1454,17 @@
         "at": {
           "title": "At",
           "type": "integer"
+        },
+        "revision": {
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
         }
       },
       "required": [
         "by",
-        "at"
+        "at",
+        "revision"
       ],
       "title": "ConceptVerification",
       "type": "object"
@@ -3085,6 +3131,55 @@
         "last_activity"
       ],
       "title": "StoreSummary",
+      "type": "object"
+    },
+    "ConceptSummary": {
+      "additionalProperties": false,
+      "description": "The bounded list row for a curated concept.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "stable",
+            "deprecated"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "trust": {
+          "enum": [
+            "human-reviewed",
+            "unverified"
+          ],
+          "title": "Trust",
+          "type": "string"
+        },
+        "updated": {
+          "title": "Updated",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "type",
+        "title",
+        "status",
+        "trust",
+        "updated"
+      ],
+      "title": "ConceptSummary",
       "type": "object"
     }
   },

@@ -40,7 +40,9 @@ func (bundle *bundle) rootIndex(exportedAt int64) string {
 	}
 	body.WriteString("\n# References\n\n")
 	body.WriteString(indexEntry("Log", "log.md", "Dated history of the conversation, newest first."))
-	body.WriteString(indexEntry("Transcript", transcriptPath, "Every published message, oldest first."))
+	if !conversation.OmitTranscript {
+		body.WriteString(indexEntry("Transcript", transcriptPath, "Every published message, oldest first."))
+	}
 	return block.String() + body.String()
 }
 
@@ -147,7 +149,7 @@ func (bundle *bundle) logEntries() []logEntry {
 	for _, message := range bundle.conversation.Messages {
 		text := bundle.messageLogText(message, live[message.ID])
 		if text != "" {
-			entries = append(entries, logEntry{created: message.Created, order: message.ID, text: text + " (" + transcriptLink("", message.ID) + ")."})
+			entries = append(entries, logEntry{created: message.Created, order: message.ID, text: text + " (" + bundle.transcriptLink("", message.ID) + ")."})
 		}
 	}
 	if closed, found := bundle.closeEntry(); found {
@@ -196,20 +198,20 @@ func (bundle *bundle) taskByID(id int64) Task {
 	return bundle.tasks[index]
 }
 
-// closeEntry returns the log entry of a closed or archived conversation. The store does
-// not record the close time, so the entry uses the close summary's time, else the time of
-// the last message.
+// closeEntry records a close when the store knows its actual time.
 func (bundle *bundle) closeEntry() (logEntry, bool) {
-	messages := bundle.conversation.Messages
-	if bundle.conversation.State == StateOpen || len(messages) == 0 {
+	conversation := bundle.conversation
+	if conversation.State == StateOpen || conversation.ClosedAt == 0 {
 		return logEntry{}, false
 	}
-	last := messages[len(messages)-1]
-	if bundle.hasSummary {
-		text := "**Closing**: Conversation closed with a summary (" + transcriptLink("", bundle.summary.ID) + ")."
-		return logEntry{created: bundle.summary.Created, order: last.ID + 1, text: text}, true
+	entry := logEntry{created: conversation.ClosedAt, text: "**Closing**: Conversation closed."}
+	if count := len(conversation.Messages); count > 0 {
+		entry.order = conversation.Messages[count-1].ID + 1
 	}
-	return logEntry{created: last.Created, order: last.ID + 1, text: "**Closing**: Conversation closed."}, true
+	if bundle.hasSummary {
+		entry.text = "**Closing**: Conversation closed with a summary (" + bundle.transcriptLink("", bundle.summary.ID) + ")."
+	}
+	return entry, true
 }
 
 // transcript renders references/transcript.md: every published message with an anchor

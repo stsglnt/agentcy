@@ -38,12 +38,6 @@ type exportOptions struct {
 	out          string
 }
 
-// exportRequest is the operator_export request.
-type exportRequest struct {
-	Directory    string `json:"directory"`
-	Conversation string `json:"conversation"`
-}
-
 // exportFile is one file of the operator_export result.
 type exportFile struct {
 	Path    string `json:"path"`
@@ -126,7 +120,7 @@ func parseExportArguments(arguments []string) (exportOptions, error) {
 // nothing when a path is unsafe or the folder belongs to something else. It returns 1 on
 // any failure.
 func exportConversation(ctx context.Context, client operatorCaller, options exportOptions, stdout, stderr io.Writer) int {
-	request := exportRequest{Directory: options.directory, Conversation: options.conversation}
+	request := wire.ExportStreamRequest{Directory: options.directory, Conversation: options.conversation, Stream: true}
 	var result exportResult
 	if err := client.Call(ctx, "operator_export", request, &result); err != nil {
 		fmt.Fprintf(stderr, "Cannot export conversation %s: %v\n", options.conversation, err)
@@ -136,16 +130,10 @@ func exportConversation(ctx context.Context, client operatorCaller, options expo
 		fmt.Fprintf(stderr, "Refusing the export: %v\n", err)
 		return 1
 	}
-	previous, err := prepareExportFolder(options.out, options.conversation)
+	previous, err := publishExport(options.out, options.conversation, result.Files)
 	if err != nil {
-		fmt.Fprintf(stderr, "Cannot use %s: %v\n", options.out, err)
+		fmt.Fprintf(stderr, "Cannot write export to %s: %v\n", options.out, err)
 		return 1
-	}
-	for _, file := range result.Files {
-		if err := writeExportFile(options.out, file); err != nil {
-			fmt.Fprintf(stderr, "Cannot write %s: %v\n", file.Path, err)
-			return 1
-		}
 	}
 	if previous {
 		fmt.Fprintln(stdout, "The folder held an earlier export of this conversation. Files that this export no longer lists stay in place.")
@@ -216,23 +204,8 @@ func validateExportPath(path string) error {
 	return nil
 }
 
-// prepareExportFolder creates the folder when missing and accepts an existing one only
-// when it is empty or holds an earlier export of the same conversation. It reports whether
-// an earlier export was there.
-func prepareExportFolder(folder, conversation string) (bool, error) {
-	info, err := os.Lstat(folder)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, os.MkdirAll(folder, 0o755)
-	}
-	if err != nil {
-		return false, err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return false, errors.New("the folder is a symbolic link")
-	}
-	if !info.IsDir() {
-		return false, errors.New("not a folder")
-	}
+// earlierExport accepts an empty directory or a bundle for this conversation.
+func earlierExport(folder, conversation string) (bool, error) {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return false, err

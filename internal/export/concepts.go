@@ -236,10 +236,10 @@ func (bundle *bundle) findingConcept(finding Message) string {
 		body.WriteString(" to " + inline(bundle.participant(finding.Recipient).Label))
 	}
 	if finding.ReplyTo != 0 {
-		body.WriteString(", in reply to " + transcriptLink("../", finding.ReplyTo))
+		body.WriteString(", in reply to " + bundle.transcriptLink("../", finding.ReplyTo))
 	}
 	if finding.Supersedes != 0 {
-		body.WriteString(", replacing " + transcriptLink("../", finding.Supersedes))
+		body.WriteString(", replacing " + bundle.transcriptLink("../", finding.Supersedes))
 	}
 	body.WriteString(", at " + timestamp(finding.Created) + "." + cited.cite(finding) + "\n\n" + fenced(finding.Body))
 	body.WriteString(cited.footnotes())
@@ -271,6 +271,9 @@ func findingDescription(finding Message, author Participant) string {
 
 // transcriptLink links to a message in the transcript from a file whose path to the
 // bundle root is prefix, such as "../".
-func transcriptLink(prefix string, id int64) string {
+func (bundle *bundle) transcriptLink(prefix string, id int64) string {
+	if bundle.conversation.OmitTranscript {
+		return sourceID(id)
+	}
 	return "[" + sourceID(id) + "](" + prefix + transcriptPath + "#" + sourceID(id) + ")"
 }

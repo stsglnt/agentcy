@@ -804,6 +804,20 @@
           "minimum": 0,
           "title": "Wait Seconds",
           "type": "integer"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "maximum": 9223372036854775807,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task Id"
         }
       },
       "required": [

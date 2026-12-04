@@ -33,8 +33,9 @@ const (
 
 // conceptVerification is one human review of a concept.
 type conceptVerification struct {
-	by string
-	at int64
+	by       string
+	at       int64
+	revision int64
 }
 
 // storedConcept is one concept row with its author, sources and verifications.
@@ -54,25 +55,30 @@ type storedConcept struct {
 	authorModel  sql.NullString
 	generated    int64
 	updated      int64
+	revision     int64
 	sources      []wire.ConceptSource
 	verified     []conceptVerification
 }
 
-// verifiedTimes returns the times of the verifications, oldest first.
+// verifiedTimes returns the review times for the current text revision, oldest first.
 func (concept *storedConcept) verifiedTimes() []int64 {
-	times := make([]int64, len(concept.verified))
-	for index, verification := range concept.verified {
-		times[index] = verification.at
+	times := make([]int64, 0, len(concept.verified))
+	for _, verification := range concept.verified {
+		if verification.revision == concept.revision {
+			times = append(times, verification.at)
+		}
 	}
 	return times
 }
 
 // trust returns the OKF trust tier of the concept's current text.
 func (concept *storedConcept) trust() string {
-	return export.Trust(concept.generated, concept.verifiedTimes())
+	return export.Trust(slices.ContainsFunc(concept.verified, func(review conceptVerification) bool {
+		return review.revision == concept.revision
+	}))
 }
 
-const selectConcepts = `SELECT concept.id, concept.path, concept.type, concept.title, concept.description, concept.body, concept.tags, concept.status, superseding.path, concept.author, participant.label, participant.role, concept.author_model, concept.generated, concept.updated
+const selectConcepts = `SELECT concept.id, concept.path, concept.type, concept.title, concept.description, concept.body, concept.tags, concept.status, superseding.path, concept.author, participant.label, participant.role, concept.author_model, concept.generated, concept.updated, concept.revision
 FROM concept JOIN participant ON participant.id = concept.author LEFT OUTER JOIN concept AS superseding ON superseding.id = concept.superseded_by
 WHERE concept.room = ?`
 
@@ -111,7 +117,7 @@ func scanConcepts(rows *sql.Rows) ([]*storedConcept, error) {
 		var tags sql.NullString
 		if err := rows.Scan(&concept.id, &concept.path, &concept.kind, &concept.title, &concept.description,
 			&concept.body, &tags, &concept.status, &concept.supersededBy, &concept.author, &concept.authorLabel,
-			&concept.authorRole, &concept.authorModel, &concept.generated, &concept.updated); err != nil {
+			&concept.authorRole, &concept.authorModel, &concept.generated, &concept.updated, &concept.revision); err != nil {
 			return nil, err
 		}
 		concept.tags = []string{}
@@ -149,9 +155,9 @@ func loadConceptSources(ctx context.Context, tx *sql.Tx, concept int64) ([]wire.
 	return sources, rows.Err()
 }
 
-const selectConceptVerifications = `SELECT participant.label, concept_verification.at
-FROM concept_verification JOIN participant ON participant.id = concept_verification.verifier
-WHERE concept_verification.concept = ? ORDER BY concept_verification.at, concept_verification.rowid`
+const selectConceptVerifications = `SELECT participant.label, concept_review.at, concept_review.revision
+FROM concept_review JOIN participant ON participant.id = concept_review.verifier
+WHERE concept_review.concept = ? ORDER BY concept_review.at, concept_review.rowid`
 
 // loadConceptVerifications reads the verifications of a concept, oldest first.
 func loadConceptVerifications(ctx context.Context, tx *sql.Tx, concept int64) ([]conceptVerification, error) {
@@ -163,7 +169,7 @@ func loadConceptVerifications(ctx context.Context, tx *sql.Tx, concept int64) ([
 	verifications := []conceptVerification{}
 	for rows.Next() {
 		var verification conceptVerification
-		if err := rows.Scan(&verification.by, &verification.at); err != nil {
+		if err := rows.Scan(&verification.by, &verification.at, &verification.revision); err != nil {
 			return nil, err
 		}
 		verifications = append(verifications, verification)
@@ -332,7 +338,7 @@ func nullText(text *string) sql.NullString {
 const (
 	insertConcept = `INSERT INTO concept (room, path, type, title, description, body, tags, status, superseded_by, author, author_model, generated, updated)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-	updateConcept = `UPDATE concept SET type = ?, title = ?, description = ?, body = ?, tags = ?, status = ?, superseded_by = ?, author = ?, author_model = ?, generated = ?, updated = ?
+	updateConcept = `UPDATE concept SET type = ?, title = ?, description = ?, body = ?, tags = ?, status = ?, superseded_by = ?, author = ?, author_model = ?, generated = ?, updated = ?, revision = ?
 WHERE concept.id = ?`
 	deleteConceptSources = `DELETE FROM concept_source WHERE concept = ?`
 	insertConceptSource  = `INSERT INTO concept_source (concept, source_id, message, resource, excerpt, "commit") VALUES (?, ?, ?, ?, ?, ?)`
@@ -354,8 +360,12 @@ func storeConcept(ctx context.Context, tx *sql.Tx, member *participant, request 
 		}
 		return inserted.LastInsertId()
 	}
+	revision := previous.revision
+	if !sameText(previous, request) {
+		revision++
+	}
 	_, err = tx.ExecContext(ctx, updateConcept, request.Type, request.Title, description, request.Body, string(tags),
-		request.Status, supersededBy, member.ID, member.Model, generated, now, previous.id)
+		request.Status, supersededBy, member.ID, member.Model, generated, now, revision, previous.id)
 	return previous.id, err
 }
 
@@ -396,38 +406,62 @@ func listConcepts(ctx context.Context, tx *sql.Tx, member *participant) (wire.Va
 			return wire.Value{}, reject(conceptListOnly)
 		}
 	}
-	concepts, err := loadConcepts(ctx, tx, member.Room, "")
+	summaries, err := conceptSummaries(ctx, tx, member.Room)
 	if err != nil {
 		return wire.Value{}, err
-	}
-	summaries := make([]wire.Value, 0, len(concepts))
-	for _, concept := range concepts {
-		summary := wire.NewObject()
-		summary.Set("path", wire.TextValue(concept.path))
-		summary.Set("type", wire.TextValue(concept.kind))
-		summary.Set("title", wire.TextValue(concept.title))
-		summary.Set("status", wire.TextValue(concept.status))
-		summary.Set("trust", wire.TextValue(concept.trust()))
-		summary.Set("updated", wire.IntValue(concept.updated))
-		summaries = append(summaries, summary)
 	}
 	return singleField("concepts", wire.ListValue(summaries)), nil
 }
 
-// operatorConcepts lists every concept of a conversation with its full text for the
-// human, in any state of the conversation.
+const selectConceptSummaries = `SELECT path, type, title, status, updated,
+	EXISTS (SELECT 1 FROM concept_review AS review WHERE review.concept = concept.id AND review.revision = concept.revision)
+FROM concept WHERE room = ? ORDER BY path`
+
+// conceptSummaries reads lightweight rows for a list. The room cap bounds the reply.
+func conceptSummaries(ctx context.Context, tx *sql.Tx, room string) ([]wire.Value, error) {
+	rows, err := tx.QueryContext(ctx, selectConceptSummaries, room)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	summaries := []wire.Value{}
+	for rows.Next() {
+		var path, kind, title, status string
+		var updated int64
+		var verified bool
+		if err := rows.Scan(&path, &kind, &title, &status, &updated, &verified); err != nil {
+			return nil, err
+		}
+		summary := wire.NewObject()
+		summary.Set("path", wire.TextValue(path))
+		summary.Set("type", wire.TextValue(kind))
+		summary.Set("title", wire.TextValue(title))
+		summary.Set("status", wire.TextValue(status))
+		summary.Set("trust", wire.TextValue(export.Trust(verified)))
+		summary.Set("updated", wire.IntValue(updated))
+		summaries = append(summaries, summary)
+	}
+	return summaries, rows.Err()
+}
+
+// operatorConcepts lists summaries or fetches one concept with its text and sources.
 func operatorConcepts(ctx context.Context, tx *sql.Tx, request *wire.OperatorConcepts) (wire.Value, error) {
 	human, err := humanActor(ctx, tx, request.Conversation)
 	if err != nil {
 		return wire.Value{}, err
 	}
-	concepts, err := loadConcepts(ctx, tx, human.Room, "")
+	var values []wire.Value
+	if request.Path == nil {
+		values, err = conceptSummaries(ctx, tx, human.Room)
+	} else {
+		var concepts []*storedConcept
+		concepts, err = loadConcepts(ctx, tx, human.Room, *request.Path)
+		for _, concept := range concepts {
+			values = append(values, conceptValue(concept))
+		}
+	}
 	if err != nil {
 		return wire.Value{}, err
-	}
-	values := make([]wire.Value, 0, len(concepts))
-	for _, concept := range concepts {
-		values = append(values, conceptValue(concept))
 	}
 	result := singleField("conversation", wire.TextValue(human.Room))
 	result.Set("concepts", wire.ListValue(values))
@@ -435,14 +469,15 @@ func operatorConcepts(ctx context.Context, tx *sql.Tx, request *wire.OperatorCon
 }
 
 const (
-	insertConceptVerification = `INSERT OR IGNORE INTO concept_verification (concept, verifier, at) VALUES (?, ?, ?)`
+	insertConceptVerification = `INSERT OR IGNORE INTO concept_review (concept, verifier, at, revision) VALUES (?, ?, ?, ?)`
 	stabilizeConcept          = `UPDATE concept SET status = ? WHERE concept.id = ? AND concept.status = ?`
 )
 
 // verifyConcept records the human's review of a concept at now in any state of the
 // conversation. A draft becomes stable; a deprecated concept stays deprecated. A second
 // review in the same second changes nothing.
-func verifyConcept(ctx context.Context, tx *sql.Tx, human *participant, path string, now int64) (wire.Value, error) {
+func verifyConcept(ctx context.Context, tx *sql.Tx, human *participant, request *wire.OperatorVerifyConcept, now int64) (wire.Value, error) {
+	path := request.Path
 	concepts, err := loadConcepts(ctx, tx, human.Room, path)
 	if err != nil {
 		return wire.Value{}, err
@@ -450,7 +485,11 @@ func verifyConcept(ctx context.Context, tx *sql.Tx, human *participant, path str
 	if len(concepts) == 0 {
 		return wire.Value{}, reject(unknownConcept)
 	}
-	inserted, err := tx.ExecContext(ctx, insertConceptVerification, concepts[0].id, human.ID, now)
+	concept := concepts[0]
+	if request.Revision != concept.revision {
+		return wire.Value{}, reject("Concept changed. Review the current revision before verifying it.")
+	}
+	inserted, err := tx.ExecContext(ctx, insertConceptVerification, concept.id, human.ID, now, concept.revision)
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -485,6 +524,7 @@ func conceptValue(concept *storedConcept) wire.Value {
 	value.Set("author_model", nullableText(concept.authorModel))
 	value.Set("generated", wire.IntValue(concept.generated))
 	value.Set("updated", wire.IntValue(concept.updated))
+	value.Set("revision", wire.IntValue(concept.revision))
 	value.Set("trust", wire.TextValue(concept.trust()))
 	sources := make([]wire.Value, 0, len(concept.sources))
 	for _, source := range concept.sources {
@@ -502,6 +542,7 @@ func conceptValue(concept *storedConcept) wire.Value {
 		entry := wire.NewObject()
 		entry.Set("by", wire.TextValue(verification.by))
 		entry.Set("at", wire.IntValue(verification.at))
+		entry.Set("revision", wire.IntValue(verification.revision))
 		verifications = append(verifications, entry)
 	}
 	value.Set("verifications", wire.ListValue(verifications))

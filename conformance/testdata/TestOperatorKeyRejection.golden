@@ -262,37 +262,37 @@
 }
 
 == 39. operator_verify_concept without a key
--> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "path": "decisions/retry", "version": 1}
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "path": "decisions/retry", "revision": 1, "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
 == 40. operator_verify_concept with a wrong key
--> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "path": "decisions/retry", "version": 1}
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "path": "decisions/retry", "revision": 1, "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
 == 41. operator_verify_concept with a wrong key
--> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "path": "decisions/retry", "version": 1}
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "path": "decisions/retry", "revision": 1, "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
 == 42. operator_verify_concept with a wrong key
--> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "path": "decisions/retry", "version": 1}
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "path": "decisions/retry", "revision": 1, "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
 == 43. operator_verify_concept with a wrong key
--> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "path": "decisions/retry", "version": 1}
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "path": "decisions/retry", "revision": 1, "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
 == 44. operator_verify_concept with a wrong key
--> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "path": "decisions/retry", "version": 1}
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "path": "decisions/retry", "revision": 1, "version": 1}
 <- {
   "error": "Operator key rejected"
 }

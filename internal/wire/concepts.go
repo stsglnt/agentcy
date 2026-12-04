@@ -76,15 +76,17 @@ type ListConcepts struct {
 	Token     string
 }
 
-// OperatorConcepts lists every curated concept of one conversation with its full text.
+// OperatorConcepts lists summaries or loads one concept by path.
 type OperatorConcepts struct {
 	ConversationHeader
+	Path *string
 }
 
 // OperatorVerifyConcept records the human's review of one concept.
 type OperatorVerifyConcept struct {
 	ConversationHeader
-	Path string
+	Path     string
+	Revision int64
 }
 
 // Action returns "write_concept".
@@ -137,12 +139,15 @@ func (request *ListConcepts) schema() requestSchema {
 }
 
 func (request *OperatorConcepts) schema() requestSchema {
-	return requestSchema{title: "ListConcepts", fields: withAction(conversationFields(&request.ConversationHeader), request.Action())}
+	return requestSchema{title: "ListConcepts", fields: withAction(conversationFields(&request.ConversationHeader), request.Action(),
+		&omittedNullTextField{optionalTextField{key: "path", target: &request.Path, rule: checkConceptPath}},
+	)}
 }
 
 func (request *OperatorVerifyConcept) schema() requestSchema {
 	return requestSchema{title: "VerifyConcept", fields: withAction(conversationFields(&request.ConversationHeader), request.Action(),
 		&textField{"path", &request.Path, checkConceptPath},
+		&intField{key: "revision", target: &request.Revision, limits: MessageRange, required: true},
 	)}
 }
 

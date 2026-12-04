@@ -30,7 +30,14 @@ func (handler *Handler) operatorExport(ctx context.Context, tx *sql.Tx, request 
 	if err != nil {
 		return wire.Value{}, err
 	}
-	return handler.exportResult(ctx, tx, human, nil, true, now, exportTooLarge)
+	result, err := handler.renderExport(ctx, tx, human, nil, true, now)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	if request.Stream {
+		return result, nil
+	}
+	return boundedExport(result, exportTooLarge)
 }
 
 // memberExport serves the export_conversation tool. A request with a token exports the
@@ -82,17 +89,24 @@ const selectClosedConversation = `SELECT 1 FROM conversation WHERE conversation.
 // with tooLarge when the reply would pass the reply cap. A nil viewer sees every published
 // message. Without includeTranscript the bundle leaves out references/transcript.md.
 func (handler *Handler) exportResult(ctx context.Context, tx *sql.Tx, human *humanRoom, viewer *participant, includeTranscript bool, now int64, tooLarge string) (wire.Value, error) {
+	result, err := handler.renderExport(ctx, tx, human, viewer, includeTranscript, now)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	return boundedExport(result, tooLarge)
+}
+
+// renderExport turns one read transaction into the full export payload.
+func (handler *Handler) renderExport(ctx context.Context, tx *sql.Tx, human *humanRoom, viewer *participant, includeTranscript bool, now int64) (wire.Value, error) {
 	data, err := exportData(ctx, tx, human, viewer)
 	if err != nil {
 		return wire.Value{}, err
 	}
 	data.Exporter = export.ExporterActor(handler.version)
+	data.OmitTranscript = !includeTranscript
 	files := export.Render(data, now)
 	values := make([]wire.Value, 0, len(files))
 	for _, file := range files {
-		if file.Path == export.TranscriptPath && !includeTranscript {
-			continue
-		}
 		entry := wire.NewObject()
 		entry.Set("path", wire.TextValue(file.Path))
 		entry.Set("content", wire.TextValue(file.Content))
@@ -100,6 +114,11 @@ func (handler *Handler) exportResult(ctx context.Context, tx *sql.Tx, human *hum
 	}
 	result := singleField("conversation", wire.TextValue(human.Room))
 	result.Set("files", wire.ListValue(values))
+	return result, nil
+}
+
+// boundedExport enforces the limit for the original single-line protocol.
+func boundedExport(result wire.Value, tooLarge string) (wire.Value, error) {
 	if len(result.Compact())+replyEnvelopeBytes > wire.MaxResponseBytes {
 		return wire.Value{}, reject(tooLarge)
 	}
@@ -119,6 +138,7 @@ func exportData(ctx context.Context, tx *sql.Tx, human *humanRoom, viewer *parti
 	data := export.Conversation{
 		ID: room, Title: sessionTitle(titleSource), Brief: human.Brief,
 		State: exportState(human), Created: human.created.Int64,
+		ClosedAt: human.closedAt.Int64, CloseSummaryID: human.closeSummary.Int64,
 	}
 	var err error
 	if data.Participants, err = exportParticipants(ctx, tx, room); err != nil {

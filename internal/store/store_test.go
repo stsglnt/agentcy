@@ -86,9 +86,9 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 // version19Fixture is the sqlite_master dump of a new version 19 workspace store.
 const version19Fixture = "workspace_v19_master.jsonl"
 
-// currentFixture is the sqlite_master dump of a new version 22 workspace store: the
+// currentFixture is the sqlite_master dump of a new version 23 workspace store: the
 // version 19 schema followed by the workspace migrations.
-const currentFixture = "workspace_v22_master.jsonl"
+const currentFixture = "workspace_v23_master.jsonl"
 
 // fixtureRows reads a checked-in sqlite_master dump: the ledger one the Python core wrote
 // at commit 17eb9ce, or one of the Go workspace schemas.
@@ -147,7 +147,7 @@ func compareRows(t *testing.T, got, want [][]any) {
 	}
 }
 
-// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 22
+// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 23
 // dump and checks that it lives in a private stores directory.
 func TestNewStoreMatchesCurrentSchema(t *testing.T) {
 	directory := newDataDir(t)
@@ -334,7 +334,7 @@ func TestFullTextTriggersFire(t *testing.T) {
 // newer store, and a newer ledger.
 func TestOtherVersionsAreRefused(t *testing.T) {
 	ctx := context.Background()
-	for _, version := range []int{14, 15, 16, 17, 18, 1, 23, -1} {
+	for _, version := range []int{14, 15, 16, 17, 18, 1, 24, -1} {
 		directory := newStoresDir(t)
 		path := storePathIn(directory)
 		if _, err := openRaw(t, path).Exec("PRAGMA user_version=" + strconv.Itoa(version)); err != nil {
@@ -765,7 +765,27 @@ func TestVersion21StoreAddsConceptTables(t *testing.T) {
 	if _, err := database.Exec("INSERT INTO concept_source (concept, source_id, resource, excerpt) VALUES (1, 'retry-go', 'internal/worker/retry.go', 'retry')"); err != nil {
 		t.Errorf("file source: %v", err)
 	}
-	if _, err := database.Exec("INSERT INTO concept_verification (concept, verifier, at) VALUES (1, 2, 5)"); err != nil {
+	if _, err := database.Exec("INSERT INTO concept_review (concept, verifier, at, revision) VALUES (1, 2, 5, 1)"); err != nil {
 		t.Errorf("verification: %v", err)
+	}
+}
+
+// TestVersion22StoreKeepsLegacyReviews migrates review history without trusting it.
+func TestVersion22StoreKeepsLegacyReviews(t *testing.T) {
+	directory := newStoresDir(t)
+	path := storePathIn(directory)
+	writeVersion19Store(t, path, 22, version20Changes, version21Changes, version22Changes,
+		"INSERT INTO concept (room, path, type, title, body, author, generated, updated) VALUES ('r1', 'decisions/one', 'Decision', 'Title', 'Body', 1, 5, 5)",
+		"INSERT INTO concept_verification (concept, verifier, at) VALUES (1, 2, 5)")
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
+	if got := columnValues(t, database, "SELECT revision FROM concept_review"); !reflect.DeepEqual(got, []any{int64(0)}) {
+		t.Errorf("legacy review revision = %v, want [0]", got)
+	}
+	if got := columnValues(t, database, "SELECT revision FROM concept"); !reflect.DeepEqual(got, []any{int64(1)}) {
+		t.Errorf("concept revision = %v, want [1]", got)
 	}
 }

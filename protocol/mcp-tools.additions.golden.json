@@ -87,6 +87,23 @@
         "title": "Context Window",
         "type": "integer"
       }
+    },
+    "read_messages": {
+      "task_id": {
+        "anyOf": [
+          {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Return one of your open assignment messages by ID. Leave after and wait_seconds at zero.",
+        "title": "Task Id"
+      }
     }
   },
   "tools": [

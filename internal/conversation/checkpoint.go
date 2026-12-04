@@ -54,27 +54,17 @@ func checkCheckpointReplacement(ctx context.Context, tx *sql.Tx, author int64, s
 // replaceCheckpoint moves a slot's checkpoint to a note that supersedes it.
 const replaceCheckpoint = `UPDATE participant SET checkpoint = ? WHERE id = ? AND checkpoint = ?`
 
-// recordReplacement makes the message of a post result the author's checkpoint when it
-// supersedes the current one.
-func recordReplacement(ctx context.Context, tx *sql.Tx, author, superseded int64, result wire.Value) error {
-	messageID, _ := result.Get("message_id")
-	number, ok := messageID.IntOf()
-	if !ok {
-		return nil
+// advanceCheckpoint updates the recovery pointer for a newly inserted message.
+func advanceCheckpoint(ctx context.Context, tx *sql.Tx, author, message int64, content postContent) error {
+	if content.checkpoint {
+		_, err := tx.ExecContext(ctx, updateCheckpoint, message, author, message)
+		return err
 	}
-	_, err := tx.ExecContext(ctx, replaceCheckpoint, number, author, superseded)
-	return err
-}
-
-// recordCheckpoint makes the message of a post result the author's checkpoint.
-func recordCheckpoint(ctx context.Context, tx *sql.Tx, author int64, result wire.Value) error {
-	messageID, _ := result.Get("message_id")
-	number, ok := messageID.IntOf()
-	if !ok {
-		return nil
+	if content.supersedes.Valid {
+		_, err := tx.ExecContext(ctx, replaceCheckpoint, message, author, content.supersedes.Int64)
+		return err
 	}
-	_, err := tx.ExecContext(ctx, updateCheckpoint, number, author, number)
-	return err
+	return nil
 }
 
 // messagesByIDCondition selects messages of a room by ID. The caller appends one
@@ -100,6 +90,7 @@ func messagesByID(ctx context.Context, tx *sql.Tx, room string, ids []int64) ([]
 type rejoinContext struct {
 	checkpoint messageRow
 	openTasks  []messageRow
+	moreTasks  bool
 }
 
 // loadRejoinContext loads the checkpoint of a joining slot. It returns nil when the slot
@@ -115,8 +106,7 @@ func loadRejoinContext(ctx context.Context, tx *sql.Tx, member joinedMember) (*r
 	return &rejoinContext{checkpoint: rows[0]}, nil
 }
 
-// loadOpenTasks loads the messages of the slot's open tasks that are not on its first
-// page, so the new chat knows every task it still holds.
+// loadOpenTasks loads a bounded preview of the slot's open tasks outside its first page.
 func (rejoin *rejoinContext) loadOpenTasks(ctx context.Context, tx *sql.Tx, member joinedMember, page []messageRow, now int64) error {
 	onPage := map[int64]bool{}
 	for _, row := range page {
@@ -132,7 +122,8 @@ func (rejoin *rejoinContext) loadOpenTasks(ctx context.Context, tx *sql.Tx, memb
 			missing = append(missing, task.id)
 		}
 	}
-	rejoin.openTasks, err = messagesByID(ctx, tx, member.room, missing)
+	rejoin.moreTasks = len(missing) > pageSize
+	rejoin.openTasks, err = messagesByID(ctx, tx, member.room, missing[:min(len(missing), pageSize)])
 	return err
 }
 
@@ -150,5 +141,32 @@ func (rejoin *rejoinContext) set(result wire.Value) []string {
 		bodies = append(bodies, row.Body)
 	}
 	result.Set("open_tasks", wire.ListValue(tasks))
+	if rejoin.moreTasks {
+		result.Set("more_open_tasks", wire.BoolValue(true))
+	}
 	return bodies
+}
+
+// readAssignedTask returns one open assignment to its current owner, including a task
+// they inherited from another lane. It cannot retrieve unrelated transcript messages.
+func readAssignedTask(ctx context.Context, scope writeScope, member *participant, id int64) (wire.Value, error) {
+	room, err := roomState(ctx, scope.tx, member.Room)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	task := room.board.tasks[id]
+	if task == nil || task.done || !task.owner.Valid || task.owner.Int64 != member.ID {
+		return wire.Value{}, reject("Unknown open task assigned to you")
+	}
+	rows, err := messagesByID(ctx, scope.tx, member.Room, []int64{id})
+	if err != nil {
+		return wire.Value{}, err
+	}
+	if len(rows) == 0 {
+		return wire.Value{}, reject("Unknown open task assigned to you")
+	}
+	if err := recordReadUsage(ctx, scope, member, []string{rows[0].Body}, ""); err != nil {
+		return wire.Value{}, err
+	}
+	return singleField("task", rows[0].fields()), nil
 }

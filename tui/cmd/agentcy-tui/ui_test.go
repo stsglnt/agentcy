@@ -29,7 +29,7 @@ type fakeOperator struct {
 	tasks       TaskList
 	tasksErr    error
 	taskCalls   []TasksRequest
-	concepts    ConceptList
+	concepts    []Concept
 	conceptsErr error
 	conceptCall []ConceptsRequest
 	verifyFunc  func(VerifyConceptRequest) (Concept, error)
@@ -97,7 +97,21 @@ func (f *fakeOperator) Tasks(request TasksRequest) (TaskList, error) {
 
 func (f *fakeOperator) Concepts(request ConceptsRequest) (ConceptList, error) {
 	f.conceptCall = append(f.conceptCall, request)
-	return f.concepts, f.conceptsErr
+	list := ConceptList{Conversation: request.Conversation}
+	for _, concept := range f.concepts {
+		list.Concepts = append(list.Concepts, concept.ConceptSummary)
+	}
+	return list, f.conceptsErr
+}
+
+func (f *fakeOperator) ConceptDetail(request ConceptsRequest) (Concept, error) {
+	f.conceptCall = append(f.conceptCall, request)
+	for _, concept := range f.concepts {
+		if concept.Path == request.Path {
+			return concept, f.conceptsErr
+		}
+	}
+	return Concept{}, f.conceptsErr
 }
 
 func (f *fakeOperator) VerifyConcept(request VerifyConceptRequest) (Concept, error) {

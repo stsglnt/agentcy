@@ -34,15 +34,22 @@ func closeConversation(ctx context.Context, tx *sql.Tx, member *participant, sum
 			return wire.Value{}, err
 		}
 	}
+	var summaryID sql.NullInt64
 	if summary != nil {
-		if err := insertNote(ctx, tx, member.Room, member.ID, *summary, now); err != nil {
+		inserted, err := tx.ExecContext(ctx, insertPlainMessage, member.Room, member.ID, *summary, now)
+		if err != nil {
 			return wire.Value{}, err
 		}
+		id, err := inserted.LastInsertId()
+		if err != nil {
+			return wire.Value{}, err
+		}
+		summaryID = sql.NullInt64{Int64: id, Valid: true}
 	}
 	if err := expireUnjoinedInvitesOf(ctx, tx, member.Room); err != nil {
 		return wire.Value{}, err
 	}
-	_, err := tx.ExecContext(ctx, "UPDATE conversation SET open=?, open_invite_hash=? WHERE conversation.id = ?", 0, nil, member.Room)
+	_, err := tx.ExecContext(ctx, "UPDATE conversation SET open=0, open_invite_hash=NULL, closed_at=?, close_summary=? WHERE conversation.id = ?", now, summaryID, member.Room)
 	return closed, err
 }
 
@@ -69,6 +76,6 @@ func reopenConversation(ctx context.Context, tx *sql.Tx, member *participant, no
 	if err := expireUnjoinedInvitesOf(ctx, tx, member.Room); err != nil {
 		return wire.Value{}, err
 	}
-	_, err := tx.ExecContext(ctx, "UPDATE conversation SET open=?, archived=? WHERE conversation.id = ?", 1, 0, member.Room)
+	_, err := tx.ExecContext(ctx, "UPDATE conversation SET open=1, archived=0, closed_at=NULL, close_summary=NULL WHERE conversation.id = ?", member.Room)
 	return reopened, err
 }

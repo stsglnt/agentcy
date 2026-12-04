@@ -52,7 +52,14 @@ func (server *server) serveConnection(ctx context.Context, connection net.Conn) 
 		}
 		_ = connection.SetReadDeadline(time.Time{})
 		requestCtx := withDisconnectConn(withPresence(ctx, server.hub), connection)
-		reply = server.answerDecoded(requestCtx, incoming)
+		request, isExport := incoming.Operator.(*wire.OperatorExport)
+		stream := isExport && request.Stream
+		reply = server.answerDecoded(requestCtx, incoming, stream)
+		if stream && len(reply) > wire.MaxResponseBytes {
+			_ = connection.SetWriteDeadline(time.Now().Add(requestTimeout))
+			_ = wire.WriteExportPayload(connection, reply)
+			return
+		}
 	}
 	if err := connection.SetWriteDeadline(time.Now().Add(requestTimeout)); err != nil {
 		return
@@ -62,7 +69,7 @@ func (server *server) serveConnection(ctx context.Context, connection net.Conn) 
 }
 
 // answerDecoded dispatches one decoded request and encodes its JSON line reply.
-func (server *server) answerDecoded(ctx context.Context, incoming wire.Incoming) []byte {
+func (server *server) answerDecoded(ctx context.Context, incoming wire.Incoming, stream bool) []byte {
 	result, err := server.dispatchSafely(ctx, incoming)
 	if err != nil {
 		return server.failureReply(incoming, err)
@@ -70,6 +77,12 @@ func (server *server) answerDecoded(ctx context.Context, incoming wire.Incoming)
 	reply := wire.NewObject()
 	reply.Set("result", result)
 	encoded := []byte(reply.Compact() + "\n")
+	if stream {
+		if len(encoded) > wire.MaxExportPayloadBytes {
+			return errorReply("The export exceeds the CLI transfer limit")
+		}
+		return encoded
+	}
 	if len(encoded) > wire.MaxResponseBytes {
 		// The shim would refuse the line anyway; a short error tells it why the call failed.
 		server.settings.logger.Printf("%s: reply exceeds size limit (action %s)", coreOperationFailed, actionOf(incoming))

@@ -17,9 +17,10 @@ func testConcepts() []Concept {
 	description := "The worker retries only idempotent jobs."
 	return []Concept{
 		{
-			Path: "decisions/retry", Type: "Decision", Title: "Retry only idempotent jobs", Description: &description,
-			Body: "Non-idempotent jobs fail fast.[^m42]", Tags: []string{"worker"}, Status: "stable", Author: "Lead",
-			Generated: 1700000000, Updated: 1700000000, Trust: "human-reviewed",
+			ConceptSummary: ConceptSummary{Path: "decisions/retry", Type: "Decision", Title: "Retry only idempotent jobs", Status: "stable", Updated: 1700000000, Trust: "human-reviewed"},
+			Description:    &description,
+			Body:           "Non-idempotent jobs fail fast.[^m42]", Tags: []string{"worker"}, Author: "Lead",
+			Revision: 1, Generated: 1700000000,
 			Sources: []ConceptSource{
 				{ID: "m42", Message: &message},
 				{ID: "retry-go", Resource: &resource, Excerpt: &excerpt, Commit: &commit},
@@ -27,8 +28,9 @@ func testConcepts() []Concept {
 			Verifications: []ConceptVerification{{By: "Human", At: 1700000100}},
 		},
 		{
-			Path: "playbooks/release", Type: "Playbook", Title: "Release \x1b[31msteps\x1b[0m\x07", Body: "1. Tag.\x1b]0;evil\x07",
-			Tags: []string{}, Status: "draft", Author: "Lead", Generated: 1700000200, Updated: 1700000200, Trust: "unverified",
+			ConceptSummary: ConceptSummary{Path: "playbooks/release", Type: "Playbook", Title: "Release \x1b[31msteps\x1b[0m\x07", Status: "draft", Updated: 1700000200, Trust: "unverified"},
+			Body:           "1. Tag.\x1b]0;evil\x07",
+			Tags:           []string{}, Author: "Lead", Revision: 2, Generated: 1700000200,
 			Sources: []ConceptSource{{ID: "m42", Message: &message}}, Verifications: []ConceptVerification{},
 		},
 	}
@@ -47,8 +49,15 @@ func conceptsView(m model) string {
 	return ansi.Strip(m.View().Content)
 }
 
+// openConceptDetail opens the selected document and delivers its asynchronous reply.
+func openConceptDetail(t *testing.T, m model) model {
+	t.Helper()
+	next, command := press(t, m, "enter")
+	return drive(t, next, command)
+}
+
 func TestConceptsWindowListsTheChatsConcepts(t *testing.T) {
-	fake := &fakeOperator{concepts: ConceptList{Conversation: testConversation, Concepts: testConcepts()}}
+	fake := &fakeOperator{concepts: testConcepts()}
 	m := conceptsModel(t, fake)
 	if len(fake.conceptCall) != 1 || fake.conceptCall[0].Conversation != testConversation || fake.conceptCall[0].Directory != "/work" {
 		t.Fatalf("concept requests = %+v", fake.conceptCall)
@@ -69,7 +78,7 @@ func TestConceptsWindowListsTheChatsConcepts(t *testing.T) {
 }
 
 func TestConceptsWindowShowsTheEmptyState(t *testing.T) {
-	m := conceptsModel(t, &fakeOperator{concepts: ConceptList{Conversation: testConversation, Concepts: []Concept{}}})
+	m := conceptsModel(t, &fakeOperator{concepts: []Concept{}})
 	if view := conceptsView(m); !strings.Contains(view, conceptsEmpty) {
 		t.Fatalf("view lacks the empty state:\n%s", view)
 	}
@@ -80,9 +89,9 @@ func TestConceptsWindowShowsTheEmptyState(t *testing.T) {
 }
 
 func TestConceptDetailShowsEveryFieldAndStripsControls(t *testing.T) {
-	fake := &fakeOperator{concepts: ConceptList{Conversation: testConversation, Concepts: testConcepts()}}
+	fake := &fakeOperator{concepts: testConcepts()}
 	m := conceptsModel(t, fake)
-	m, _ = press(t, m, "enter")
+	m = openConceptDetail(t, m)
 	view := conceptsView(m)
 	for _, want := range []string{"decisions/retry", "Type: Decision · Status: stable · Trust: human-reviewed",
 		"Description: The worker retries only idempotent jobs.", "Tags: worker", "Author: Lead", "Body",
@@ -94,7 +103,7 @@ func TestConceptDetailShowsEveryFieldAndStripsControls(t *testing.T) {
 	}
 	m, _ = press(t, m, "esc")
 	m, _ = press(t, m, "down")
-	m, _ = press(t, m, "enter")
+	m = openConceptDetail(t, m)
 	if view := conceptsView(m); !strings.Contains(view, "1. Tag.\uFFFD]0;evil\uFFFD") || !strings.Contains(view, "Not verified yet.") {
 		t.Fatalf("second detail:\n%s", view)
 	}
@@ -113,11 +122,12 @@ func TestVerifyAsksThenSendsTheSelectedPath(t *testing.T) {
 	verified.Status, verified.Trust = "stable", "human-reviewed"
 	verified.Verifications = []ConceptVerification{{By: "Human", At: 1700000300}}
 	fake := &fakeOperator{
-		concepts:   ConceptList{Conversation: testConversation, Concepts: concepts},
+		concepts:   concepts,
 		verifyFunc: func(VerifyConceptRequest) (Concept, error) { return verified, nil },
 	}
 	m := conceptsModel(t, fake)
 	m, _ = press(t, m, "down")
+	m = openConceptDetail(t, m)
 	m, _ = press(t, m, "v")
 	if view := conceptsView(m); !strings.Contains(view, "Verify and mark stable?") {
 		t.Fatalf("no confirmation:\n%s", view)
@@ -127,7 +137,7 @@ func TestVerifyAsksThenSendsTheSelectedPath(t *testing.T) {
 	}
 	m, command := press(t, m, "enter")
 	m = drive(t, m, command)
-	if len(fake.verifies) != 1 || fake.verifies[0].Path != "playbooks/release" || fake.verifies[0].Conversation != testConversation {
+	if len(fake.verifies) != 1 || fake.verifies[0].Path != "playbooks/release" || fake.verifies[0].Revision != 2 || fake.verifies[0].Conversation != testConversation {
 		t.Fatalf("verify requests = %+v", fake.verifies)
 	}
 	if m.concepts.items[1].Status != "stable" || !strings.Contains(conceptsView(m), "Concept verified: playbooks/release") {
@@ -137,10 +147,11 @@ func TestVerifyAsksThenSendsTheSelectedPath(t *testing.T) {
 
 func TestVerifyCancelSendsNothingAndErrorsShow(t *testing.T) {
 	fake := &fakeOperator{
-		concepts:   ConceptList{Conversation: testConversation, Concepts: testConcepts()},
+		concepts:   testConcepts(),
 		verifyFunc: func(VerifyConceptRequest) (Concept, error) { return Concept{}, errors.New("Unknown concept") },
 	}
 	m := conceptsModel(t, fake)
+	m = openConceptDetail(t, m)
 	m, _ = press(t, m, "v")
 	m, _ = press(t, m, "esc")
 	if len(fake.verifies) != 0 || !m.concepts.open {

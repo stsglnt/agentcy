@@ -86,6 +86,7 @@ type Read struct {
 	Token       string
 	After       int64
 	WaitSeconds int64
+	TaskID      *int64
 }
 
 // Listen is a waiting read that also returns the caller's status (port plan fix L2).

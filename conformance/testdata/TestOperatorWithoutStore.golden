@@ -55,7 +55,7 @@
 }
 
 == 9. operator_verify_concept without a store
--> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "path": "decisions/retry", "version": 1}
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "path": "decisions/retry", "revision": 1, "version": 1}
 <- {
   "error": "Unknown conversation"
 }

@@ -61,6 +61,7 @@ type OperatorTasks struct {
 // OperatorExport renders one conversation as an Open Knowledge Format bundle.
 type OperatorExport struct {
 	ConversationHeader
+	Stream bool
 }
 
 // OperatorCreate creates a conversation in which every slot, the lead included, is an

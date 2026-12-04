@@ -431,41 +431,9 @@
           "path": "decisions/retry-only-idempotent",
           "type": "Decision",
           "title": "Retry only idempotent jobs",
-          "description": "The worker retries a job only when its handler is marked idempotent.",
-          "body": "Non-idempotent jobs fail fast and post a blocker.[^m2] The check is in the retry loop.[^retry-go]",
-          "tags": [
-            "worker",
-            "retries"
-          ],
           "status": "stable",
-          "superseded_by": null,
-          "author": "Lead",
-          "author_model": "claude-opus-5-5",
-          "generated": 1700000300,
-          "updated": 1700000300,
           "trust": "human-reviewed",
-          "sources": [
-            {
-              "id": "m2",
-              "message": 2,
-              "resource": null,
-              "excerpt": null,
-              "commit": null
-            },
-            {
-              "id": "retry-go",
-              "message": null,
-              "resource": "internal/worker/retry.go#L40-L58",
-              "excerpt": "if !job.Idempotent {",
-              "commit": "abc1234"
-            }
-          ],
-          "verifications": [
-            {
-              "by": "Human",
-              "at": 1700000400
-            }
-          ]
+          "updated": 1700000300
         }
       ]
     }
@@ -478,7 +446,8 @@
       "action": "operator_verify_concept",
       "directory": "/work/repository",
       "conversation": "0123456789abcdef01234567",
-      "path": "decisions/retry-only-idempotent"
+      "path": "decisions/retry-only-idempotent",
+      "revision": 1
     },
     "result": {
       "path": "decisions/retry-only-idempotent",
@@ -516,9 +485,11 @@
       "verifications": [
         {
           "by": "Human",
-          "at": 1700000400
+          "at": 1700000400,
+          "revision": 1
         }
-      ]
+      ],
+      "revision": 1
     }
   },
   {

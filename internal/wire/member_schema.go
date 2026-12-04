@@ -72,10 +72,18 @@ func (request *Post) schema() requestSchema {
 }
 
 func (request *Read) schema() requestSchema {
-	return requestSchema{title: "Read", fields: append(memberFields(&request.Workspace, &request.Token, request.Action()),
+	fields := append(memberFields(&request.Workspace, &request.Token, request.Action()),
 		&intField{key: "after", target: &request.After, limits: CursorRange, lax: true},
 		&intField{key: "wait_seconds", target: &request.WaitSeconds, limits: WaitRange},
-	)}
+		&omittedNullIntField{optionalIntField{"task_id", &request.TaskID, MessageRange}},
+	)
+	rule := func() string {
+		if request.TaskID != nil && (request.After != 0 || request.WaitSeconds != 0) {
+			return "task_id cannot be combined with a cursor or wait"
+		}
+		return ""
+	}
+	return requestSchema{title: "Read", fields: fields, rule: rule}
 }
 
 func (request *Listen) schema() requestSchema {

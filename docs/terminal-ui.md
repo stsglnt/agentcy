@@ -66,7 +66,7 @@ To start a new plugin run for a worker slot whose previous run ended, type `/rel
 
 ## Verify concepts
 
-Before an export, a lead can write curated concepts: short documents with the decisions, playbooks, and outcome of the chat. Press `ctrl+g` in a chat to open the Concepts window. It lists each concept with its path, title, type, status, and trust. A `*` marks the newest one. `↑` `↓` choose, `⏎` shows the details (description, tags, author, body, sources, and verifications), `r` reloads, and `esc` goes back or closes. Press `v` and confirm with `⏎` to verify the selected concept as the human: a draft becomes `stable` and the trust becomes `human-reviewed`. When the lead changes the text later, the concept is unverified again.
+Before an export, a lead can write curated concepts: short documents with the decisions, playbooks, and outcome of the chat. Press `ctrl+g` in a chat to open the Concepts window. It lists each concept with its path, title, type, status, and trust. A `*` marks the newest one. `↑` `↓` choose, `⏎` shows the details (description, tags, author, body, sources, and verifications), `r` reloads, and `esc` goes back or closes. With the details open, press `v` and confirm with `⏎` to verify the displayed revision: a draft becomes `stable` and the trust becomes `human-reviewed`. When the lead changes the text later, the concept is unverified again. If the text changes before you confirm, refresh the details and review the new revision.
 
 ## Token usage
 

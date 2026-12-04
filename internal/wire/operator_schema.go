@@ -104,7 +104,9 @@ func (request *OperatorTasks) schema() requestSchema {
 }
 
 func (request *OperatorExport) schema() requestSchema {
-	return requestSchema{title: "ExportConversation", fields: withAction(conversationFields(&request.ConversationHeader), request.Action())}
+	return requestSchema{title: "ExportConversation", fields: withAction(conversationFields(&request.ConversationHeader), request.Action(),
+		&boolField{key: "stream", target: &request.Stream, omitFalse: true},
+	)}
 }
 
 func (request *OperatorCreate) schema() requestSchema {

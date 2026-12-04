@@ -44,11 +44,12 @@ func (room exportRoom) operatorConcepts(t *testing.T) wire.Value {
 }
 
 // verify runs operator_verify_concept at now.
-func (room exportRoom) verify(t *testing.T, path string, now int64) (wire.Value, error) {
+func (room exportRoom) verify(t *testing.T, path string, revision, now int64) (wire.Value, error) {
 	t.Helper()
 	outcome, err := room.handler.Operator(context.Background(), &wire.OperatorVerifyConcept{
 		ConversationHeader: wire.ConversationHeader{CheckoutHeader: wire.CheckoutHeader{Directory: t.TempDir()}, Conversation: room.room},
 		Path:               path,
+		Revision:           revision,
 	}, time.Unix(now, 0))
 	return outcome.Result, err
 }
@@ -211,21 +212,21 @@ func TestVerifyConceptMakesADraftStableAndTrusted(t *testing.T) {
 	if _, err := room.write(conceptWrite(room.lead, "decisions/retry", message), startUnix+20); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := room.verify(t, "decisions/missing", startUnix+30); err == nil || err.Error() != unknownConcept {
+	if _, err := room.verify(t, "decisions/missing", 1, startUnix+30); err == nil || err.Error() != unknownConcept {
 		t.Errorf("unknown path: %v", err)
 	}
-	verified, err := room.verify(t, "decisions/retry", startUnix+30)
+	verified, err := room.verify(t, "decisions/retry", 1, startUnix+30)
 	if err != nil {
 		t.Fatalf("verify: %v", err)
 	}
 	if text(verified, "status") != "stable" || text(verified, "trust") != "human-reviewed" ||
-		field(verified, "verifications").Compact() != `[{"by":"Human","at":1800000030}]` {
+		field(verified, "verifications").Compact() != `[{"by":"Human","at":1800000030,"revision":1}]` {
 		t.Errorf("verified concept = %s", verified.Compact())
 	}
-	if got := strings.Join(verified.Keys(), ","); got != "path,type,title,description,body,tags,status,superseded_by,author,author_model,generated,updated,trust,sources,verifications" {
+	if got := strings.Join(verified.Keys(), ","); got != "path,type,title,description,body,tags,status,superseded_by,author,author_model,generated,updated,revision,trust,sources,verifications" {
 		t.Errorf("concept keys = %s", got)
 	}
-	again, err := room.verify(t, "decisions/retry", startUnix+30)
+	again, err := room.verify(t, "decisions/retry", 1, startUnix+30)
 	if err != nil || again.Compact() != verified.Compact() {
 		t.Errorf("same-second verify changed the concept: %v %s", err, again.Compact())
 	}
@@ -235,7 +236,7 @@ func TestVerifyConceptMakesADraftStableAndTrusted(t *testing.T) {
 	edited := conceptWrite(room.lead, "decisions/retry", message)
 	edited.Status = "stable"
 	edited.Title = "A new title"
-	if _, err := room.write(edited, startUnix+40); err != nil {
+	if _, err := room.write(edited, startUnix+30); err != nil {
 		t.Fatal(err)
 	}
 	listed, err := room.list(room.lead)
@@ -244,6 +245,13 @@ func TestVerifyConceptMakesADraftStableAndTrusted(t *testing.T) {
 	}
 	if trust := field(field(listed, "concepts").Items[0], "trust").Text; trust != "unverified" {
 		t.Errorf("trust after a content edit = %s", trust)
+	}
+	if _, err := room.verify(t, edited.Path, 1, startUnix+30); err == nil || !strings.Contains(err.Error(), "Concept changed") {
+		t.Fatalf("stale revision: %v", err)
+	}
+	current, err := room.verify(t, edited.Path, 2, startUnix+30)
+	if err != nil || text(current, "trust") != "human-reviewed" {
+		t.Fatalf("same-second review of the new revision: %s, %v", current.Compact(), err)
 	}
 }
 
@@ -259,7 +267,7 @@ func TestVerifyKeepsADeprecatedConceptDeprecatedInAClosedConversation(t *testing
 		t.Fatal(err)
 	}
 	room.close(t)
-	verified, err := room.verify(t, "decisions/old", startUnix+60)
+	verified, err := room.verify(t, "decisions/old", 1, startUnix+60)
 	if err != nil {
 		t.Fatalf("verify in a closed conversation: %v", err)
 	}
@@ -283,7 +291,7 @@ func TestExportIncludesConceptsExceptForAnIsolatedWorker(t *testing.T) {
 		if _, err := room.write(request, startUnix+20); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := room.verify(t, "decisions/retry", startUnix+30); err != nil {
+		if _, err := room.verify(t, "decisions/retry", 1, startUnix+30); err != nil {
 			t.Fatal(err)
 		}
 		lead, err := room.export(&room.lead, room.room, false)

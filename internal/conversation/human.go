@@ -10,12 +10,14 @@ import (
 // returns, plus the fields that operator views show.
 type humanRoom struct {
 	participant
-	created  sql.NullInt64
-	archived bool
-	title    sql.NullString
+	created      sql.NullInt64
+	archived     bool
+	title        sql.NullString
+	closedAt     sql.NullInt64
+	closeSummary sql.NullInt64
 }
 
-const selectHumanRoom = `SELECT conversation.id AS room, conversation.brief, conversation.open, conversation.round, conversation.round_deadline, conversation.created, conversation.archived, conversation.open_invite_hash, conversation.title, participant.id 
+const selectHumanRoom = `SELECT conversation.id AS room, conversation.brief, conversation.open, conversation.round, conversation.round_deadline, conversation.created, conversation.archived, conversation.open_invite_hash, conversation.title, conversation.closed_at, conversation.close_summary, participant.id
 FROM conversation LEFT OUTER JOIN participant ON participant.room = conversation.id AND participant.role = ? 
 WHERE conversation.id = ?`
 
@@ -26,7 +28,7 @@ func humanActor(ctx context.Context, tx *sql.Tx, conversation string) (*humanRoo
 	var id sql.NullInt64
 	err := tx.QueryRowContext(ctx, selectHumanRoom, roleHuman, conversation).Scan(
 		&human.Room, &human.Brief, &human.Open, &human.Round, &human.RoundDeadline,
-		&human.created, &human.archived, &human.OpenInviteHash, &human.title, &id)
+		&human.created, &human.archived, &human.OpenInviteHash, &human.title, &human.closedAt, &human.closeSummary, &id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, reject(unknownConversation)
 	}

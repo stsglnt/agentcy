@@ -33,6 +33,7 @@ type participant struct {
 	Round          sql.NullString
 	RoundDeadline  sql.NullInt64
 	OpenInviteHash sql.NullString
+	CatchUpThrough int64
 }
 
 // sealed reports a conversation whose proposals are still held.
@@ -52,7 +53,7 @@ func roundFields(result wire.Value, round sql.NullString, deadline sql.NullInt64
 	}
 }
 
-const selectParticipantByToken = `SELECT participant.id, participant.room, participant.label, participant.role, participant.invite_hash, participant.expires, participant.token_hash, participant.seen, participant.retired, participant.model, participant.token_budget, conversation.brief, conversation.open, conversation.round, conversation.round_deadline, conversation.open_invite_hash 
+const selectParticipantByToken = `SELECT participant.id, participant.room, participant.label, participant.role, participant.invite_hash, participant.expires, participant.token_hash, participant.seen, participant.retired, participant.model, participant.token_budget, conversation.brief, conversation.open, conversation.round, conversation.round_deadline, conversation.open_invite_hash, participant.catch_up_through
 FROM participant JOIN conversation ON conversation.id = participant.room 
 WHERE participant.token_hash = ?`
 
@@ -64,7 +65,7 @@ func authenticate(ctx context.Context, tx *sql.Tx, token string) (*participant, 
 		&member.ID, &member.Room, &member.Label, &member.Role, &member.InviteHash,
 		&member.Expires, &member.TokenHash, &member.Seen, &member.Retired, &member.Model,
 		&member.TokenBudget, &member.Brief, &member.Open, &member.Round,
-		&member.RoundDeadline, &member.OpenInviteHash)
+		&member.RoundDeadline, &member.OpenInviteHash, &member.CatchUpThrough)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, reject(invalidToken)
 	}

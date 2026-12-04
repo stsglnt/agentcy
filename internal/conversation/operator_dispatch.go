@@ -283,7 +283,7 @@ func (handler *Handler) applyHumanAction(ctx context.Context, tx *sql.Tx, worksp
 		res, err := reopenConversation(ctx, tx, &human.participant, typed.Note, now)
 		return res, nil, err
 	case *wire.OperatorVerifyConcept:
-		res, err := verifyConcept(ctx, tx, &human.participant, typed.Path, now)
+		res, err := verifyConcept(ctx, tx, &human.participant, typed, now)
 		return res, nil, err
 	}
 	return wire.Value{}, nil, errUnknownOperation

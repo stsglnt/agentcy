@@ -57,8 +57,11 @@ type Conversation struct {
 	// State is StateOpen, StateClosed or StateArchived.
 	State string
 	// Created is the creation time in Unix seconds, zero when the store has none.
-	Created      int64
-	Participants []Participant
+	Created        int64
+	ClosedAt       int64
+	CloseSummaryID int64
+	OmitTranscript bool
+	Participants   []Participant
 	// Messages are the published messages in ascending ID order. Held sealed proposals
 	// are not messages and must never be passed in.
 	Messages []Message
@@ -156,13 +159,10 @@ const (
 	TrustUnverified    = "unverified"
 )
 
-// Trust returns TrustHumanReviewed when a verification is not older than the generated
-// time, else TrustUnverified.
-func Trust(generated int64, verified []int64) string {
-	for _, at := range verified {
-		if at >= generated {
-			return TrustHumanReviewed
-		}
+// Trust returns TrustHumanReviewed when the current text revision has a verification.
+func Trust(verified bool) string {
+	if verified {
+		return TrustHumanReviewed
 	}
 	return TrustUnverified
 }
@@ -193,7 +193,9 @@ func Render(conversation Conversation, exportedAt int64) []File {
 		{Path: "index.md", Content: bundle.rootIndex(exportedAt)},
 		{Path: "log.md", Content: bundle.log()},
 		{Path: "conversation.md", Content: bundle.conversationConcept()},
-		{Path: transcriptPath, Content: bundle.transcript()},
+	}
+	if !conversation.OmitTranscript {
+		files = append(files, File{Path: transcriptPath, Content: bundle.transcript()})
 	}
 	if len(bundle.tasks) > 0 {
 		files = append(files, File{Path: "tasks/index.md", Content: bundle.taskIndex()})
@@ -282,7 +284,9 @@ func newBundle(conversation Conversation) *bundle {
 		result.conceptByPath[concept.Path] = concept
 	}
 	result.findings = liveFindings(conversation.Messages)
-	result.summary, result.hasSummary = closeSummary(conversation, result.participants)
+	if conversation.State != StateOpen {
+		result.summary, result.hasSummary = result.messages[conversation.CloseSummaryID]
+	}
 	return result
 }
 
@@ -303,26 +307,6 @@ func liveFindings(messages []Message) []Message {
 	return findings
 }
 
-// closeSummary finds the close summary of a closed conversation. The store does not mark
-// it, so this is the rule: the latest plain note of a lead, co-lead or the human, when
-// only deprecate messages and lifecycle events follow it. Closing writes the summary as
-// such a note, and a closed conversation accepts no other posts.
-func closeSummary(conversation Conversation, participants map[int64]Participant) (Message, bool) {
-	if conversation.State == StateOpen {
-		return Message{}, false
-	}
-	for index := len(conversation.Messages) - 1; index >= 0; index-- {
-		message := conversation.Messages[index]
-		if message.Kind == kindDeprecate || message.Kind == kindEvent {
-			continue
-		}
-		role := participants[message.Author].Role
-		managing := role == RoleLead || role == RoleCoLead || role == RoleHuman
-		return message, message.Kind == "" && managing
-	}
-	return Message{}, false
-}
-
 // participant returns the participant with an ID, or a placeholder for an unknown ID.
 func (bundle *bundle) participant(id int64) Participant {
 	if participant, found := bundle.participants[id]; found {
@@ -340,8 +324,16 @@ func (bundle *bundle) authorActor(message Message) string {
 func (bundle *bundle) source(message Message) source {
 	return source{
 		id:           sourceID(message.ID),
-		resource:     "/" + transcriptPath + "#" + sourceID(message.ID),
+		resource:     bundle.messageResource(message.ID),
 		author:       bundle.authorActor(message),
 		lastModified: timestamp(message.Created),
 	}
+}
+
+// messageResource cites the transcript when present and the original message otherwise.
+func (bundle *bundle) messageResource(id int64) string {
+	if bundle.conversation.OmitTranscript {
+		return "urn:agentcy:conversation:" + bundle.conversation.ID + ":message:" + strconv.FormatInt(id, 10)
+	}
+	return "/" + transcriptPath + "#" + sourceID(id)
 }
