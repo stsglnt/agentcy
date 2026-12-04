@@ -151,7 +151,14 @@ func (shim *shimServer) build(implementation *mcp.Implementation, golden, legacy
 		}
 		schema, _ := entry.Get("inputSchema")
 		description := textField(entry, "description")
-		server.AddTool(&mcp.Tool{Name: name, Description: description, InputSchema: json.RawMessage(schema.Compact())}, shim.toolHandler(name, function))
+		tool := &mcp.Tool{Name: name, Description: description, InputSchema: json.RawMessage(schema.Compact())}
+		if meta, found := entry.Get("_meta"); found {
+			// The recorded _meta is an object, so only a number that does not fit fails here.
+			if err := json.Unmarshal([]byte(meta.Compact()), &tool.Meta); err != nil {
+				return nil, fmt.Errorf("golden tool %q has unreadable metadata: %w", name, err)
+			}
+		}
+		server.AddTool(tool, shim.toolHandler(name, function))
 	}
 	if len(entries) != len(shim.tools) {
 		return nil, fmt.Errorf("golden tool list has %d tools, the shim has %d", len(entries), len(shim.tools))

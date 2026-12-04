@@ -32,7 +32,7 @@ AGY_PLUGIN_DIR ?= $(HOME)/.gemini/config/plugins/agentcy
 
 .DEFAULT_GOAL := help
 .PHONY: help setup setup-release agentcy tui build stop-core release-files checksums release mcpb agy-plugin icon \
-	register-claude register-codex register-cursor register-agy ui desktop-entry http check-workspace check-bridge
+	register-claude register-codex register-cursor register-agy register-zcode ui desktop-entry http check-workspace check-bridge
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
@@ -146,6 +146,9 @@ agy-plugin: check-bridge ## Install the native Antigravity plugin bundle (MCP se
 
 register-cursor: check-bridge ## Register the server and usage hook in Cursor (WORKSPACE defaults to this folder)
 	$(if $(WORKSPACE),cd "$(WORKSPACE_PATH)" && )"$(BRIDGE)" register-cursor
+
+register-zcode: check-bridge ## Register the server in Z.ai ZCode, replacing a stale agentcy entry
+	"$(BRIDGE)" register-zcode "$(BRIDGE)"
 
 ui: check-bridge ## Open the terminal UI in WORKSPACE (default: the current folder)
 	$(if $(WORKSPACE),cd "$(WORKSPACE_PATH)" && )"$(BRIDGE)" ui

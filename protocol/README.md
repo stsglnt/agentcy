@@ -254,6 +254,8 @@ The shim and the fresh worker serve the MCP tool for `claim_task`, and the new `
 
 The shim applies the `descriptions` updates in its additions file to both eras. The `create_conversation` description supports creation through the configured bridge, including stdio in a VM.
 
+A `meta` member of the additions file maps a tool name to the `_meta` object of its definition. `read_messages` carries `timeoutMs: 60000` there, which asks the host to allow one full waiting read: ZCode ends a tool call after 30 seconds unless the tool asks for longer.
+
 An older core rejects these additive actions or fields with `Invalid bridge arguments`. `go test ./internal/wire` replays every case in `member.v1.cases.json` and `operator.v1.cases.json` unchanged alongside dedicated unit tests for the isolated-task requests.
 
 #### Additive fields on `report_usage`
