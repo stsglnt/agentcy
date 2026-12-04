@@ -58,6 +58,11 @@ type OperatorTasks struct {
 	ConversationHeader
 }
 
+// OperatorExport renders one conversation as an Open Knowledge Format bundle.
+type OperatorExport struct {
+	ConversationHeader
+}
+
 // OperatorCreate creates a conversation in which every slot, the lead included, is an
 // invitation.
 type OperatorCreate struct {
@@ -190,6 +195,9 @@ func (*OperatorShow) Action() string { return "operator_show" }
 
 // Action returns "operator_tasks".
 func (*OperatorTasks) Action() string { return "operator_tasks" }
+
+// Action returns "operator_export".
+func (*OperatorExport) Action() string { return "operator_export" }
 
 // Action returns "operator_create".
 func (*OperatorCreate) Action() string { return "operator_create" }

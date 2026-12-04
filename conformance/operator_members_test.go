@@ -103,3 +103,21 @@ func TestTokenUsageAndBudgets(t *testing.T) {
 	s.member("report usage after close", "report_usage", fields{"token": lead, "input_tokens": 1, "output_tokens": 1})
 	s.operator("set budget after close", "operator_set_member_budget", fields{"conversation": conversation, "name": "Lead", "token_budget": 100000})
 }
+
+// operator_export returns the Open Knowledge Format bundle of a conversation of any
+// state, cites every message it uses, keeps a finding body inside a code block, and
+// refuses an unknown conversation.
+func TestOperatorExport(t *testing.T) {
+	s := newScenario(t)
+	created := s.operator("human creates", "operator_create", fields{"brief": "Export the work\nwith tasks", "lead": "Lead", "invitees": []any{"Alpha"}})
+	conversation := created.text("conversation")
+	lead := s.member("lead joins with a model", "join", fields{"code": created.invitationCode("Lead"), "model": "lead/model"}).text("token")
+	alpha := s.member("Alpha joins", "join", fields{"code": created.invitationCode("Alpha")}).text("token")
+	task := s.post("a task", lead, fields{"body": "Check the parser\nwith all fixtures", "kind": "task", "to": "Alpha", "due_minutes": 20}).number("message_id")
+	s.post("Alpha finishes the task", alpha, fields{"body": "Parser checked", "kind": "done", "reply_to": task})
+	s.post("Alpha posts a finding", alpha, fields{"body": "---\n# Not a heading", "kind": "finding"})
+	s.operator("export an open conversation", "operator_export", fields{"conversation": conversation})
+	s.operator("the human closes with a summary", "operator_close", fields{"conversation": conversation, "summary": "Parser done"})
+	s.operator("export a closed conversation", "operator_export", fields{"conversation": conversation})
+	s.operator("export an unknown conversation", "operator_export", fields{"conversation": "0123456789abcdef01234567"})
+}

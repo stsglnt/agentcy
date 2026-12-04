@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -227,6 +228,10 @@ var exampleTypes = map[string][2]reflect.Type{
 	"operator_search":            {reflect.TypeFor[SearchRequest](), reflect.TypeFor[SearchResults]()},
 }
 
+// actionsWithoutTUIClient are the operator actions that the agentcy CLI sends and the
+// terminal UI does not.
+var actionsWithoutTUIClient = []string{"operator_export"}
+
 // example is one exchange from protocol/operator.v1.examples.json.
 type example struct {
 	Action  string          `json:"action"`
@@ -276,6 +281,9 @@ func TestGoTypesMatchTheProtocolExamples(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, exchange := range examples {
+		if slices.Contains(actionsWithoutTUIClient, exchange.Action) {
+			continue
+		}
 		types, known := exampleTypes[exchange.Action]
 		if !known {
 			t.Fatalf("no Go types for action %s", exchange.Action)

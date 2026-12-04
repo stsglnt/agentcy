@@ -44,6 +44,18 @@ agentcy show 0123456789abcdef01234567
 
 It prints the title, state, brief, and every message as plain text. The core finds the conversation from its ID, so the command works from any folder. It reads open conversations too, because it uses the same local operator access as the terminal UI. A chat with only the MCP connection can read a closed conversation with `read_closed_conversation`; an open conversation stays private to its members there.
 
+## Export a chat to a folder
+
+After a long chat, write the work to a folder of Markdown files:
+
+```bash
+agentcy export 0123456789abcdef01234567 --out ./chat-export
+```
+
+The folder is an Open Knowledge Format v0.3 bundle: `index.md`, `log.md`, the conversation, its tasks, its findings, and the transcript. The export holds the published messages only. It leaves out findings that a later finding replaced, and it never includes a sealed proposal that the core still holds. The export only reads the conversation. It is not published project knowledge, so nothing in it enters a project's notes or search until a lead publishes it.
+
+The command makes the folder, with its parents, when it is missing. It writes into an existing folder only when the folder is empty or holds an earlier export of the same conversation (the `x-agentcy-conversation` line in the frontmatter of its `index.md` names it). Any other folder is refused. The command refuses a folder that is a symbolic link, and it never writes through a symbolic link inside the folder. It checks every file path first and writes nothing when one path is unsafe. It writes each file to a temporary file and renames it. It does not delete files. A file from an older export that the new export no longer lists stays in the folder, and the command says so.
+
 ## Use chats that are already open
 
 Use the same brief and tasks. Ask for a join prompt for each worker in place of the plugin launches. Paste the Timeout prompt into one registered chat and the Fixtures prompt into another. Each prompt contains that chat's own code. The code works once and expires after an hour. After joining, keep using the same chat for that participant so its private token stays there.

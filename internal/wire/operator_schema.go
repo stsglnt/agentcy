@@ -103,6 +103,10 @@ func (request *OperatorTasks) schema() requestSchema {
 	return requestSchema{title: "ListTasks", fields: withAction(conversationFields(&request.ConversationHeader), request.Action())}
 }
 
+func (request *OperatorExport) schema() requestSchema {
+	return requestSchema{title: "ExportConversation", fields: withAction(conversationFields(&request.ConversationHeader), request.Action())}
+}
+
 func (request *OperatorCreate) schema() requestSchema {
 	fields := withAction(checkoutFields(&request.CheckoutHeader), request.Action(),
 		&textField{"brief", &request.Brief, checkBody},

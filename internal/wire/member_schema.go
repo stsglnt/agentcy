@@ -190,6 +190,15 @@ func (request *ReadClosed) schema() requestSchema {
 	)}
 }
 
+func (request *ExportConversation) schema() requestSchema {
+	return requestSchema{title: "ExportConversation", fields: append(workspaceFields(&request.Workspace, request.Action()),
+		&omittedNullTextField{optionalTextField{key: "token", target: &request.Token, rule: checkKey}},
+		&textField{"conversation", &request.Conversation, checkConversation},
+		&boolField{key: "include_transcript", target: &request.IncludeTranscript},
+		&boolField{key: "all", target: &request.All, omitFalse: true},
+	)}
+}
+
 func (request *McpTaskStatus) schema() requestSchema {
 	return requestSchema{title: "McpTaskStatus", fields: append(workspaceFields(&request.Workspace, request.Action()),
 		&textField{"task_id", &request.TaskID, checkMcpTask},

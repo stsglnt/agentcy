@@ -1,0 +1,280 @@
+// Package export renders one conversation as an Open Knowledge Format (OKF) v0.3 bundle:
+// a set of Markdown files with YAML frontmatter that a person can read and an agent can
+// load. It is a pure renderer. The caller reads the store and passes the data in, so the
+// same data always gives the same files, except the export time in the root index.md.
+//
+// Agent-written text is untrusted. Frontmatter strings are written as JSON strings, which
+// are valid YAML 1.2 double-quoted scalars, and message bodies appear only in fenced code
+// blocks after the frontmatter, so a body cannot change metadata, add headings, raw HTML
+// anchors or footnote definitions.
+package export
+
+import (
+	"sort"
+	"strconv"
+)
+
+// The conversation states.
+const (
+	StateOpen     = "open"
+	StateClosed   = "closed"
+	StateArchived = "archived"
+)
+
+// The participant roles, as the conversation protocol names them.
+const (
+	RoleWorker = "worker"
+	RoleLead   = "lead"
+	RoleCoLead = "co-lead"
+	RoleHuman  = "human"
+)
+
+// The task states, as operator_tasks names them.
+const (
+	TaskOpen       = "open"
+	TaskBlocked    = "blocked"
+	TaskDone       = "done"
+	TaskDeprecated = "deprecated"
+)
+
+// The message kinds that the renderer treats specially. A plain note has no kind.
+const (
+	kindTask      = "task"
+	kindDone      = "done"
+	kindBlocker   = "blocker"
+	kindDeprecate = "deprecate"
+	kindFinding   = "finding"
+	kindEvent     = "event"
+)
+
+// Conversation is everything the renderer reads about one conversation.
+type Conversation struct {
+	ID    string
+	Title string
+	Brief string
+	// State is StateOpen, StateClosed or StateArchived.
+	State string
+	// Created is the creation time in Unix seconds, zero when the store has none.
+	Created      int64
+	Participants []Participant
+	// Messages are the published messages in ascending ID order. Held sealed proposals
+	// are not messages and must never be passed in.
+	Messages []Message
+	// Tasks are the tasks as the task rules see them, in any order.
+	Tasks []Task
+	// Exporter is the actor of the files that the exporter writes itself, for example
+	// "agentcy/0.9.0". See ExporterActor.
+	Exporter string
+}
+
+// Participant is one participant row of the conversation.
+type Participant struct {
+	ID    int64
+	Label string
+	// Role is RoleWorker, RoleLead, RoleCoLead or RoleHuman.
+	Role string
+	// Model is the participant's current model, empty when unknown.
+	Model   string
+	Retired bool
+}
+
+// Message is one published message.
+type Message struct {
+	ID     int64
+	Author int64
+	// Recipient is the addressee's participant ID, zero for a broadcast.
+	Recipient int64
+	// Kind is empty for a plain note.
+	Kind    string
+	Body    string
+	Created int64
+	// ReplyTo is the ID of the message this one answers, zero without one.
+	ReplyTo int64
+	// Supersedes is the ID of the message this one replaces, zero without one.
+	Supersedes int64
+}
+
+// Task is one task with its state from the task rules.
+type Task struct {
+	// ID is the ID of the task message.
+	ID    int64
+	Title string
+	// State is TaskOpen, TaskBlocked, TaskDone or TaskDeprecated.
+	State string
+	// Owner is the owner's label, empty without an owner.
+	Owner string
+	// HandoffTo is the label of a pending handoff target, empty without one.
+	HandoffTo string
+	// Due is the due time in Unix seconds, zero without one.
+	Due int64
+	// Events are the IDs of the task's timeline messages in ascending order, the task
+	// message first.
+	Events []int64
+}
+
+// File is one file of the bundle. Path is relative to the bundle root and uses "/".
+type File struct {
+	Path    string
+	Content string
+}
+
+// defaultExporterVersion names the exporter when the release version is unknown.
+const defaultExporterVersion = "core"
+
+// ExporterActor returns the OKF actor of the exporter for a release version, or
+// "agentcy/core" when the version is empty.
+func ExporterActor(version string) string {
+	if version == "" {
+		version = defaultExporterVersion
+	}
+	return "agentcy/" + version
+}
+
+// Render returns the files of the bundle sorted by path. exportedAt, in Unix seconds, is
+// written only to the root index.md.
+func Render(conversation Conversation, exportedAt int64) []File {
+	bundle := newBundle(conversation)
+	files := []File{
+		{Path: "index.md", Content: bundle.rootIndex(exportedAt)},
+		{Path: "log.md", Content: bundle.log()},
+		{Path: "conversation.md", Content: bundle.conversationConcept()},
+		{Path: transcriptPath, Content: bundle.transcript()},
+	}
+	if len(bundle.tasks) > 0 {
+		files = append(files, File{Path: "tasks/index.md", Content: bundle.taskIndex()})
+		for _, task := range bundle.tasks {
+			files = append(files, File{Path: taskPath(task.ID), Content: bundle.taskConcept(task)})
+		}
+	}
+	if len(bundle.findings) > 0 {
+		files = append(files, File{Path: "findings/index.md", Content: bundle.findingIndex()})
+		for _, finding := range bundle.findings {
+			files = append(files, File{Path: findingPath(finding.ID), Content: bundle.findingConcept(finding)})
+		}
+	}
+	sort.Slice(files, func(left, right int) bool { return files[left].Path < files[right].Path })
+	return files
+}
+
+// TranscriptPath is the bundle path of the transcript.
+const TranscriptPath = "references/transcript.md"
+
+const transcriptPath = TranscriptPath
+
+// taskPath returns the bundle path of a task concept.
+func taskPath(id int64) string { return "tasks/t-" + strconv.FormatInt(id, 10) + ".md" }
+
+// findingPath returns the bundle path of a finding concept.
+func findingPath(id int64) string { return "findings/m-" + strconv.FormatInt(id, 10) + ".md" }
+
+// sourceID returns the OKF source ID and footnote label of a message, such as "m42".
+func sourceID(id int64) string { return "m" + strconv.FormatInt(id, 10) }
+
+// bundle is a conversation indexed for rendering.
+type bundle struct {
+	conversation Conversation
+	participants map[int64]Participant
+	messages     map[int64]Message
+	// tasks are sorted by ID.
+	tasks []Task
+	// taskOf maps each timeline message ID to its task ID.
+	taskOf map[int64]int64
+	// findings are the live findings in ascending ID order.
+	findings []Message
+	// summary is the close summary note, when hasSummary is set.
+	summary    Message
+	hasSummary bool
+}
+
+// newBundle indexes a conversation. An empty title or exporter gets a default, so every
+// index entry has link text and every concept has a generator.
+func newBundle(conversation Conversation) *bundle {
+	if conversation.Title == "" {
+		conversation.Title = "Conversation " + conversation.ID
+	}
+	if conversation.Exporter == "" {
+		conversation.Exporter = ExporterActor("")
+	}
+	result := &bundle{
+		conversation: conversation,
+		participants: map[int64]Participant{},
+		messages:     map[int64]Message{},
+		taskOf:       map[int64]int64{},
+	}
+	for _, participant := range conversation.Participants {
+		result.participants[participant.ID] = participant
+	}
+	for _, message := range conversation.Messages {
+		result.messages[message.ID] = message
+	}
+	result.tasks = append([]Task(nil), conversation.Tasks...)
+	sort.Slice(result.tasks, func(left, right int) bool { return result.tasks[left].ID < result.tasks[right].ID })
+	for _, task := range result.tasks {
+		for _, event := range task.Events {
+			result.taskOf[event] = task.ID
+		}
+	}
+	result.findings = liveFindings(conversation.Messages)
+	result.summary, result.hasSummary = closeSummary(conversation, result.participants)
+	return result
+}
+
+// liveFindings returns the finding messages that no other message supersedes.
+func liveFindings(messages []Message) []Message {
+	superseded := map[int64]bool{}
+	for _, message := range messages {
+		if message.Supersedes != 0 {
+			superseded[message.Supersedes] = true
+		}
+	}
+	var findings []Message
+	for _, message := range messages {
+		if message.Kind == kindFinding && !superseded[message.ID] {
+			findings = append(findings, message)
+		}
+	}
+	return findings
+}
+
+// closeSummary finds the close summary of a closed conversation. The store does not mark
+// it, so this is the rule: the latest plain note of a lead, co-lead or the human, when
+// only deprecate messages and lifecycle events follow it. Closing writes the summary as
+// such a note, and a closed conversation accepts no other posts.
+func closeSummary(conversation Conversation, participants map[int64]Participant) (Message, bool) {
+	if conversation.State == StateOpen {
+		return Message{}, false
+	}
+	for index := len(conversation.Messages) - 1; index >= 0; index-- {
+		message := conversation.Messages[index]
+		if message.Kind == kindDeprecate || message.Kind == kindEvent {
+			continue
+		}
+		role := participants[message.Author].Role
+		managing := role == RoleLead || role == RoleCoLead || role == RoleHuman
+		return message, message.Kind == "" && managing
+	}
+	return Message{}, false
+}
+
+// participant returns the participant with an ID, or a placeholder for an unknown ID.
+func (bundle *bundle) participant(id int64) Participant {
+	if participant, found := bundle.participants[id]; found {
+		return participant
+	}
+	return Participant{ID: id, Label: "member-" + strconv.FormatInt(id, 10), Role: RoleWorker}
+}
+
+// authorActor returns the OKF actor of a message's author.
+func (bundle *bundle) authorActor(message Message) string {
+	return Actor(bundle.participant(message.Author))
+}
+
+// source returns the sources entry that cites a message.
+func (bundle *bundle) source(message Message) source {
+	return source{
+		id:           sourceID(message.ID),
+		resource:     "/" + transcriptPath + "#" + sourceID(message.ID),
+		author:       bundle.authorActor(message),
+		lastModified: timestamp(message.Created),
+	}
+}
