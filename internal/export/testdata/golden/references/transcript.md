@@ -167,3 +167,27 @@ Dropped.
 All done.
 Two findings stand.
 ```
+
+<a id="m13"></a>
+
+## m13
+
+* Kind: event
+* Author: Lead (`lead/claude-opus-5-5`)
+* Time: 2025-12-05T14:00:40Z
+
+```text
+Concept decisions/retry-limits drafted by Lead
+```
+
+<a id="m14"></a>
+
+## m14
+
+* Kind: event
+* Author: Human (`human:operator`)
+* Time: 2025-12-05T14:00:50Z
+
+```text
+Concept decisions/retry-limits verified by Human
+```

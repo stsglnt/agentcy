@@ -130,7 +130,59 @@ func exportData(ctx context.Context, tx *sql.Tx, human *humanRoom, viewer *parti
 	if data.Tasks, err = exportTasks(ctx, tx, room, visibleMessageIDs(data.Messages, viewer)); err != nil {
 		return export.Conversation{}, err
 	}
+	if data.Concepts, err = exportConcepts(ctx, tx, room, viewer); err != nil {
+		return export.Conversation{}, err
+	}
 	return data, nil
+}
+
+// exportConcepts reads the curated concepts that viewer may export. A worker of an
+// isolated conversation gets none, because a concept may cite any lane.
+func exportConcepts(ctx context.Context, tx *sql.Tx, room string, viewer *participant) ([]export.Concept, error) {
+	if viewer != nil && !canManage(viewer.Role) {
+		isolated, err := IsRoomIsolated(ctx, tx, room)
+		if err != nil || isolated {
+			return nil, err
+		}
+	}
+	stored, err := loadConcepts(ctx, tx, room, "")
+	if err != nil {
+		return nil, err
+	}
+	concepts := make([]export.Concept, 0, len(stored))
+	for _, concept := range stored {
+		concepts = append(concepts, exportConcept(concept))
+	}
+	return concepts, nil
+}
+
+// exportConcept converts a stored concept for the renderer.
+func exportConcept(concept *storedConcept) export.Concept {
+	exported := export.Concept{
+		Path: concept.path, Type: concept.kind, Title: concept.title, Description: concept.description.String,
+		Body: concept.body, Tags: concept.tags, Status: concept.status, SupersededBy: concept.supersededBy.String,
+		Author: export.Participant{
+			ID: concept.author, Label: concept.authorLabel, Role: roleLabel(concept.authorRole), Model: concept.authorModel.String,
+		},
+		Generated: concept.generated, Updated: concept.updated, Verified: concept.verifiedTimes(),
+	}
+	for _, source := range concept.sources {
+		entry := export.ConceptSource{ID: source.ID}
+		if source.Message != nil {
+			entry.Message = *source.Message
+		}
+		if source.Resource != nil {
+			entry.Resource = *source.Resource
+		}
+		if source.Excerpt != nil {
+			entry.Excerpt = *source.Excerpt
+		}
+		if source.Commit != nil {
+			entry.Commit = *source.Commit
+		}
+		exported.Sources = append(exported.Sources, entry)
+	}
+	return exported
 }
 
 // exportState names the state of a conversation: open, closed or archived.

@@ -150,6 +150,10 @@ func describeMemberRequest(request wire.Request) memberMeta {
 		return memberMeta{credential: participantToken, secret: typed.Token, hint: typed.Workspace, releasesRound: true, addsOnlyMessages: typed.Kind != kindProposal}
 	case *wire.ClaimTask:
 		return memberMeta{credential: participantToken, secret: typed.Token, hint: typed.Workspace, releasesRound: true, addsOnlyMessages: true}
+	case *wire.WriteConcept:
+		return memberMeta{credential: participantToken, secret: typed.Token, hint: typed.Workspace, addsOnlyMessages: true}
+	case *wire.ListConcepts:
+		return memberMeta{credential: participantToken, secret: typed.Token, hint: typed.Workspace, noWake: true}
 	}
 	return describeTokenRequest(request)
 }
@@ -292,6 +296,12 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 	case *wire.Read:
 		scope := writeScope{tx: tx, book: handler.book, workspace: workspace, now: now}
 		res, err := read(ctx, scope, member, typed)
+		return res, nil, err
+	case *wire.WriteConcept:
+		res, err := writeConcept(ctx, tx, member, typed, now)
+		return res, nil, err
+	case *wire.ListConcepts:
+		res, err := listConcepts(ctx, tx, member)
 		return res, nil, err
 	case *wire.Close:
 		res, err := closeConversation(ctx, tx, member, typed.Summary, now)

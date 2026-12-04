@@ -50,6 +50,10 @@ func describeOperatorRequest(request wire.OperatorRequest) operatorMeta {
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, readOnly: true}
 	case *wire.OperatorExport:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, readOnly: true}
+	case *wire.OperatorConcepts:
+		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, readOnly: true}
+	case *wire.OperatorVerifyConcept:
+		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
 	case *wire.OperatorInvite:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
 	case *wire.OperatorOpenInvite:
@@ -206,6 +210,8 @@ func (handler *Handler) applyOperatorRead(ctx context.Context, tx *sql.Tx, reque
 		return operatorTasks(ctx, tx, typed, now)
 	case *wire.OperatorExport:
 		return handler.operatorExport(ctx, tx, typed, now)
+	case *wire.OperatorConcepts:
+		return operatorConcepts(ctx, tx, typed)
 	}
 	return wire.Value{}, errUnknownOperation
 }
@@ -275,6 +281,9 @@ func (handler *Handler) applyHumanAction(ctx context.Context, tx *sql.Tx, worksp
 		return res, nil, err
 	case *wire.OperatorReopen:
 		res, err := reopenConversation(ctx, tx, &human.participant, typed.Note, now)
+		return res, nil, err
+	case *wire.OperatorVerifyConcept:
+		res, err := verifyConcept(ctx, tx, &human.participant, typed.Path, now)
 		return res, nil, err
 	}
 	return wire.Value{}, nil, errUnknownOperation

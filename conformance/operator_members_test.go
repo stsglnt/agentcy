@@ -121,3 +121,37 @@ func TestOperatorExport(t *testing.T) {
 	s.operator("export a closed conversation", "operator_export", fields{"conversation": conversation})
 	s.operator("export an unknown conversation", "operator_export", fields{"conversation": "0123456789abcdef01234567"})
 }
+
+// Curated concepts: the lead writes a concept, a retry with the same content changes
+// nothing, a worker cannot write, members list them, the human lists and verifies them,
+// and the export carries the curated document with its trust.
+func TestCuratedConcepts(t *testing.T) {
+	s := newScenario(t)
+	created := s.operator("human creates", "operator_create", fields{"brief": "Document the work", "lead": "Lead", "invitees": []any{"Alpha"}})
+	conversation := created.text("conversation")
+	lead := s.member("lead joins with a model", "join", fields{"code": created.invitationCode("Lead"), "model": "lead/model"}).text("token")
+	alpha := s.member("Alpha joins", "join", fields{"code": created.invitationCode("Alpha")}).text("token")
+	finding := s.post("Alpha posts a finding", alpha, fields{"body": "Retries are safe for idempotent jobs", "kind": "finding"}).number("message_id")
+	concept := fields{
+		"token": lead, "path": "decisions/retry", "type": "Decision", "title": "Retry only idempotent jobs",
+		"description": "The worker retries a job only when it is idempotent.", "body": "Only idempotent jobs retry.[^f1]",
+		"tags": []any{"worker"}, "sources": []any{
+			fields{"id": "f1", "message": finding},
+			fields{"id": "retry-go", "resource": "internal/worker/retry.go#L40", "excerpt": "if !job.Idempotent {", "commit": "abc1234"},
+		},
+	}
+	s.member("the lead writes a concept", "write_concept", concept)
+	s.member("a retry with the same content changes nothing", "write_concept", concept)
+	workerConcept := copyFields(concept)
+	workerConcept["token"] = alpha
+	s.member("a worker cannot write a concept", "write_concept", workerConcept)
+	reserved := copyFields(concept)
+	reserved["path"] = "tasks/t-1"
+	s.member("a reserved path is refused", "write_concept", reserved)
+	s.member("Alpha lists the concepts", "list_concepts", fields{"token": alpha})
+	s.operator("the human lists the concepts", "operator_concepts", fields{"conversation": conversation})
+	s.operator("the human verifies the concept", "operator_verify_concept", fields{"conversation": conversation, "path": "decisions/retry"})
+	s.operator("an unknown concept", "operator_verify_concept", fields{"conversation": conversation, "path": "decisions/missing"})
+	s.member("the lead lists a verified concept", "list_concepts", fields{"token": lead})
+	s.operator("export with the curated concept", "operator_export", fields{"conversation": conversation})
+}

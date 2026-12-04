@@ -64,6 +64,10 @@ To check whether a member is still connected or wake it out of a waiting read wi
 
 To start a new plugin run for a worker slot whose previous run ended, type `/relaunch Name [plugin]` (the plugin name is optional when only one plugin is configured), press `l` on the member in the team panel, or right-click the member and choose **Relaunch worker…**. Relaunch keeps the slot's name, history, and open tasks; it does not replace a live manual chat or an active/unknown run.
 
+## Verify concepts
+
+Before an export, a lead can write curated concepts: short documents with the decisions, playbooks, and outcome of the chat. Press `ctrl+g` in a chat to open the Concepts window. It lists each concept with its path, title, type, status, and trust. A `*` marks the newest one. `↑` `↓` choose, `⏎` shows the details (description, tags, author, body, sources, and verifications), `r` reloads, and `esc` goes back or closes. Press `v` and confirm with `⏎` to verify the selected concept as the human: a draft becomes `stable` and the trust becomes `human-reviewed`. When the lead changes the text later, the concept is unverified again.
+
 ## Token usage
 
 Each member line in the team panel shows its token spend, for example `1.2M tok · 1.0M cached · est 3.1k`: the reported total, the cached part (cache reads plus cache creation), and the bridge estimate. The cached segment appears only when the member reported cached tokens. The line ends with `ctx 62%`, the share of the member's context window in use, when the host reports it. From 75% the line adds, for a live member of an open chat, `· r: rotate` (`ctx 80% · r: rotate`), the same fill at which the core asks the member to post a checkpoint: select the member and press `r` to replace it. Use it to see which member is close to a full context window and needs a handoff or a replacement. The `CHAT TOKENS` footer shows the whole chat total and, when any member reported cached tokens, ends its detail line with `· 4.1M cached`. Token budgets count input and output tokens only.
@@ -114,6 +118,7 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | `⏎` | Send a message. Start it with `@Name` to address one member or `?` to ask a question |
 | `@` | List the members whose names match what you type after it. `tab` or `⏎` completes the name, `↑` `↓` choose, `esc` hides the list (in the message line) |
 | `ctrl+p` | Open the join prompts window again |
+| `ctrl+g` | Open the Concepts window to read and verify curated concepts |
 | `ctrl+x` | Close the chat, with an optional summary |
 | `ctrl+o` | Turn the mouse off so the terminal can select text, or back on |
 | `/` | Search all chats (in the chat list) |

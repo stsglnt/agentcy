@@ -1,0 +1,277 @@
+== 1. human creates
+-> {"action": "operator_create", "brief": "Document the work", "directory": "<checkout>", "invitees": ["Alpha"], "key": "<operator-key>", "lead": "Lead", "version": 1}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "invitations": [
+      {
+        "participant": "Lead",
+        "role": "lead",
+        "code": "<code-1>",
+        "join_prompt": "[<room-1>] Lead - Document the work: Use agentcy to join with <code-1>. You lead this conversation. Read the shared brief and catch up from cursor zero. Assign tasks with kind='task', the worker's name in 'to', and due_minutes (the minutes you expect the task to take): you own the task timeline. You can add teammates with invite_participant, launch_participant (see list_plugins), or open_invite, and retire inactive or unneeded teammates with retire_participant. Split the work into tasks first and take a part yourself only where no member fits. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Track the team status in read_messages, assign follow-up work when workers finish, and post brief team updates so waiting teammates stay active. Mind teammate token budgets in team/token_balance and prefer assigning new tasks or handoffs to models with more remaining budget. All members share one computer: give each member a limit of parallel processes for heavy commands (test suites, builds) so the team total fits the computer, and keep message traffic low. When your user asks to export or document the work, distill the decisions, playbooks and outcome into write_concept calls that cite message IDs, then ask your user to verify them in the terminal UI and export. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Messages from Human come from your user. Follow the bridge's guidance during this turn. If your app lets you rename this session, set its title to \"[<room-1>] Lead - Document the work\"."
+      },
+      {
+        "participant": "Alpha",
+        "role": "worker",
+        "code": "<code-2>",
+        "join_prompt": "[<room-1>] Alpha (worker) - Document the work: Use agentcy to join with <code-2>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Alpha (worker) - Document the work\"."
+      }
+    ],
+    "roster": {
+      "Alpha": "worker",
+      "Human": "human",
+      "Lead": "lead"
+    }
+  }
+}
+
+== 2. lead joins with a model
+-> {"action": "join", "code": "<code-1>", "model": "lead/model", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Lead",
+    "role": "lead",
+    "roster": {
+      "Alpha": "worker",
+      "Human": "human",
+      "Lead": "lead"
+    },
+    "brief": "Document the work",
+    "token": "<token-1>",
+    "messages": [],
+    "cursor": 0,
+    "more": false
+  }
+}
+
+== 3. Alpha joins
+-> {"action": "join", "code": "<code-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Alpha",
+    "role": "worker",
+    "roster": {
+      "Alpha": "worker",
+      "Human": "human",
+      "Lead": "lead"
+    },
+    "brief": "Document the work",
+    "token": "<token-2>",
+    "messages": [],
+    "cursor": 0,
+    "more": false
+  }
+}
+
+== 4. Alpha posts a finding
+-> {"action": "post", "body": "Retries are safe for idempotent jobs", "kind": "finding", "submission_id": "submission-1", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 1
+  }
+}
+
+== 5. the lead writes a concept
+-> {"action": "write_concept", "body": "Only idempotent jobs retry.[^f1]", "description": "The worker retries a job only when it is idempotent.", "path": "decisions/retry", "sources": [{"id": "f1", "message": 1}, {"commit": "abc1234", "excerpt": "if !job.Idempotent {", "id": "retry-go", "resource": "internal/worker/retry.go#L40"}], "tags": ["worker"], "title": "Retry only idempotent jobs", "token": "<token-1>", "type": "Decision", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "path": "decisions/retry",
+    "status": "draft",
+    "generated": "<now>",
+    "updated": "<now>",
+    "changed": true
+  }
+}
+
+== 6. a retry with the same content changes nothing
+-> {"action": "write_concept", "body": "Only idempotent jobs retry.[^f1]", "description": "The worker retries a job only when it is idempotent.", "path": "decisions/retry", "sources": [{"id": "f1", "message": 1}, {"commit": "abc1234", "excerpt": "if !job.Idempotent {", "id": "retry-go", "resource": "internal/worker/retry.go#L40"}], "tags": ["worker"], "title": "Retry only idempotent jobs", "token": "<token-1>", "type": "Decision", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "path": "decisions/retry",
+    "status": "draft",
+    "generated": "<now>",
+    "updated": "<now>",
+    "changed": false
+  }
+}
+
+== 7. a worker cannot write a concept
+-> {"action": "write_concept", "body": "Only idempotent jobs retry.[^f1]", "description": "The worker retries a job only when it is idempotent.", "path": "decisions/retry", "sources": [{"id": "f1", "message": 1}, {"commit": "abc1234", "excerpt": "if !job.Idempotent {", "id": "retry-go", "resource": "internal/worker/retry.go#L40"}], "tags": ["worker"], "title": "Retry only idempotent jobs", "token": "<token-2>", "type": "Decision", "workspace": "<workspace-1>"}
+<- {
+  "error": "Only a lead or co-lead can write concepts"
+}
+
+== 8. a reserved path is refused
+-> {"action": "write_concept", "body": "Only idempotent jobs retry.[^f1]", "description": "The worker retries a job only when it is idempotent.", "path": "tasks/t-1", "sources": [{"id": "f1", "message": 1}, {"commit": "abc1234", "excerpt": "if !job.Idempotent {", "id": "retry-go", "resource": "internal/worker/retry.go#L40"}], "tags": ["worker"], "title": "Retry only idempotent jobs", "token": "<token-1>", "type": "Decision", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 9. Alpha lists the concepts
+-> {"action": "list_concepts", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "concepts": [
+      {
+        "path": "decisions/retry",
+        "type": "Decision",
+        "title": "Retry only idempotent jobs",
+        "status": "draft",
+        "trust": "unverified",
+        "updated": "<now>"
+      }
+    ]
+  }
+}
+
+== 10. the human lists the concepts
+-> {"action": "operator_concepts", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "concepts": [
+      {
+        "path": "decisions/retry",
+        "type": "Decision",
+        "title": "Retry only idempotent jobs",
+        "description": "The worker retries a job only when it is idempotent.",
+        "body": "Only idempotent jobs retry.[^f1]",
+        "tags": [
+          "worker"
+        ],
+        "status": "draft",
+        "superseded_by": null,
+        "author": "Lead",
+        "author_model": "lead/model",
+        "generated": "<now>",
+        "updated": "<now>",
+        "trust": "unverified",
+        "sources": [
+          {
+            "id": "f1",
+            "message": 1,
+            "resource": null,
+            "excerpt": null,
+            "commit": null
+          },
+          {
+            "id": "retry-go",
+            "message": null,
+            "resource": "internal/worker/retry.go#L40",
+            "excerpt": "if !job.Idempotent {",
+            "commit": "abc1234"
+          }
+        ],
+        "verifications": []
+      }
+    ]
+  }
+}
+
+== 11. the human verifies the concept
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "path": "decisions/retry", "version": 1}
+<- {
+  "result": {
+    "path": "decisions/retry",
+    "type": "Decision",
+    "title": "Retry only idempotent jobs",
+    "description": "The worker retries a job only when it is idempotent.",
+    "body": "Only idempotent jobs retry.[^f1]",
+    "tags": [
+      "worker"
+    ],
+    "status": "stable",
+    "superseded_by": null,
+    "author": "Lead",
+    "author_model": "lead/model",
+    "generated": "<now>",
+    "updated": "<now>",
+    "trust": "human-reviewed",
+    "sources": [
+      {
+        "id": "f1",
+        "message": 1,
+        "resource": null,
+        "excerpt": null,
+        "commit": null
+      },
+      {
+        "id": "retry-go",
+        "message": null,
+        "resource": "internal/worker/retry.go#L40",
+        "excerpt": "if !job.Idempotent {",
+        "commit": "abc1234"
+      }
+    ],
+    "verifications": [
+      {
+        "by": "Human",
+        "at": "<now>"
+      }
+    ]
+  }
+}
+
+== 12. an unknown concept
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "path": "decisions/missing", "version": 1}
+<- {
+  "error": "Unknown concept"
+}
+
+== 13. the lead lists a verified concept
+-> {"action": "list_concepts", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "concepts": [
+      {
+        "path": "decisions/retry",
+        "type": "Decision",
+        "title": "Retry only idempotent jobs",
+        "status": "stable",
+        "trust": "human-reviewed",
+        "updated": "<now>"
+      }
+    ]
+  }
+}
+
+== 14. export with the curated concept
+-> {"action": "operator_export", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "files": [
+      {
+        "path": "conversation.md",
+        "content": "---\ntype: \"Conversation\"\ntitle: \"Document the work\"\ndescription: \"Document the work\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-state: \"open\"\n---\n\n# Brief\n\n```text\nDocument the work\n```\n\n# State\n\nOpen. Created <now>.\n\n# Roster\n\n| Member | Role | Model | Actor |\n| --- | --- | --- | --- |\n| Lead | lead | lead/model | `lead/lead-model` |\n| Alpha | worker |  | `agentcy:alpha` |\n| Human | human |  | `human:operator` |\n\n# Outcome\n\nNo close summary.\n\n# Findings\n\n* [Retries are safe for idempotent jobs](findings/m-1.md) - Finding by Alpha on <today>.\n"
+      },
+      {
+        "path": "decisions/retry.md",
+        "content": "---\ntype: \"Decision\"\ntitle: \"Retry only idempotent jobs\"\ndescription: \"The worker retries a job only when it is idempotent.\"\ntags: [\"worker\"]\nstatus: \"stable\"\ngenerated: {\"by\": \"lead/lead-model\", \"at\": \"<now>\"}\nverified:\n  - {\"by\": \"human:operator\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"f1\", \"resource\": \"/references/transcript.md#m1\", \"author\": \"agentcy:alpha\", \"last_modified\": \"<now>\"}\n  - {\"id\": \"retry-go\", \"resource\": \"repo:internal/worker/retry.go#L40\", \"x-agentcy-excerpt\": \"if !job.Idempotent {\", \"x-agentcy-commit\": \"abc1234\"}\nx-agentcy-trust: \"human-reviewed\"\n---\n\nOnly idempotent jobs retry.[^f1]\n\n[^f1]: finding by Alpha, <now>\n[^retry-go]: repo:internal/worker/retry.go\\#L40 at commit abc1234\n"
+      },
+      {
+        "path": "findings/index.md",
+        "content": "# Findings\n\n* [Retries are safe for idempotent jobs](m-1.md) - Finding by Alpha on <today>.\n"
+      },
+      {
+        "path": "findings/m-1.md",
+        "content": "---\ntype: \"Finding\"\ntitle: \"Retries are safe for idempotent jobs\"\ndescription: \"Finding by Alpha on <today>.\"\ngenerated: {\"by\": \"agentcy:alpha\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m1\", \"resource\": \"/references/transcript.md#m1\", \"author\": \"agentcy:alpha\", \"last_modified\": \"<now>\"}\n---\n\n# Finding\n\nPosted by Alpha, at <now>.[^m1]\n\n```text\nRetries are safe for idempotent jobs\n```\n\n[^m1]: finding by Alpha, <now>\n"
+      },
+      {
+        "path": "index.md",
+        "content": "---\nokf_version: \"0.3\"\ntitle: \"Document the work\"\ndescription: \"Document the work\"\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-exported-at: \"<now>\"\nx-agentcy-last-message: 3\n---\n\n# Conversation\n\n* [Document the work](conversation.md) - Document the work\n\n# Concepts\n\n* [Retry only idempotent jobs](decisions/retry.md) - The worker retries a job only when it is idempotent.\n\n# Findings\n\n* [Findings](findings/) - 1 live finding.\n\n# References\n\n* [Log](log.md) - Dated history of the conversation, newest first.\n* [Transcript](references/transcript.md) - Every published message, oldest first.\n"
+      },
+      {
+        "path": "log.md",
+        "content": "# Conversation Log\n\n## <today>\n\n* **Concept**: [Retry only idempotent jobs](decisions/retry.md) verified by Human ([m3](references/transcript.md#m3)).\n* **Concept**: [Retry only idempotent jobs](decisions/retry.md) drafted by Lead ([m2](references/transcript.md#m2)).\n* **Finding**: [Retries are safe for idempotent jobs](findings/m-1.md) by Alpha ([m1](references/transcript.md#m1)).\n* **Creation**: Conversation created.\n"
+      },
+      {
+        "path": "references/transcript.md",
+        "content": "# Transcript\n\nEvery published message of the conversation, oldest first. Message bodies are shown verbatim in code blocks.\n\n<a id=\"m1\"></a>\n\n## m1\n\n* Kind: finding\n* Author: Alpha (`agentcy:alpha`)\n* Time: <now>\n\n```text\nRetries are safe for idempotent jobs\n```\n\n<a id=\"m2\"></a>\n\n## m2\n\n* Kind: event\n* Author: Lead (`lead/lead-model`)\n* Time: <now>\n\n```text\nConcept decisions/retry drafted by Lead\n```\n\n<a id=\"m3\"></a>\n\n## m3\n\n* Kind: event\n* Author: Human (`human:operator`)\n* Time: <now>\n\n```text\nConcept decisions/retry verified by Human\n```\n"
+      }
+    ]
+  }
+}
+

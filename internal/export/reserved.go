@@ -29,6 +29,9 @@ func (bundle *bundle) rootIndex(exportedAt int64) string {
 	var body strings.Builder
 	body.WriteString("# Conversation\n\n")
 	body.WriteString(indexEntry(inline(conversation.Title), "conversation.md", firstLine(conversation.Brief)))
+	if len(bundle.concepts) > 0 {
+		body.WriteString("\n# Concepts\n\n" + bundle.conceptEntries())
+	}
 	if len(bundle.tasks) > 0 {
 		body.WriteString("\n# Tasks\n\n" + indexEntry("Tasks", "tasks/", bundle.taskCounts()))
 	}
@@ -162,9 +165,12 @@ var taskEventVerbs = map[string][2]string{
 	kindDeprecate: {"Deprecation", "deprecated by"},
 }
 
-// messageLogText returns the log text of a task event or a live finding without its
-// final period, or "".
+// messageLogText returns the log text of a task event, a live finding or a concept event
+// without its final period, or "".
 func (bundle *bundle) messageLogText(message Message, liveFinding bool) string {
+	if text := bundle.conceptLogText(message); text != "" {
+		return text
+	}
 	author := inline(bundle.participant(message.Author).Label)
 	if liveFinding {
 		link := "[" + inline(findingTitle(message)) + "](" + findingPath(message.ID) + ")"

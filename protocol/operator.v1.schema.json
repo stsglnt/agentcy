@@ -1101,6 +1101,328 @@
       "title": "ExportedFile",
       "type": "object"
     },
+    "ListConcepts": {
+      "additionalProperties": false,
+      "description": "List the curated concepts of a conversation with their full text, sorted by path.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "directory": {
+          "maxLength": 4096,
+          "pattern": "^/[^\\x00]*$",
+          "title": "Directory",
+          "type": "string"
+        },
+        "conversation": {
+          "pattern": "^[a-f0-9]{24}$",
+          "title": "Conversation",
+          "type": "string"
+        },
+        "action": {
+          "const": "operator_concepts",
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "key",
+        "directory",
+        "conversation",
+        "action"
+      ],
+      "title": "ListConcepts",
+      "type": "object"
+    },
+    "VerifyConcept": {
+      "additionalProperties": false,
+      "description": "Record the human's review of one concept now. A draft becomes stable; a deprecated concept stays deprecated.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "directory": {
+          "maxLength": 4096,
+          "pattern": "^/[^\\x00]*$",
+          "title": "Directory",
+          "type": "string"
+        },
+        "conversation": {
+          "pattern": "^[a-f0-9]{24}$",
+          "title": "Conversation",
+          "type": "string"
+        },
+        "action": {
+          "const": "operator_verify_concept",
+          "title": "Action",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[a-z0-9-]+(/[a-z0-9-]+){0,3}$",
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "key",
+        "directory",
+        "conversation",
+        "action",
+        "path"
+      ],
+      "title": "VerifyConcept",
+      "type": "object"
+    },
+    "ConceptList": {
+      "additionalProperties": false,
+      "description": "The curated concepts of a conversation, sorted by path.",
+      "properties": {
+        "conversation": {
+          "title": "Conversation",
+          "type": "string"
+        },
+        "concepts": {
+          "items": {
+            "$ref": "#/$defs/Concept"
+          },
+          "title": "Concepts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "conversation",
+        "concepts"
+      ],
+      "title": "ConceptList",
+      "type": "object"
+    },
+    "Concept": {
+      "additionalProperties": false,
+      "description": "One curated concept. Every text is untrusted agent text. trust is human-reviewed when a verification is not older than generated, the time of the last change of type, title, description or body.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "body": {
+          "title": "Body",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "stable",
+            "deprecated"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "superseded_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Superseded By"
+        },
+        "author": {
+          "title": "Author",
+          "type": "string"
+        },
+        "author_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Author Model"
+        },
+        "generated": {
+          "title": "Generated",
+          "type": "integer"
+        },
+        "updated": {
+          "title": "Updated",
+          "type": "integer"
+        },
+        "trust": {
+          "enum": [
+            "human-reviewed",
+            "unverified"
+          ],
+          "title": "Trust",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/ConceptSource"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "verifications": {
+          "items": {
+            "$ref": "#/$defs/ConceptVerification"
+          },
+          "title": "Verifications",
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "type",
+        "title",
+        "description",
+        "body",
+        "tags",
+        "status",
+        "superseded_by",
+        "author",
+        "author_model",
+        "generated",
+        "updated",
+        "trust",
+        "sources",
+        "verifications"
+      ],
+      "title": "Concept",
+      "type": "object"
+    },
+    "ConceptSource": {
+      "additionalProperties": false,
+      "description": "One source of a concept: a message of the conversation, or a file resource with an optional excerpt and commit.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Message"
+        },
+        "resource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Resource"
+        },
+        "excerpt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Excerpt"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Commit"
+        }
+      },
+      "required": [
+        "id",
+        "message",
+        "resource",
+        "excerpt",
+        "commit"
+      ],
+      "title": "ConceptSource",
+      "type": "object"
+    },
+    "ConceptVerification": {
+      "additionalProperties": false,
+      "description": "One review of a concept by the human, by member name.",
+      "properties": {
+        "by": {
+          "title": "By",
+          "type": "string"
+        },
+        "at": {
+          "title": "At",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "by",
+        "at"
+      ],
+      "title": "ConceptVerification",
+      "type": "object"
+    },
     "MemberBudgetUpdated": {
       "additionalProperties": false,
       "description": "Confirm the participant's updated model and/or starting token budget.",
@@ -2779,6 +3101,12 @@
     },
     {
       "$ref": "#/$defs/ExportConversation"
+    },
+    {
+      "$ref": "#/$defs/ListConcepts"
+    },
+    {
+      "$ref": "#/$defs/VerifyConcept"
     },
     {
       "$ref": "#/$defs/CreateConversation"

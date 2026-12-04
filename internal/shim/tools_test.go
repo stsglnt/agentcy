@@ -38,6 +38,8 @@ func TestToolArgumentsFollowTheGoldenSignatures(t *testing.T) {
 		"read_closed_conversation":  {&wire.ReadClosed{}, readClosedArguments},
 		"claim_task":                {&wire.ClaimTask{}, claimTaskArguments},
 		"export_conversation":       {&wire.ExportConversation{}, exportArguments},
+		"write_concept":             {&wire.WriteConcept{}, writeConceptArguments},
+		"list_concepts":             {&wire.ListConcepts{}, tokenArguments},
 	}
 	fresh := map[string]toolBinding{
 		"join_conversation":   {&wire.Join{}, nil},

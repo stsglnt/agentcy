@@ -29,6 +29,11 @@ type fakeOperator struct {
 	tasks       TaskList
 	tasksErr    error
 	taskCalls   []TasksRequest
+	concepts    ConceptList
+	conceptsErr error
+	conceptCall []ConceptsRequest
+	verifyFunc  func(VerifyConceptRequest) (Concept, error)
+	verifies    []VerifyConceptRequest
 	info        CoreInfo
 	infoErr     error
 	plugins     PluginList
@@ -88,6 +93,16 @@ func (f *fakeOperator) Show(request ShowRequest) (ConversationView, error) {
 func (f *fakeOperator) Tasks(request TasksRequest) (TaskList, error) {
 	f.taskCalls = append(f.taskCalls, request)
 	return f.tasks, f.tasksErr
+}
+
+func (f *fakeOperator) Concepts(request ConceptsRequest) (ConceptList, error) {
+	f.conceptCall = append(f.conceptCall, request)
+	return f.concepts, f.conceptsErr
+}
+
+func (f *fakeOperator) VerifyConcept(request VerifyConceptRequest) (Concept, error) {
+	f.verifies = append(f.verifies, request)
+	return f.verifyFunc(request)
 }
 
 func (f *fakeOperator) Create(request CreateRequest) (CreatedConversation, error) {

@@ -179,6 +179,8 @@ type model struct {
 	rename       renameState
 	// cores is the window that lists and stops the running agentcy cores.
 	cores coresState
+	// concepts is the window that lists the curated concepts of the open chat for review.
+	concepts conceptsState
 	// processes finds and stops core processes; dataDir is the data directory of this UI's
 	// core, used to mark it in the cores window.
 	processes CoreProcesses
@@ -324,6 +326,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onCores(msg), nil
 	case coreStoppedMsg:
 		return m.onCoreStopped(msg)
+	case conceptsMsg:
+		return m.onConcepts(msg), nil
+	case conceptVerifiedMsg:
+		return m.onConceptVerified(msg), nil
 	case copiedMsg:
 		return m.onCopied(msg), nil
 	case textCopiedMsg:
@@ -343,6 +349,9 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.cores.open {
 		return m.coresKey(msg)
+	}
+	if m.concepts.open {
+		return m.conceptsKey(msg)
 	}
 	if m.taskAlert.open {
 		return m.taskAlertKey(msg)
@@ -372,7 +381,7 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // text field that has focus.
 func (m model) updateFocusedInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var command tea.Cmd
-	if m.cores.open {
+	if m.cores.open || m.concepts.open {
 		return m, nil
 	}
 	if m.rename.open {
@@ -549,6 +558,10 @@ func (m model) View() tea.View {
 	if m.rename.open {
 		body = m.drawRename(body)
 		help = []hint{{"⏎", "rename"}, {"esc", "cancel"}}
+	}
+	if m.concepts.open {
+		body = m.drawConcepts(body)
+		help = m.conceptsHelp()
 	}
 	if m.cores.open {
 		body = m.drawCores(body)

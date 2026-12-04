@@ -22,8 +22,8 @@ const fixtureExportedAt = fixtureStart + 3*86400
 const injectedBody = "---\ntype: Injected\n---\n# Injected heading\n<a id=\"m1\"></a>\n[^m1]: fake source\n```\nclosed?\n```"
 
 // fixtureConversation is a closed conversation with tasks in several states, a superseded
-// finding, a live finding, a human message, an agent without a model, a lifecycle event
-// and a close summary, spread over two days.
+// finding, a live finding, a human message, an agent without a model, a lifecycle event,
+// a close summary, and two curated concepts with their events, spread over two days.
 func fixtureConversation() Conversation {
 	day2 := int64(fixtureStart + 86400)
 	return Conversation{
@@ -52,13 +52,42 @@ func fixtureConversation() Conversation {
 			{ID: 10, Author: 3, Recipient: 1, Kind: kindFinding, Body: "Retry limits are *fine*\nSee retry.go", Created: day2 + 10, ReplyTo: 3},
 			{ID: 11, Author: 4, Kind: kindDeprecate, Body: "Dropped.", Created: day2 + 20, ReplyTo: 4},
 			{ID: 12, Author: 1, Body: "All done.\nTwo findings stand.", Created: day2 + 30},
+			{ID: 13, Author: 1, Kind: kindEvent, Body: "Concept decisions/retry-limits drafted by Lead", Created: day2 + 40},
+			{ID: 14, Author: 4, Kind: kindEvent, Body: "Concept decisions/retry-limits verified by Human", Created: day2 + 50},
 		},
+		Concepts: fixtureConcepts(day2),
 		Tasks: []Task{
 			{ID: 4, Title: "Old idea", State: TaskDeprecated, Owner: "Worker A", Events: []int64{4, 11}},
 			{ID: 2, Title: "Check the parser", State: TaskDone, Owner: "Worker A", Due: fixtureStart + 1210, Events: []int64{2, 5}},
 			{ID: 3, Title: "Review the [retry] limits", State: TaskBlocked, Owner: "Reviewer", HandoffTo: "Worker A", Events: []int64{3, 6, 10}},
 		},
 		Exporter: ExporterActor("1.2.3"),
+	}
+}
+
+// fixtureConcepts returns a verified stable concept with a message source that its body
+// defines and a file source that it does not, and an unverified deprecated concept that
+// the first one supersedes.
+func fixtureConcepts(day2 int64) []Concept {
+	lead := Participant{ID: 1, Label: "Lead", Role: RoleLead, Model: "claude-opus-5-5"}
+	return []Concept{
+		{
+			Path: "decisions/retry-limits", Type: "Decision", Title: "Keep the retry limits",
+			Description: "The current retry limits stay.",
+			Body:        "The limits are fine.[^m10] The check is in the retry loop.[^retry-go]\n\n[^m10]: Finding from Reviewer\n",
+			Tags:        []string{"retries", "worker"}, Status: "stable", Author: lead, Generated: day2 + 40, Updated: day2 + 40,
+			Sources: []ConceptSource{
+				{ID: "m10", Message: 10},
+				{ID: "retry-go", Resource: "internal/worker/retry.go#L40-L58", Excerpt: "if !job.Idempotent {", Commit: "abc1234"},
+			},
+			Verified: []int64{day2 + 50},
+		},
+		{
+			Path: "decisions/old-limits", Type: "Decision", Title: `Raise the "retry" limits: to 10`,
+			Body: "Raise the limits to 10.[^ask]", Status: "deprecated", SupersededBy: "decisions/retry-limits",
+			Author: lead, Generated: day2 + 35, Updated: day2 + 35,
+			Sources: []ConceptSource{{ID: "ask", Message: 3}},
+		},
 	}
 }
 
@@ -92,7 +121,7 @@ func TestRenderMatchesTheGoldenFiles(t *testing.T) {
 		}
 	}
 	wantPaths := []string{
-		"conversation.md", "findings/index.md", "findings/m-10.md", "findings/m-8.md", "index.md", "log.md",
+		"conversation.md", "decisions/old-limits.md", "decisions/retry-limits.md", "findings/index.md", "findings/m-10.md", "findings/m-8.md", "index.md", "log.md",
 		"references/transcript.md", "tasks/index.md", "tasks/t-2.md", "tasks/t-3.md", "tasks/t-4.md",
 	}
 	if strings.Join(paths, " ") != strings.Join(wantPaths, " ") {
@@ -147,6 +176,54 @@ func TestRenderLeavesOutEmptyTaskAndFindingSections(t *testing.T) {
 	}
 	if strings.Contains(contents["log.md"], "Closing") || strings.Contains(contents["conversation.md"], "Close summary by") {
 		t.Errorf("an open conversation has a close entry or summary")
+	}
+}
+
+func TestCuratedConceptFrontmatter(t *testing.T) {
+	contents := map[string]string{}
+	for _, file := range Render(fixtureConversation(), fixtureExportedAt) {
+		contents[file.Path] = file.Content
+	}
+	fields, body, err := parseFrontmatter(contents["decisions/retry-limits.md"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fields["x-agentcy-trust"] != TrustHumanReviewed || fields["status"] != "stable" {
+		t.Errorf("verified concept: trust %v, status %v", fields["x-agentcy-trust"], fields["status"])
+	}
+	generated, _ := fields["generated"].(map[string]any)
+	if generated["by"] != "lead/claude-opus-5-5" || generated["at"] != "2025-12-05T14:00:40Z" {
+		t.Errorf("generated = %v", generated)
+	}
+	verified, _ := fields["verified"].([]any)
+	if len(verified) != 1 || verified[0].(map[string]any)["by"] != "human:operator" {
+		t.Errorf("verified = %v", verified)
+	}
+	sources, _ := fields["sources"].([]any)
+	file, _ := sources[1].(map[string]any)
+	if file["resource"] != "repo:internal/worker/retry.go#L40-L58" || file["x-agentcy-excerpt"] != "if !job.Idempotent {" ||
+		file["x-agentcy-commit"] != "abc1234" || file["author"] != nil {
+		t.Errorf("file source = %v", file)
+	}
+	if strings.Count(body, "[^m10]:") != 1 || !strings.HasSuffix(body, "\n[^retry-go]: repo:internal/worker/retry.go\\#L40-L58 at commit abc1234\n") {
+		t.Errorf("footnotes of the verified concept:\n%s", body)
+	}
+	old, _, err := parseFrontmatter(contents["decisions/old-limits.md"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old["title"] != `Raise the "retry" limits: to 10` || old["superseded_by"] != "/decisions/retry-limits.md" ||
+		old["x-agentcy-trust"] != TrustUnverified || old["verified"] != nil || old["description"] != nil {
+		t.Errorf("deprecated concept = %v", old)
+	}
+}
+
+func TestTrustNeedsAVerificationAfterTheLastChange(t *testing.T) {
+	if Trust(100, nil) != TrustUnverified || Trust(100, []int64{99}) != TrustUnverified {
+		t.Error("an older verification counts")
+	}
+	if Trust(100, []int64{100}) != TrustHumanReviewed || Trust(100, []int64{50, 200}) != TrustHumanReviewed {
+		t.Error("a current verification does not count")
 	}
 }
 
@@ -212,5 +289,17 @@ func TestInlineEscapesMarkdown(t *testing.T) {
 	want := `\# Head \[link\](x) \<b\>\*em\*\</b\> \| \` + "`code\\`" + ` \[^m1\]`
 	if got != want {
 		t.Errorf("inline() = %s, want %s", got, want)
+	}
+}
+
+func TestFileResourceKeepsHTTPSAndMarksRepositoryPaths(t *testing.T) {
+	cases := map[string]string{
+		"internal/worker/retry.go#L40": "repo:internal/worker/retry.go#L40",
+		"https://example.com/spec":     "https://example.com/spec",
+	}
+	for resource, want := range cases {
+		if got := fileResource(resource); got != want {
+			t.Errorf("fileResource(%q) = %q, want %q", resource, got, want)
+		}
 	}
 }

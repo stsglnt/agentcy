@@ -12,12 +12,15 @@ type frontmatter struct {
 	builder strings.Builder
 }
 
-// source is one OKF sources entry that cites a message in the transcript.
+// source is one OKF sources entry: a message in the transcript with its author and time,
+// or a file resource with an optional excerpt and commit. Empty values are left out.
 type source struct {
 	id           string
 	resource     string
 	author       string
 	lastModified string
+	excerpt      string
+	commit       string
 }
 
 // text adds a string value.
@@ -48,10 +51,44 @@ func (block *frontmatter) sources(entries []source) {
 	}
 	block.builder.WriteString("sources:\n")
 	for _, entry := range entries {
-		block.builder.WriteString("  - {\"id\": " + yamlString(entry.id) +
-			", \"resource\": " + yamlString(entry.resource) +
-			", \"author\": " + yamlString(entry.author) +
-			", \"last_modified\": " + yamlString(entry.lastModified) + "}\n")
+		block.builder.WriteString("  - {\"id\": " + yamlString(entry.id) + ", \"resource\": " + yamlString(entry.resource))
+		optionalMember(&block.builder, "author", entry.author)
+		optionalMember(&block.builder, "last_modified", entry.lastModified)
+		optionalMember(&block.builder, "x-agentcy-excerpt", entry.excerpt)
+		optionalMember(&block.builder, "x-agentcy-commit", entry.commit)
+		block.builder.WriteString("}\n")
+	}
+}
+
+// optionalMember writes `, "key": "value"` into a flow mapping, or nothing when value is
+// empty.
+func optionalMember(builder *strings.Builder, key, value string) {
+	if value != "" {
+		builder.WriteString(", " + yamlString(key) + ": " + yamlString(value))
+	}
+}
+
+// textList adds a list of strings as a JSON flow sequence. An empty list adds nothing.
+func (block *frontmatter) textList(key string, values []string) {
+	if len(values) == 0 {
+		return
+	}
+	quoted := make([]string, len(values))
+	for index, value := range values {
+		quoted[index] = yamlString(value)
+	}
+	block.builder.WriteString(key + ": [" + strings.Join(quoted, ", ") + "]\n")
+}
+
+// verified adds the OKF verified list, one flow mapping per event. An empty list adds
+// nothing.
+func (block *frontmatter) verified(by string, times []string) {
+	if len(times) == 0 {
+		return
+	}
+	block.builder.WriteString("verified:\n")
+	for _, at := range times {
+		block.builder.WriteString("  - {\"by\": " + yamlString(by) + ", \"at\": " + yamlString(at) + "}\n")
 	}
 }
 

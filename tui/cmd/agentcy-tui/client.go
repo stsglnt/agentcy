@@ -43,6 +43,8 @@ type Operator interface {
 	List(request ListRequest) (ConversationList, error)
 	Show(request ShowRequest) (ConversationView, error)
 	Tasks(request TasksRequest) (TaskList, error)
+	Concepts(request ConceptsRequest) (ConceptList, error)
+	VerifyConcept(request VerifyConceptRequest) (Concept, error)
 	Create(request CreateRequest) (CreatedConversation, error)
 	Invite(request InviteRequest) (JoinInvitation, error)
 	OpenInvite(request OpenInviteRequest) (OpenInviteStatus, error)
@@ -93,6 +95,19 @@ type ShowRequest struct {
 type TasksRequest struct {
 	Directory    string `json:"directory"`
 	Conversation string `json:"conversation"`
+}
+
+// ConceptsRequest lists the curated concepts of a conversation, sorted by path.
+type ConceptsRequest struct {
+	Directory    string `json:"directory"`
+	Conversation string `json:"conversation"`
+}
+
+// VerifyConceptRequest records the human review of one concept, which also makes it stable.
+type VerifyConceptRequest struct {
+	Directory    string `json:"directory"`
+	Conversation string `json:"conversation"`
+	Path         string `json:"path"`
 }
 
 // CreateRequest creates a conversation in which every slot is an invitation.
@@ -296,6 +311,48 @@ type TaskDetail struct {
 // TaskList holds every task in a conversation, newest first.
 type TaskList struct {
 	Tasks []TaskDetail `json:"tasks"`
+}
+
+// ConceptSource is one piece of evidence behind a concept: a message, or a file with an
+// excerpt and a commit.
+type ConceptSource struct {
+	ID       string  `json:"id"`
+	Message  *int64  `json:"message"`
+	Resource *string `json:"resource"`
+	Excerpt  *string `json:"excerpt"`
+	Commit   *string `json:"commit"`
+}
+
+// ConceptVerification records one human review of a concept.
+type ConceptVerification struct {
+	By string `json:"by"`
+	At int64  `json:"at"`
+}
+
+// Concept is one curated note that an agent wrote to document the work. Every text field
+// is untrusted agent text.
+type Concept struct {
+	Path          string                `json:"path"`
+	Type          string                `json:"type"`
+	Title         string                `json:"title"`
+	Description   *string               `json:"description"`
+	Body          string                `json:"body"`
+	Tags          []string              `json:"tags"`
+	Status        string                `json:"status"`
+	SupersededBy  *string               `json:"superseded_by"`
+	Author        string                `json:"author"`
+	AuthorModel   *string               `json:"author_model"`
+	Generated     int64                 `json:"generated"`
+	Updated       int64                 `json:"updated"`
+	Trust         string                `json:"trust"`
+	Sources       []ConceptSource       `json:"sources"`
+	Verifications []ConceptVerification `json:"verifications"`
+}
+
+// ConceptList holds the concepts of a conversation, sorted by path.
+type ConceptList struct {
+	Conversation string    `json:"conversation"`
+	Concepts     []Concept `json:"concepts"`
 }
 
 // MemberUsage reports one member's token spend and remaining budget.
@@ -532,6 +589,20 @@ func (c *Client) Show(request ShowRequest) (ConversationView, error) {
 func (c *Client) Tasks(request TasksRequest) (TaskList, error) {
 	var result TaskList
 	err := c.call("operator_tasks", request, &result)
+	return result, err
+}
+
+// Concepts returns the curated concepts of one conversation.
+func (c *Client) Concepts(request ConceptsRequest) (ConceptList, error) {
+	var result ConceptList
+	err := c.call("operator_concepts", request, &result)
+	return result, err
+}
+
+// VerifyConcept records the human review of one concept and returns the updated concept.
+func (c *Client) VerifyConcept(request VerifyConceptRequest) (Concept, error) {
+	var result Concept
+	err := c.call("operator_verify_concept", request, &result)
 	return result, err
 }
 

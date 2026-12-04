@@ -83,6 +83,12 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 		}
 		return m.clickCores(mouse.X, mouse.Y-1, max(m.height-2, 1))
 	}
+	if m.concepts.open {
+		if id := m.zoneAt(mouse.X, mouse.Y); id != "" {
+			return m.clickZone(id)
+		}
+		return m.clickConcepts(mouse.X, mouse.Y-1, max(m.height-2, 1))
+	}
 	if m.contextMenu.open {
 		if mouse.Y == m.height-1 {
 			if id := m.zoneAt(mouse.X, mouse.Y); id != "" {
@@ -331,6 +337,9 @@ func (m model) onWheel(mouse tea.Mouse) (model, tea.Cmd) {
 	if m.contextMenu.open {
 		m.contextMenu.selected = min(max(m.contextMenu.selected+step, 0), max(len(m.contextMenu.items)-1, 0))
 		return m, nil
+	}
+	if m.concepts.open {
+		return m.wheelConcepts(step), nil
 	}
 	if m.screen == screenNew || m.inviteWindow.open {
 		return m, nil
