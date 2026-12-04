@@ -28,7 +28,7 @@ func TestClaudeReaderSumsOwnResponsesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Counters{Input: 10, Output: 11, CacheRead: 300, CacheCreation: 60}
+	want := Counters{Input: 10, Output: 11, CacheRead: 300, CacheCreation: 60, ContextTokens: 15}
 	if reading.Counters != want {
 		t.Fatalf("got %+v, want %+v", reading.Counters, want)
 	}
@@ -117,6 +117,77 @@ func TestCountersAreClamped(t *testing.T) {
 	want := Counters{Input: 0, Output: 1_000_000_000, CacheRead: 7, CacheCreation: 1_000_000_000}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+// The Claude context size is the input side of the last own response, so it drops after a
+// compaction, and subagent, forked and resumed lines do not change it.
+func TestClaudeContextTokensFollowTheLatestOwnResponse(t *testing.T) {
+	reader, _ := Detect(claudeEnviron("aaaaaaaa-1111-2222-3333-444444444444"), nil)
+	reading, err := reader.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	counters := reading.Counters
+	if counters.ContextTokens != 3+0+40 || counters.ContextWindow != 0 {
+		t.Fatalf("got context %d window %d, want 43 and 0", counters.ContextTokens, counters.ContextWindow)
+	}
+	// The subagent turn still counts toward the cumulative usage.
+	if counters.Input != 1+2+3+9 {
+		t.Fatalf("got input %d, want 15", counters.Input)
+	}
+}
+
+// A session with only subagent lines reports no context size.
+func TestClaudeContextTokensSkipSidechainLines(t *testing.T) {
+	reader, _ := Detect(claudeEnviron("bbbbbbbb-1111-2222-3333-444444444444"), nil)
+	reading, err := reader.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	counters := reading.Counters
+	if counters.ContextTokens != 0 || counters.Input != 9 {
+		t.Fatalf("got %+v, want no context and input 9", counters)
+	}
+}
+
+// The Codex context size is the input of the latest request, and the window comes from the file.
+func TestCodexReaderReadsContextAndWindow(t *testing.T) {
+	reader, _ := Detect([]string{"CODEX_HOME=testdata/codex"}, map[string]any{"sessionId": "cccccccc-1111-2222-3333-444444444444"})
+	reading, err := reader.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	counters := reading.Counters
+	if counters.ContextTokens != 120 || counters.ContextWindow != 258400 {
+		t.Fatalf("got context %d window %d, want 120 and 258400", counters.ContextTokens, counters.ContextWindow)
+	}
+	if counters.Input != 100 || counters.CacheRead != 200 {
+		t.Fatalf("cumulative counts changed: %+v", counters)
+	}
+}
+
+// A Codex file without the new fields reports no context size and no window.
+func TestCodexReaderWithoutContextFields(t *testing.T) {
+	reader, _ := Detect([]string{"CODEX_HOME=testdata/codex"}, map[string]any{"sessionId": fixtureSession})
+	reading, err := reader.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	counters := reading.Counters
+	if counters.ContextTokens != 0 || counters.ContextWindow != 0 {
+		t.Fatalf("got %+v, want no context", counters)
+	}
+}
+
+// Negative context values are clamped, and counts-only counters are not zero.
+func TestContextFieldsAreClamped(t *testing.T) {
+	got := Counters{ContextTokens: -1, ContextWindow: 5}.clamped()
+	if got.ContextTokens != 0 || got.ContextWindow != 5 {
+		t.Fatalf("got %+v", got)
+	}
+	if (Counters{Input: 1}).IsZero() || !(Counters{}).IsZero() {
+		t.Fatal("IsZero is wrong")
 	}
 }
 

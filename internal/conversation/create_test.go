@@ -33,3 +33,17 @@ func TestCreateTitlesSessionsWithConversationID(t *testing.T) {
 		t.Errorf("shared join prompt = %q", shared)
 	}
 }
+
+// Every join prompt tells the member to protect its context window.
+func TestJoinPromptsHoldTheContextRule(t *testing.T) {
+	for name, prompt := range map[string]string{"worker": joinPrompt, "open": openJoinPrompt, "lead": leadJoinPrompt} {
+		for _, want := range []string{"Protect your context window", "subagents", "checkpoint", "checkpoint=true", "'supersedes'", "be verbatim"} {
+			if !strings.Contains(prompt, want) {
+				t.Errorf("%s join prompt lacks %q", name, want)
+			}
+		}
+	}
+	if strings.Contains(leadJoinPrompt, "substantive") || !strings.Contains(leadJoinPrompt, "only where no member fits") {
+		t.Error("lead join prompt lacks the split-first rule")
+	}
+}

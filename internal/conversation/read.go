@@ -36,14 +36,20 @@ WHERE `
 // proposals. In isolated mode non-leader workers only see their own lane and leader
 // broadcast tasks/events; superseded messages are omitted when scope.omitSuperseded.
 func unreadFilter(member *participant, after int64, scope readScope) (string, []any) {
+	return messageFilter(member, after, after == 0, scope)
+}
+
+// messageFilter is the WHERE condition of messages after a cursor with its arguments.
+// catchUp also shows the reader's own messages, as a read from cursor zero and a join do.
+func messageFilter(member *participant, after int64, catchUp bool, scope readScope) (string, []any) {
 	condition := unreadCondition
 	arguments := []any{member.Room, after}
-	if after != 0 {
+	if !catchUp {
 		condition += othersCondition
 		arguments = append(arguments, member.ID, eventKind, kindProposal)
 	}
 	if scope.isolated && !canManage(member.Role) {
-		if after == 0 {
+		if catchUp {
 			condition += isolatedWorkerCatchUpFilter
 			arguments = append(arguments, member.ID)
 		} else {

@@ -1,0 +1,1 @@
+{"type":"assistant","sessionId":"bbbbbbbb-1111-2222-3333-444444444444","isSidechain":true,"message":{"id":"s1","usage":{"input_tokens":9,"cache_creation_input_tokens":900,"cache_read_input_tokens":9000,"output_tokens":1}}}

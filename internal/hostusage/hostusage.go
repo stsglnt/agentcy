@@ -31,11 +31,17 @@ var sessionIDPattern = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
 const sessionKeyDigestLength = 16
 
 // Counters are the cumulative token counts of one host session. Input is uncached input.
+// The two context fields describe the latest model response, not a sum.
 type Counters struct {
 	Input         int64
 	Output        int64
 	CacheRead     int64
 	CacheCreation int64
+	// ContextTokens is the number of tokens in the context window at the latest model
+	// response. It goes down after the host compacts the conversation.
+	ContextTokens int64
+	// ContextWindow is the window size in tokens when the session file states it, else 0.
+	ContextWindow int64
 }
 
 // IsZero reports whether no tokens were counted.
@@ -148,5 +154,7 @@ func (counters Counters) clamped() Counters {
 		Output:        clamp(counters.Output),
 		CacheRead:     clamp(counters.CacheRead),
 		CacheCreation: clamp(counters.CacheCreation),
+		ContextTokens: clamp(counters.ContextTokens),
+		ContextWindow: clamp(counters.ContextWindow),
 	}
 }

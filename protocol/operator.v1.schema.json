@@ -1262,6 +1262,21 @@
             }
           ],
           "default": null
+        },
+        "checkpoint": {
+          "anyOf": [
+            {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Message ID of the member's latest checkpoint note. It survives a reinvite. Absent when the member has none.",
+          "title": "Checkpoint"
         }
       },
       "required": [
@@ -1402,6 +1417,21 @@
           ],
           "default": null,
           "title": "Status"
+        },
+        "context_percent": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How full the member's context window is, in whole percent. Absent when the member reported no context fill.",
+          "title": "Context Percent"
         }
       },
       "required": [

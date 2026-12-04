@@ -86,8 +86,12 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 // version19Fixture is the sqlite_master dump of a new version 19 workspace store.
 const version19Fixture = "workspace_v19_master.jsonl"
 
+// currentFixture is the sqlite_master dump of a new version 21 workspace store: the
+// version 19 schema followed by the workspace migrations.
+const currentFixture = "workspace_v21_master.jsonl"
+
 // fixtureRows reads a checked-in sqlite_master dump: the ledger one the Python core wrote
-// at commit 17eb9ce, or version19Fixture.
+// at commit 17eb9ce, or one of the Go workspace schemas.
 func fixtureRows(t *testing.T, name string) [][]any {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", name))
@@ -143,9 +147,9 @@ func compareRows(t *testing.T, got, want [][]any) {
 	}
 }
 
-// TestNewStoreMatchesVersion19Schema compares a new store with the checked-in version 19
+// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 21
 // dump and checks that it lives in a private stores directory.
-func TestNewStoreMatchesVersion19Schema(t *testing.T) {
+func TestNewStoreMatchesCurrentSchema(t *testing.T) {
 	directory := newDataDir(t)
 	store, err := newRegistry(t, directory).Open(context.Background(), testKey)
 	if err != nil {
@@ -162,7 +166,7 @@ func TestNewStoreMatchesVersion19Schema(t *testing.T) {
 		t.Errorf("stores directory mode = %v, want a directory with mode 700", info.Mode())
 	}
 	database := openRaw(t, store.Path())
-	compareRows(t, masterRows(t, database), fixtureRows(t, version19Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
 	}
@@ -330,7 +334,7 @@ func TestFullTextTriggersFire(t *testing.T) {
 // newer store, and a newer ledger.
 func TestOtherVersionsAreRefused(t *testing.T) {
 	ctx := context.Background()
-	for _, version := range []int{14, 15, 16, 17, 18, 1, 20, -1} {
+	for _, version := range []int{14, 15, 16, 17, 18, 1, 22, -1} {
 		directory := newStoresDir(t)
 		path := storePathIn(directory)
 		if _, err := openRaw(t, path).Exec("PRAGMA user_version=" + strconv.Itoa(version)); err != nil {
@@ -417,7 +421,7 @@ func TestConcurrentFirstOpenCreatesOnce(t *testing.T) {
 		defer stores[index].close()
 	}
 	database := openRaw(t, path)
-	compareRows(t, masterRows(t, database), fixtureRows(t, version19Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d", version)
 	}
@@ -616,5 +620,102 @@ func TestWorkspaceKeysSkipsOtherFiles(t *testing.T) {
 	}
 	if want := []string{other, testKey}; !reflect.DeepEqual(keys, want) {
 		t.Errorf("WorkspaceKeys = %q, want %q", keys, want)
+	}
+}
+
+// writeVersion19Store creates a store as the first core with StoresDirectory left it, with one
+// conversation and two members, runs extra on it, and sets its version.
+func writeVersion19Store(t *testing.T, path string, version int, extra ...string) {
+	t.Helper()
+	database := openRaw(t, path)
+	statements := append([]string{
+		workspaceSchema,
+		"INSERT INTO conversation (id, brief, open) VALUES ('r1', 'brief', 1)",
+		"INSERT INTO participant (id, room, label, role) VALUES (1, 'r1', 'Lead', 1), (2, 'r1', 'Worker', 3)",
+	}, extra...)
+	statements = append(statements, "PRAGMA user_version="+strconv.Itoa(version))
+	for _, statement := range statements {
+		if _, err := database.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := database.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// columnValues runs a query that selects one nullable integer column and returns its
+// values, nil for NULL.
+func columnValues(t *testing.T, database *sql.DB, query string) []any {
+	t.Helper()
+	rows, err := database.Query(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var values []any
+	for rows.Next() {
+		var value sql.NullInt64
+		if err := rows.Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		if value.Valid {
+			values = append(values, value.Int64)
+		} else {
+			values = append(values, nil)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return values
+}
+
+// TestVersion19StoreAddsContextColumns checks that the migration from version 19 adds the
+// three context columns and the checkpoint column to participant, empty for existing
+// rows, and keeps the rows.
+func TestVersion19StoreAddsContextColumns(t *testing.T) {
+	directory := newStoresDir(t)
+	path := storePathIn(directory)
+	writeVersion19Store(t, path, 19)
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, version19Fixture))
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
+	if version := userVersion(t, database); version != SchemaVersion {
+		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
+	}
+	for _, column := range []string{"context_tokens", "context_window", "context_updated", "checkpoint"} {
+		// column is one of four constant names.
+		got := columnValues(t, database, "SELECT "+column+" FROM participant ORDER BY id")
+		if !reflect.DeepEqual(got, []any{nil, nil}) {
+			t.Errorf("%s = %v, want [<nil> <nil>]", column, got)
+		}
+	}
+}
+
+// TestVersion20StoreAddsCheckpointColumn checks that the migration from version 20 adds
+// the checkpoint column to participant, empty for existing rows, and keeps the context
+// fill.
+func TestVersion20StoreAddsCheckpointColumn(t *testing.T) {
+	directory := newStoresDir(t)
+	path := storePathIn(directory)
+	writeVersion19Store(t, path, 20, version20Changes, "UPDATE participant SET context_tokens = 500 WHERE id = 2")
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, "workspace_v20_master.jsonl"))
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
+	if version := userVersion(t, database); version != SchemaVersion {
+		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
+	}
+	if got := columnValues(t, database, "SELECT checkpoint FROM participant ORDER BY id"); !reflect.DeepEqual(got, []any{nil, nil}) {
+		t.Errorf("checkpoint = %v, want [<nil> <nil>]", got)
+	}
+	if got := columnValues(t, database, "SELECT context_tokens FROM participant ORDER BY id"); !reflect.DeepEqual(got, []any{nil, int64(500)}) {
+		t.Errorf("context_tokens = %v, want [<nil> 500]", got)
 	}
 }

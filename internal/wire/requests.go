@@ -74,8 +74,10 @@ type Post struct {
 	ReplyTo      *int64
 	DueMinutes   *int64
 	Supersedes   *int64
-	Workspace    string
-	Token        string
+	// Checkpoint marks a note without 'to' as the author's slot checkpoint.
+	Checkpoint bool
+	Workspace  string
+	Token      string
 }
 
 // Read reads a bounded page after a sequence number.
@@ -197,7 +199,8 @@ type OpenInvite struct {
 // InputTokens is uncached input. Session is an opaque name for the agent's current
 // session, nil when the agent sends none. The limit fields describe the host account's
 // 5-hour and weekly rate-limit windows: the percent used and the reset time in Unix
-// seconds, each nil when the host did not record it.
+// seconds, each nil when the host did not record it. ContextTokens is the context window
+// fill at the latest response and ContextWindow the window size, each 0 when not reported.
 type ReportUsage struct {
 	Workspace           string
 	Token               string
@@ -211,6 +214,8 @@ type ReportUsage struct {
 	FiveHourResetsAt    *int64
 	WeeklyUsedPercent   *int64
 	WeeklyResetsAt      *int64
+	ContextTokens       int64
+	ContextWindow       int64
 }
 
 // ListClosed lists the closed conversations of the caller's store, or of every store when

@@ -91,6 +91,7 @@ type statusMember struct {
 	connected   bool
 	seen        sql.NullInt64
 	launchState sql.NullString
+	checkpoint  sql.NullInt64
 	activity    authorActivity
 	openTasks   []taskSummary
 	usage       *tokens.MemberUsage
@@ -159,6 +160,9 @@ func (member *statusMember) value() wire.Value {
 	if member.usage != nil {
 		entry.Set("usage", member.usage.Value())
 	}
+	if member.checkpoint.Valid {
+		entry.Set("checkpoint", wire.IntValue(member.checkpoint.Int64))
+	}
 	return entry
 }
 
@@ -173,7 +177,7 @@ func (member *statusMember) balanceMember() tokens.BalanceMember {
 	return tokens.BalanceMember{Member: progressMember, Usage: member.usage}
 }
 
-const selectStatusSlots = `SELECT participant.id, participant.label, participant.role, participant.retired, participant.token_hash IS NOT NULL AS joined, participant.seen, assignment.state AS launch_state 
+const selectStatusSlots = `SELECT participant.id, participant.label, participant.role, participant.retired, participant.token_hash IS NOT NULL AS joined, participant.seen, assignment.state AS launch_state, participant.checkpoint 
 FROM participant LEFT OUTER JOIN assignment ON assignment.slot = participant.id AND assignment.invite_hash = participant.invite_hash 
 WHERE participant.room = ? ORDER BY participant.id`
 
@@ -193,7 +197,7 @@ func statusMembers(ctx context.Context, tx *sql.Tx, room string, now int64) ([]*
 	var members []*statusMember
 	for rows.Next() {
 		member := &statusMember{now: now}
-		if err := rows.Scan(&member.id, &member.label, &member.role, &member.retired, &member.joined, &member.seen, &member.launchState); err != nil {
+		if err := rows.Scan(&member.id, &member.label, &member.role, &member.retired, &member.joined, &member.seen, &member.launchState, &member.checkpoint); err != nil {
 			return nil, nil, err
 		}
 		member.activity = state.activity[member.id]

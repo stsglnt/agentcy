@@ -93,7 +93,8 @@ func (reader *cursorReader) SessionKey() string {
 	return sessionKey("cursor-", reader.sessionID)
 }
 
-// Read sums the turns of the chat. Cursor's hooks do not record rate-limit windows.
+// Read sums the turns of the chat. Cursor's hooks do not record rate-limit windows, and
+// their counts cover a whole turn rather than one request, so they give no context fill.
 func (reader *cursorReader) Read() (Reading, error) {
 	info, err := os.Lstat(reader.path)
 	if errors.Is(err, fs.ErrNotExist) {

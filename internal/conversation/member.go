@@ -282,6 +282,7 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		res, err := postInRound(ctx, scope, member, submissionRequest{
 			submissionID: typed.SubmissionID, body: typed.Body, kind: typed.Kind, to: typed.To,
 			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes, supersedes: typed.Supersedes,
+			checkpoint: typed.Checkpoint,
 		})
 		return res, nil, err
 	case *wire.ClaimTask:

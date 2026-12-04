@@ -56,8 +56,8 @@ var (
 	setRoleArguments    = sameNames("token", "name", "role")
 	tokenArguments      = sameNames("token")
 	joinArguments       = sameNames("code", "name", "model", "token_budget")
-	usageArguments      = sameNames("token", "input_tokens", "output_tokens", "model", "cache_read_tokens", "cache_creation_tokens", "session")
-	postArguments       = sameNames("token", "submission_id", "body", "kind", "to", "reply_to", "due_minutes", "supersedes")
+	usageArguments      = sameNames("token", "input_tokens", "output_tokens", "model", "cache_read_tokens", "cache_creation_tokens", "session", "context_tokens", "context_window")
+	postArguments       = sameNames("token", "submission_id", "body", "kind", "to", "reply_to", "due_minutes", "supersedes", "checkpoint")
 	freshPostArguments  = sameNames("submission_id", "body", "kind", "to", "reply_to", "supersedes")
 	readArguments       = sameNames("token", "after", "wait_seconds")
 	freshReadArguments  = sameNames("after", "wait_seconds")
@@ -89,7 +89,7 @@ func (shim *shimServer) memberTools() map[string]toolFunction {
 		"ping_participant":     shim.sender(func() wire.Request { return &wire.Ping{Workspace: shim.workspace} }, nameArguments),
 		"set_participant_role": shim.sender(func() wire.Request { return &wire.SetRole{Workspace: shim.workspace} }, setRoleArguments),
 		"list_plugins":         shim.sender(func() wire.Request { return &wire.Plugins{Workspace: shim.workspace} }, tokenArguments),
-		"join_conversation":    shim.sender(func() wire.Request { return &wire.Join{Workspace: shim.workspace} }, joinArguments),
+		"join_conversation":    shim.joinConversation,
 		"report_usage":         shim.reportUsage,
 		"post_message":         shim.postMessage,
 		"read_messages":        shim.readMessages,
@@ -157,6 +157,24 @@ func (shim *shimServer) touchPresence(call toolCall, result wire.Value) {
 	if token := memberToken(call, result); token != "" {
 		shim.presence.touch(call.request, token)
 	}
+}
+
+// joinConversation joins and, when the slot joins from its checkpoint, tells the new chat
+// how to continue.
+func (shim *shimServer) joinConversation(call toolCall) (wire.Value, error) {
+	result, err := shim.send(call, &wire.Join{Workspace: shim.workspace}, joinArguments)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	if !result.Has("checkpoint") {
+		return result, nil
+	}
+	next := checkpointJoinNote
+	if more, _ := result.Get("more"); more.Truthy() {
+		next += checkpointMoreNote
+	}
+	result.Set("next", wire.TextValue(next))
+	return result, nil
 }
 
 // postMessage posts and then forgets the poster's quiet waits.

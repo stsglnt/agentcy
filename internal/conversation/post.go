@@ -24,6 +24,8 @@ type submissionRequest struct {
 	replyTo      *int64
 	dueMinutes   *int64
 	supersedes   *int64
+	// checkpoint makes the stored note the author's slot checkpoint.
+	checkpoint bool
 }
 
 // postContent is a message resolved against its conversation, as it is stored. A note
@@ -262,6 +264,34 @@ func attachDoneWarning(ctx context.Context, tx *sql.Tx, member *participant, own
 	return result, nil
 }
 
+// postMessage posts an ordinary message, refusing a submission ID that a sealed round
+// holds. A checkpoint note becomes the author's checkpoint, and so does a note that
+// supersedes the current checkpoint.
+func postMessage(ctx context.Context, scope writeScope, member *participant, submission submissionRequest) (wire.Value, error) {
+	if member.sealed() {
+		held, err := keyIsHeld(ctx, scope.tx, member.ID, submission.submissionID)
+		if err != nil {
+			return wire.Value{}, err
+		}
+		if held {
+			return wire.Value{}, reject(submissionIDReused)
+		}
+	}
+	if err := checkCheckpointReplacement(ctx, scope.tx, member.ID, submission); err != nil {
+		return wire.Value{}, err
+	}
+	result, err := post(ctx, scope, member, submission)
+	switch {
+	case err != nil:
+		return result, err
+	case submission.checkpoint:
+		return result, recordCheckpoint(ctx, scope.tx, member.ID, result)
+	case submission.supersedes != nil:
+		return result, recordReplacement(ctx, scope.tx, member.ID, *submission.supersedes, result)
+	}
+	return result, nil
+}
+
 const selectReceiptMessageID = `SELECT submission.message_id 
 FROM submission 
 WHERE submission.author = ? AND submission."key" = ?`
@@ -278,17 +308,11 @@ func postInRound(ctx context.Context, scope writeScope, member *participant, sub
 	if err := validateDueMinutes(submission.kind, submission.dueMinutes); err != nil {
 		return wire.Value{}, err
 	}
+	if err := validateCheckpoint(submission); err != nil {
+		return wire.Value{}, err
+	}
 	if submission.kind != kindProposal {
-		if member.sealed() {
-			held, err := keyIsHeld(ctx, scope.tx, member.ID, submission.submissionID)
-			if err != nil {
-				return wire.Value{}, err
-			}
-			if held {
-				return wire.Value{}, reject(submissionIDReused)
-			}
-		}
-		return post(ctx, scope, member, submission)
+		return postMessage(ctx, scope, member, submission)
 	}
 	if submission.supersedes != nil {
 		return wire.Value{}, reject("Proposals cannot supersede messages")

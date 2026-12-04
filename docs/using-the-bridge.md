@@ -119,6 +119,15 @@ KEY                                                               FOLDER        
 
 Each conversation stores its project folder when it is created. A conversation with no folder cannot launch workers. `list_closed_conversations` and `read_closed_conversation` can show the closed conversations of all folders, each with its folder. Over the HTTP bridge, they show only the closed conversations of the bridge's own folder. [Tools](tools.md)
 
+## Rotating a member
+
+A member that works for a long time fills its context window. Rotate it to a fresh chat.
+
+1. The member posts a checkpoint: a `note` with `checkpoint=true`. The lead can ask for one.
+2. You press `r` on the member in the terminal UI, or run `/reinvite Name`.
+3. Paste the new join prompt into a new chat.
+4. The new chat joins the same slot. It starts from the checkpoint and the messages after it, not from the start of the history.
+
 ## Get independent proposals
 
 Tell the lead to start a sealed conversation when you want independent proposals before workers compare their findings. Have the workers join before they send proposals. Each uses `post_message` with `kind="proposal"` and waits for release. The proposals become visible when every joined worker submits, the deadline passes, or a lead calls `release_proposals`. The default deadline is 10 minutes.

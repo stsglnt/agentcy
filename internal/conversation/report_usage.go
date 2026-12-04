@@ -10,7 +10,8 @@ import (
 
 // recordReportedUsage validates the member, records its exact cumulative token usage
 // inside the write transaction of scope's store (buffering the ledger sync for
-// post-commit), and announces rate-limit windows that crossed an alert threshold.
+// post-commit), and announces rate-limit windows that crossed an alert threshold. A
+// report that carries context_tokens also replaces the member's context fill.
 func recordReportedUsage(ctx context.Context, scope writeScope, member *participant, request *wire.ReportUsage) error {
 	if member.Retired {
 		return reject(retiredError)
@@ -25,6 +26,11 @@ func recordReportedUsage(ctx context.Context, scope writeScope, member *particip
 	}, scope.now)
 	if err != nil {
 		return err
+	}
+	if request.ContextTokens > 0 {
+		if err := tokens.RecordContext(ctx, scope.tx, member.ID, request.ContextTokens, request.ContextWindow, scope.now); err != nil {
+			return err
+		}
 	}
 	if err := announceLimitWindows(ctx, scope.tx, member, request, scope.now); err != nil {
 		return err

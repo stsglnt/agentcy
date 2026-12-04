@@ -315,6 +315,7 @@ type MemberUsage struct {
 	UsedPercent         *float64 `json:"used_percent,omitempty"`
 	RemainingPercent    *float64 `json:"remaining_percent,omitempty"`
 	Status              string   `json:"status,omitempty"`
+	ContextPercent      *int64   `json:"context_percent,omitempty"`
 }
 
 // TokenBalance summarizes whether active models are spending evenly against their budgets.
@@ -337,6 +338,7 @@ type ConversationUsage struct {
 }
 
 // MemberStatus reports one member's role, state, launch state, open tasks and usage.
+// Checkpoint is the ID of the member's latest checkpoint message, when it has posted one.
 type MemberStatus struct {
 	Role        string       `json:"role"`
 	State       string       `json:"state"`
@@ -347,6 +349,7 @@ type MemberStatus struct {
 	Messages    *int64       `json:"messages,omitempty"`
 	OpenTasks   []OpenTask   `json:"open_tasks,omitempty"`
 	Usage       *MemberUsage `json:"usage,omitempty"`
+	Checkpoint  *int64       `json:"checkpoint,omitempty"`
 }
 
 // ConversationStatus reports whether the conversation is open and how each member stands.

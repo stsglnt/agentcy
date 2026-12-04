@@ -25,7 +25,8 @@ const (
 // MemberUsage is one member's public usage summary (the "usage" entry of a status
 // member). Model is "" when the slot has none. Budget is nil when no initial budget is
 // known. ConversationTokens includes cache tokens; ModelTokensUsed and Budget count
-// input and output only.
+// input and output only. ContextPercent is how full the member's context window is, nil
+// when the member reported no context fill or the fill exceeds the assumed window.
 type MemberUsage struct {
 	ConversationTokens  int64
 	InputTokens         int64
@@ -38,6 +39,7 @@ type MemberUsage struct {
 	ActualTokens        *int64
 	Model               string
 	Budget              *BudgetUsage
+	ContextPercent      *int64
 }
 
 // BudgetUsage is the part of a usage summary that needs an initial budget.
@@ -50,7 +52,7 @@ type BudgetUsage struct {
 }
 
 // Value returns the summary as a JSON object in Python's field order. The cache counts
-// appear only when non-zero.
+// appear only when non-zero, and context_percent, which the Go core adds, only when known.
 func (usage *MemberUsage) Value() wire.Value {
 	entry := wire.NewObject()
 	entry.Set("conversation_tokens", wire.IntValue(usage.ConversationTokens))
@@ -77,6 +79,9 @@ func (usage *MemberUsage) Value() wire.Value {
 		entry.Set("used_percent", FloatValue(budget.UsedPercent))
 		entry.Set("remaining_percent", FloatValue(budget.RemainingPercent))
 		entry.Set("status", wire.TextValue(budget.Status))
+	}
+	if usage.ContextPercent != nil {
+		entry.Set("context_percent", wire.IntValue(*usage.ContextPercent))
 	}
 	return entry
 }
@@ -134,6 +139,11 @@ func BuildMemberUsage(raw SlotUsage, settings *Settings, ledgerSpend map[string]
 	}
 	if initial != nil && *initial > 0 {
 		usage.Budget = budgetUsage(*initial, modelUsed, settings, model)
+	}
+	if raw.ContextTokens != nil {
+		if percent, known := ContextPercent(*raw.ContextTokens, raw.ContextWindow, ContextWindowOf(settings)); known {
+			usage.ContextPercent = &percent
+		}
 	}
 	return usage
 }
