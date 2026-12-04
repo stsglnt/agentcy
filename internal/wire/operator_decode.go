@@ -111,6 +111,7 @@ var operatorRequests = map[string]func() OperatorRequest{
 	"operator_list":              func() OperatorRequest { return &OperatorList{} },
 	"operator_show":              func() OperatorRequest { return &OperatorShow{} },
 	"operator_tasks":             func() OperatorRequest { return &OperatorTasks{} },
+	"operator_export":            func() OperatorRequest { return &OperatorExport{} },
 	"operator_create":            func() OperatorRequest { return &OperatorCreate{} },
 	"operator_invite":            func() OperatorRequest { return &OperatorInvite{} },
 	"operator_open_invite":       func() OperatorRequest { return &OperatorOpenInvite{} },

@@ -71,6 +71,11 @@ var (
 	reopenArguments     = sameNames("token", "note")
 	listClosedArguments = sameNames("archived")
 	readClosedArguments = sameNames("conversation", "after")
+	exportArguments     = []wire.Argument{
+		{Name: "conversation", Field: "conversation"},
+		{Name: "token", Field: "token", NullIsAbsent: true},
+		{Name: "include_transcript", Field: "include_transcript"},
+	}
 )
 
 // memberTools returns the tool functions of the main shim by tool name. Each is a port
@@ -99,6 +104,9 @@ func (shim *shimServer) memberTools() map[string]toolFunction {
 		"read_closed_conversation": shim.sender(func() wire.Request {
 			return &wire.ReadClosed{Workspace: shim.workspace, All: shim.closedFromAllStores}
 		}, readClosedArguments),
+		"export_conversation": shim.sender(func() wire.Request {
+			return &wire.ExportConversation{Workspace: shim.workspace, All: shim.closedFromAllStores}
+		}, exportArguments),
 		"claim_task": shim.claimTask,
 	}
 }

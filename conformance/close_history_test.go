@@ -69,3 +69,25 @@ func TestClosedHistory(t *testing.T) {
 	s.member("a token is not accepted", "read_closed", fields{"conversation": conversation, "token": "x"})
 	s.member("list_closed refuses unknown fields", "list_closed", fields{"after": 0})
 }
+
+// export_conversation: a member exports its own conversation in any state, an isolated
+// worker sees only its own lane, and without a token only a closed conversation exports.
+func TestExportConversation(t *testing.T) {
+	s := newScenario(t)
+	created := s.member("lead creates an isolated conversation", "create", fields{"brief": "Export check", "initiator": "Lead", "invitees": []any{"Alpha", "Beta"}, "isolated": true})
+	lead := created.text("token")
+	conversation := created.text("conversation")
+	alpha := s.member("Alpha joins", "join", fields{"code": created.text("invitations", "Alpha")}).text("token")
+	s.member("Beta joins", "join", fields{"code": created.text("invitations", "Beta")})
+	s.post("a task for Alpha", lead, fields{"body": "Task for Alpha", "kind": "task", "to": "Alpha", "due_minutes": 20})
+	s.post("a task for Beta", lead, fields{"body": "Task for Beta", "kind": "task", "to": "Beta", "due_minutes": 20})
+	s.member("tokenless export of an open conversation looks unknown", "export_conversation", fields{"conversation": conversation})
+	s.member("the lead exports everything without the transcript", "export_conversation", fields{"token": lead, "conversation": conversation})
+	s.member("Alpha exports only its own lane, with the transcript", "export_conversation", fields{"token": alpha, "conversation": conversation, "include_transcript": true})
+	s.member("a token of another conversation", "export_conversation", fields{"token": alpha, "conversation": "0123456789abcdef01234567"})
+	s.member("an unknown token", "export_conversation", fields{"token": strings.Repeat("Q", 43), "conversation": conversation})
+	s.member("lead closes", "close", fields{"token": lead, "summary": "Done."})
+	s.member("tokenless export of a closed conversation", "export_conversation", fields{"conversation": conversation})
+	s.member("a malformed conversation ID", "export_conversation", fields{"conversation": "../etc"})
+	s.member("an unknown field", "export_conversation", fields{"conversation": conversation, "after": 1})
+}

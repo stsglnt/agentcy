@@ -385,6 +385,37 @@
     }
   },
   {
+    "action": "operator_export",
+    "request": {
+      "version": 1,
+      "key": "example-operator-key",
+      "action": "operator_export",
+      "directory": "/work/repository",
+      "conversation": "0123456789abcdef01234567"
+    },
+    "result": {
+      "conversation": "0123456789abcdef01234567",
+      "files": [
+        {
+          "path": "conversation.md",
+          "content": "---\ntype: \"Conversation\"\ntitle: \"Review the retry behavior of the worker.\"\ndescription: \"Review the retry behavior of the worker.\"\ngenerated: {\"by\": \"agentcy/0.9.0\", \"at\": \"2023-11-14T22:13:20Z\"}\nx-agentcy-conversation: \"0123456789abcdef01234567\"\nx-agentcy-state: \"open\"\n---\n\n# Brief\n\n```text\nReview the retry behavior of the worker.\nCite files and tests.\n```\n\n# State\n\nOpen. Created 2023-11-14T22:13:20Z.\n\n# Roster\n\n| Member | Role | Model | Actor |\n| --- | --- | --- | --- |\n| Lead | lead | claude-opus-5-5 | `lead/claude-opus-5-5` |\n| Reviewer | worker |  | `agentcy:reviewer` |\n\n# Outcome\n\nNo close summary.\n"
+        },
+        {
+          "path": "index.md",
+          "content": "---\nokf_version: \"0.3\"\ntitle: \"Review the retry behavior of the worker.\"\ndescription: \"Review the retry behavior of the worker.\"\nx-agentcy-conversation: \"0123456789abcdef01234567\"\nx-agentcy-exported-at: \"2023-11-14T22:18:20Z\"\nx-agentcy-last-message: 1\n---\n\n# Conversation\n\n* [Review the retry behavior of the worker.](conversation.md) - Review the retry behavior of the worker.\n\n# References\n\n* [Log](log.md) - Dated history of the conversation, newest first.\n* [Transcript](references/transcript.md) - Every published message, oldest first.\n"
+        },
+        {
+          "path": "log.md",
+          "content": "# Conversation Log\n\n## 2023-11-14\n\n* **Creation**: Conversation created.\n"
+        },
+        {
+          "path": "references/transcript.md",
+          "content": "# Transcript\n\nEvery published message of the conversation, oldest first. Message bodies are shown verbatim in code blocks.\n\n<a id=\"m1\"></a>\n\n## m1\n\n* Kind: note\n* Author: Reviewer (`agentcy:reviewer`)\n* To: Lead\n* Time: 2023-11-14T22:14:20Z\n\n```text\nRetries look idempotent.\n```\n"
+        }
+      ]
+    }
+  },
+  {
     "action": "operator_tasks",
     "request": {
       "version": 1,

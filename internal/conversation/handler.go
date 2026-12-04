@@ -28,6 +28,8 @@ type Handler struct {
 	rooms         *roomCache
 	routes        *routeCache
 	logger        *log.Logger
+	// version is the release version, which names the exporter in exported bundles.
+	version string
 }
 
 // FreshRuns is the fresh-run worker as the rules see it. *fresh.Worker implements it.
@@ -52,6 +54,8 @@ type Shared struct {
 	Plugins *fresh.SettingsFile
 	// Logger receives the warnings that Python logs.
 	Logger *log.Logger
+	// Version is the release version of the running binary, empty when unknown.
+	Version string
 }
 
 // NewShared returns the shared resources of the checked data directory dataDir. The
@@ -83,6 +87,7 @@ func NewHandler(shared Shared, environment []string, freshRuns FreshRuns) *Handl
 		rooms:         newRoomCache(),
 		routes:        newRouteCache(),
 		logger:        shared.Logger,
+		version:       shared.Version,
 	}
 }
 

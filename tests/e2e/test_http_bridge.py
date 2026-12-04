@@ -189,6 +189,15 @@ def test_http_client_joins_from_another_folder_and_reads_only_its_own_history(
             )
             assert result.is_error
             assert "Unknown closed conversation" in str(result.content)
+            result = await remote.call_tool(
+                "export_conversation", {"conversation": foreign["conversation"]}
+            )
+            assert result.is_error
+            assert "Unknown closed conversation" in str(result.content)
+            exported = await call(remote, "export_conversation", conversation=local["conversation"])
+            assert exported["conversation"] == local["conversation"]
+            assert "conversation.md" in [item["path"] for item in exported["files"]]
+            assert "references/transcript.md" not in [item["path"] for item in exported["files"]]
 
             local_list = await call(local_lead, "list_closed_conversations")
             assert {item["conversation"] for item in local_list["conversations"]} == {

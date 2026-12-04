@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -19,6 +20,13 @@ var (
 	// tell a token, a conversation ID or a workspace key from ordinary words.
 	urlSafeRunPattern = regexp.MustCompile(`[A-Za-z0-9_-]+`)
 	hexPattern        = regexp.MustCompile(`^[0-9a-f]+$`)
+	// dateTimePattern matches an RFC 3339 date-time in UTC, as exported bundles write it.
+	dateTimePattern = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\b`)
+	// datePattern matches a YYYY-MM-DD date, such as a log.md heading.
+	datePattern = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}\b`)
+	// exporterPattern matches the exporter's actor in a bundle, which holds the release
+	// version of the daemon under test.
+	exporterPattern = regexp.MustCompile(`\bagentcy/[0-9][0-9A-Za-z.+-]*`)
 )
 
 const (
@@ -134,12 +142,30 @@ func (n *normalizer) timestamp(unix int64) string {
 	return fmt.Sprintf("<now%+dm>", minutes)
 }
 
+// date writes the UTC date of the daemon start as <today> and keeps other dates. A test
+// that runs over midnight UTC may see the next date; it stays as written.
+func (n *normalizer) date(day string) string {
+	if day == time.Unix(n.startUnix, 0).UTC().Format(time.DateOnly) {
+		return "<today>"
+	}
+	return day
+}
+
 // text replaces literals, join codes, tokens, conversation and proposal IDs and workspace
 // keys inside one string, wherever they appear in it.
 func (n *normalizer) text(text string) string {
 	for _, item := range n.literals {
 		text = strings.ReplaceAll(text, item.value, item.placeholder)
 	}
+	text = dateTimePattern.ReplaceAllStringFunc(text, func(stamp string) string {
+		parsed, err := time.Parse(time.RFC3339, stamp)
+		if err != nil {
+			return stamp
+		}
+		return n.timestamp(parsed.Unix())
+	})
+	text = datePattern.ReplaceAllStringFunc(text, n.date)
+	text = exporterPattern.ReplaceAllString(text, "agentcy/<version>")
 	text = joinCodePattern.ReplaceAllStringFunc(text, func(code string) string {
 		return n.placeholder("code", code)
 	})
