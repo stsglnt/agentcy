@@ -676,6 +676,8 @@ func (m model) chatKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.setChatTab(tabChat)
 		}
 		return m.setChatTab(tabTasks)
+	case "ctrl+g":
+		return m.openConcepts()
 	case "pgup", "pgdown":
 		if m.chat.tab == tabTasks && m.chat.focus == focusInput {
 			return m.tasksKey(msg)
@@ -1594,7 +1596,7 @@ func (m model) mainHelp() []hint {
 		return []hint{{"tab", "complete name"}, {"↑↓", "choose name"}, {"esc", "hide names"}, mouse}
 	}
 	return []hint{{"⏎", "send"}, {"ctrl+t", "tasks"}, {"tab", "team"}, {"↑↓", "scroll"}, {"ctrl+p", "join prompts"},
-		{"ctrl+x", "close chat"}, mouse}
+		{"ctrl+g", "concepts"}, {"ctrl+x", "close chat"}, mouse}
 }
 
 // archivedHint names what the a key does to the ARCHIVED section of the team panel.

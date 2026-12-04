@@ -76,6 +76,18 @@ var (
 		{Name: "token", Field: "token", NullIsAbsent: true},
 		{Name: "include_transcript", Field: "include_transcript"},
 	}
+	writeConceptArguments = []wire.Argument{
+		{Name: "token", Field: "token"},
+		{Name: "path", Field: "path"},
+		{Name: "type", Field: "type"},
+		{Name: "title", Field: "title"},
+		{Name: "description", Field: "description"},
+		{Name: "body", Field: "body"},
+		{Name: "tags", Field: "tags"},
+		{Name: "status", Field: "status", NullIsAbsent: true},
+		{Name: "superseded_by", Field: "superseded_by"},
+		{Name: "sources", Field: "sources"},
+	}
 )
 
 // memberTools returns the tool functions of the main shim by tool name. Each is a port
@@ -107,7 +119,9 @@ func (shim *shimServer) memberTools() map[string]toolFunction {
 		"export_conversation": shim.sender(func() wire.Request {
 			return &wire.ExportConversation{Workspace: shim.workspace, All: shim.closedFromAllStores}
 		}, exportArguments),
-		"claim_task": shim.claimTask,
+		"claim_task":    shim.claimTask,
+		"write_concept": shim.sender(func() wire.Request { return &wire.WriteConcept{Workspace: shim.workspace} }, writeConceptArguments),
+		"list_concepts": shim.sender(func() wire.Request { return &wire.ListConcepts{Workspace: shim.workspace} }, tokenArguments),
 	}
 }
 

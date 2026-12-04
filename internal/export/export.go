@@ -6,7 +6,9 @@
 // Agent-written text is untrusted. Frontmatter strings are written as JSON strings, which
 // are valid YAML 1.2 double-quoted scalars, and message bodies appear only in fenced code
 // blocks after the frontmatter, so a body cannot change metadata, add headings, raw HTML
-// anchors or footnote definitions.
+// anchors or footnote definitions. The one exception is the body of a curated concept: a
+// lead wrote it as the document itself, so it appears as Markdown after its frontmatter,
+// and its x-agentcy-trust value says whether the human reviewed that text.
 package export
 
 import (
@@ -62,6 +64,8 @@ type Conversation struct {
 	Messages []Message
 	// Tasks are the tasks as the task rules see them, in any order.
 	Tasks []Task
+	// Concepts are the curated concepts, in any order.
+	Concepts []Concept
 	// Exporter is the actor of the files that the exporter writes itself, for example
 	// "agentcy/0.9.0". See ExporterActor.
 	Exporter string
@@ -112,6 +116,57 @@ type Task struct {
 	Events []int64
 }
 
+// Concept is one curated concept that a lead or co-lead wrote.
+type Concept struct {
+	// Path is the bundle path without ".md", such as "decisions/retry".
+	Path  string
+	Type  string
+	Title string
+	// Description is empty without one.
+	Description string
+	// Body is the curated Markdown.
+	Body   string
+	Tags   []string
+	Status string
+	// SupersededBy is the path of the replacing concept, empty without one.
+	SupersededBy string
+	// Author is the last writer, with its model at write time.
+	Author Participant
+	// Generated is the time of the last change of the type, title, description or body.
+	Generated int64
+	Updated   int64
+	Sources   []ConceptSource
+	// Verified holds the times of the human's verifications, oldest first.
+	Verified []int64
+}
+
+// ConceptSource is one piece of evidence behind a concept: a message when Message is not
+// zero, else a file resource with an optional excerpt and commit.
+type ConceptSource struct {
+	ID       string
+	Message  int64
+	Resource string
+	Excerpt  string
+	Commit   string
+}
+
+// The trust tiers (OKF section 5.3) that a curated concept can have.
+const (
+	TrustHumanReviewed = "human-reviewed"
+	TrustUnverified    = "unverified"
+)
+
+// Trust returns TrustHumanReviewed when a verification is not older than the generated
+// time, else TrustUnverified.
+func Trust(generated int64, verified []int64) string {
+	for _, at := range verified {
+		if at >= generated {
+			return TrustHumanReviewed
+		}
+	}
+	return TrustUnverified
+}
+
 // File is one file of the bundle. Path is relative to the bundle root and uses "/".
 type File struct {
 	Path    string
@@ -152,6 +207,9 @@ func Render(conversation Conversation, exportedAt int64) []File {
 			files = append(files, File{Path: findingPath(finding.ID), Content: bundle.findingConcept(finding)})
 		}
 	}
+	for _, concept := range bundle.concepts {
+		files = append(files, File{Path: concept.Path + ".md", Content: bundle.curatedConcept(concept)})
+	}
 	sort.Slice(files, func(left, right int) bool { return files[left].Path < files[right].Path })
 	return files
 }
@@ -184,6 +242,9 @@ type bundle struct {
 	// summary is the close summary note, when hasSummary is set.
 	summary    Message
 	hasSummary bool
+	// concepts are the curated concepts sorted by path, and conceptByPath indexes them.
+	concepts      []Concept
+	conceptByPath map[string]Concept
 }
 
 // newBundle indexes a conversation. An empty title or exporter gets a default, so every
@@ -213,6 +274,12 @@ func newBundle(conversation Conversation) *bundle {
 		for _, event := range task.Events {
 			result.taskOf[event] = task.ID
 		}
+	}
+	result.concepts = append([]Concept(nil), conversation.Concepts...)
+	sort.Slice(result.concepts, func(left, right int) bool { return result.concepts[left].Path < result.concepts[right].Path })
+	result.conceptByPath = map[string]Concept{}
+	for _, concept := range result.concepts {
+		result.conceptByPath[concept.Path] = concept
 	}
 	result.findings = liveFindings(conversation.Messages)
 	result.summary, result.hasSummary = closeSummary(conversation, result.participants)

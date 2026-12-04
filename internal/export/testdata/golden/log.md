@@ -2,6 +2,8 @@
 
 ## 2025-12-05
 
+* **Concept**: [Keep the retry limits](decisions/retry-limits.md) verified by Human ([m14](references/transcript.md#m14)).
+* **Concept**: [Keep the retry limits](decisions/retry-limits.md) drafted by Lead ([m13](references/transcript.md#m13)).
 * **Closing**: Conversation closed with a summary ([m12](references/transcript.md#m12)).
 * **Deprecation**: [Old idea](tasks/t-4.md) deprecated by Human ([m11](references/transcript.md#m11)).
 * **Finding**: [Retry limits are \*fine\*](findings/m-10.md) by Reviewer ([m10](references/transcript.md#m10)).

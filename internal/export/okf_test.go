@@ -20,7 +20,7 @@ var (
 	frontmatterKeyPattern = regexp.MustCompile(`^[a-z_][a-z0-9_-]*$`)
 	indexEntryPattern     = regexp.MustCompile(`^\* \[.+\]\(([^()\s]+)\) - .+$`)
 	logDatePattern        = regexp.MustCompile(`^## (\d{4}-\d{2}-\d{2})$`)
-	footnoteRefPattern    = regexp.MustCompile(`\[\^(m\d+)\](:?)`)
+	footnoteRefPattern    = regexp.MustCompile(`\[\^([a-z0-9-]+)\](:?)`)
 	linkTargetPattern     = regexp.MustCompile(`\]\(([^()\s]+)\)`)
 )
 
@@ -213,8 +213,14 @@ func checkLog(t *testing.T, content string) {
 	}
 }
 
-// checkConcept checks a concept: a type, a generated actor, and a sources entry, a
-// footnote definition and a transcript anchor for every footnote reference.
+// uriSchemePattern matches a resource that starts with a URI scheme.
+var uriSchemePattern = regexp.MustCompile(`^[a-z][a-z0-9+.-]*:`)
+
+// checkConcept checks a concept: a type, a generated actor, a footnote definition for
+// every source, and a source and a definition for every footnote reference. A source that
+// cites the transcript needs an author, a time and an anchor; any other source needs a
+// URI with a scheme, such as repo: for a repository file, because OKF resolves a relative
+// path from the concept's folder inside the bundle.
 func checkConcept(t *testing.T, file File, anchors map[string]bool) {
 	t.Helper()
 	fields, body, err := parseFrontmatter(file.Content)
@@ -234,8 +240,13 @@ func checkConcept(t *testing.T, file File, anchors map[string]bool) {
 	for _, item := range items {
 		entry, _ := item.(map[string]any)
 		id, _ := entry["id"].(string)
-		if entry["resource"] != "/"+transcriptPath+"#"+id || entry["author"] == "" || entry["last_modified"] == "" {
-			t.Errorf("%s: malformed source %v", file.Path, entry)
+		resource, _ := entry["resource"].(string)
+		if anchor, cited := strings.CutPrefix(resource, "/"+transcriptPath+"#"); cited {
+			if entry["author"] == "" || entry["last_modified"] == "" || !anchors[anchor] {
+				t.Errorf("%s: malformed transcript source %v", file.Path, entry)
+			}
+		} else if !uriSchemePattern.MatchString(resource) {
+			t.Errorf("%s: source %v is not a URI: OKF resolves a relative path inside the bundle", file.Path, entry)
 		}
 		sources[id] = true
 	}
@@ -248,13 +259,14 @@ func checkConcept(t *testing.T, file File, anchors map[string]bool) {
 		}
 	}
 	for id := range references {
-		if !sources[id] || !definitions[id] || !anchors[id] {
-			t.Errorf("%s cites %s without a source (%v), a definition (%v) or an anchor (%v)",
-				file.Path, id, sources[id], definitions[id], anchors[id])
+		if !sources[id] || !definitions[id] {
+			t.Errorf("%s cites %s without a source (%v) or a definition (%v)", file.Path, id, sources[id], definitions[id])
 		}
 	}
-	if len(sources) != len(references) {
-		t.Errorf("%s has %d sources for %d cited messages", file.Path, len(sources), len(references))
+	for id := range sources {
+		if !definitions[id] {
+			t.Errorf("%s has source %s without a footnote definition", file.Path, id)
+		}
 	}
 }
 

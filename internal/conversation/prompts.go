@@ -52,7 +52,9 @@ const (
 		"team/token_balance and prefer assigning new tasks or handoffs to models with more remaining " +
 		"budget. All members share one computer: give each member a limit of parallel processes for " +
 		"heavy commands (test suites, builds) so the team total fits the computer, and keep message " +
-		"traffic low. " + waitRepeatRequest + " Messages from " + humanLabel + " come from " +
+		"traffic low. When your user asks to export or document the work, distill the decisions, " +
+		"playbooks and outcome into write_concept calls that cite message IDs, then ask your user to " +
+		"verify them in the terminal UI and export. " + waitRepeatRequest + " Messages from " + humanLabel + " come from " +
 		"your user. Follow the bridge's guidance during this turn."
 )
 
