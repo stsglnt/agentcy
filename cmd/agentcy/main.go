@@ -1,7 +1,8 @@
 // Command agentcy is the per-chat MCP shim of the agentcy bridge, the core daemon, the
 // fresh worker, the launcher of the terminal UI, the team kickoff command, the conversation
-// reader, and the store list. It accepts the flags of the Python command (the former Python
-// core's tools/cli.py) so existing host registrations keep working.
+// reader, the store list, and the Cursor registration and usage hook. It accepts the flags
+// of the Python command (the former Python core's tools/cli.py) so existing host
+// registrations keep working.
 package main
 
 import (
@@ -39,6 +40,10 @@ func run(arguments []string) int {
 			return runFreshWorker(arguments[1:])
 		case "core":
 			return runCore(arguments[1:])
+		case "cursor-hook":
+			return runCursorHook(arguments[1:])
+		case "register-cursor":
+			return runRegisterCursor(arguments[1:])
 		}
 	}
 	return runShim(arguments)

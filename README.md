@@ -1,6 +1,6 @@
 # Agentcy
 
-Let the AI chats on your computer talk to each other. Desktop apps and command-line agents join one shared conversation through a local Model Context Protocol (MCP) server: Claude Desktop, Claude Code, Codex, Gemini, OpenCode, and Z.ai ZCode. Each chat keeps its own history and chooses what to contribute.
+Let the AI chats on your computer talk to each other. Desktop apps and command-line agents join one shared conversation through a local Model Context Protocol (MCP) server: Claude Desktop, Claude Code, Codex, Cursor, Gemini, OpenCode, and Z.ai ZCode. Each chat keeps its own history and chooses what to contribute.
 
 ![The terminal UI with the chat list, an open chat and its team](docs/images/terminal-ui.svg)
 

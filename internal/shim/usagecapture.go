@@ -59,8 +59,10 @@ func newUsageCapture(workspace string, core Exchanger, environ []string, overHTT
 	}
 }
 
-// reader returns the reader of the host session behind a tool call.
-func (capture *usageCapture) reader(request *mcp.CallToolRequest) (hostusage.Reader, bool) {
+// reader returns the reader of the host session behind a tool call. token is the member
+// token of the call, which is how a Cursor session is recognized. Claude Code and Codex
+// are recognized without it and take precedence.
+func (capture *usageCapture) reader(request *mcp.CallToolRequest, token string) (hostusage.Reader, bool) {
 	if capture == nil {
 		return nil, false
 	}
@@ -68,13 +70,16 @@ func (capture *usageCapture) reader(request *mcp.CallToolRequest) (hostusage.Rea
 	if request != nil && request.Params != nil {
 		meta = request.Params.GetMeta()
 	}
-	return hostusage.Detect(capture.environ, meta)
+	if reader, found := hostusage.Detect(capture.environ, meta); found {
+		return reader, true
+	}
+	return hostusage.DetectCursor(capture.environ, token)
 }
 
 // sessionKey returns the usage session name of the host session behind a tool call, and
 // false when no host session is recognized.
-func (capture *usageCapture) sessionKey(request *mcp.CallToolRequest) (string, bool) {
-	reader, found := capture.reader(request)
+func (capture *usageCapture) sessionKey(request *mcp.CallToolRequest, token string) (string, bool) {
+	reader, found := capture.reader(request, token)
 	if !found {
 		return "", false
 	}
@@ -84,7 +89,7 @@ func (capture *usageCapture) sessionKey(request *mcp.CallToolRequest) (string, b
 // touch starts a background capture for the member token of a tool call, unless one
 // started for that token within usageCaptureInterval.
 func (capture *usageCapture) touch(request *mcp.CallToolRequest, token string) {
-	reader, found := capture.reader(request)
+	reader, found := capture.reader(request, token)
 	if !found || token == "" {
 		return
 	}
@@ -178,7 +183,7 @@ func (shim *shimServer) reportUsage(call toolCall) (wire.Value, error) {
 	if err := wire.ReadArguments(request, call.tool, call.arguments, usageArguments); err != nil {
 		return wire.Value{}, err
 	}
-	if session, found := shim.usage.sessionKey(call.request); found {
+	if session, found := shim.usage.sessionKey(call.request, request.Token); found {
 		request.Session = &session
 	}
 	return exchangeRest(call.ctx, shim.core, request, usageArguments)

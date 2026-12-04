@@ -54,8 +54,14 @@ func newWindow(usedPercent float64, resetsAt int64) Window {
 // none, it is not a regular file, it cannot be read, or it is larger than
 // maxLimitsFileBytes. The type is checked before the open, so a named pipe cannot block.
 func readSmallFile(path string) []byte {
+	return readRegularFile(path, maxLimitsFileBytes)
+}
+
+// readRegularFile returns the content of the regular file at path, or nil when there is
+// none, it is not a regular file, it cannot be read, or it is larger than maxBytes.
+func readRegularFile(path string, maxBytes int64) []byte {
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxBytes {
 		return nil
 	}
 	file, err := os.Open(path)
@@ -63,8 +69,8 @@ func readSmallFile(path string) []byte {
 		return nil
 	}
 	defer file.Close()
-	content, err := io.ReadAll(io.LimitReader(file, maxLimitsFileBytes+1))
-	if err != nil || len(content) > maxLimitsFileBytes {
+	content, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
+	if err != nil || int64(len(content)) > maxBytes {
 		return nil
 	}
 	return content
