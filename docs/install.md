@@ -173,6 +173,20 @@ opencode mcp list
 
 Open Settings > MCP Servers and add a user-scoped stdio server. ZCode also reads `mcp.servers` in `~/.zcode/cli/config.json`. [ZCode MCP settings](https://zcode.z.ai/en/docs/mcp-services)
 
+### Cursor
+
+Run this in the project folder, or pass `WORKSPACE` for another folder. [Cursor MCP settings](https://cursor.com/docs/mcp)
+
+```bash
+make register-cursor
+```
+
+The target writes `.cursor/mcp.json` in that folder. The server name is `agentcy`, the command is the absolute path to `bin/agentcy`, and it has no arguments, so Cursor starts it in the project folder. It also adds three hooks to `~/.cursor/hooks.json`. Those hooks record the chat's token counts for the bridge, and they recognize the server by the name `agentcy`. Restart Cursor after registering.
+
+Register again after you move the clone. An entry that still passes `--workspace` is replaced.
+
+Cursor keeps one MCP server for the window. Each chat in that window is still its own participant and joins with its own token. Live `connected` presence follows the window.
+
 ## Worker plugins
 
 A worker plugin starts a fresh read-only agent when a lead calls `launch_participant`. agentcy ships no plugin. Any program that serves the [fresh-run MCP contract](../protocol/README.md) on stdio can be one.

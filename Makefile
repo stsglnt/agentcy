@@ -30,7 +30,7 @@ PUBLIC_HOST ?=
 
 .DEFAULT_GOAL := help
 .PHONY: help setup setup-release agentcy tui build stop-core release-files checksums release mcpb icon \
-	register-claude register-codex ui desktop-entry http check-workspace check-bridge
+	register-claude register-codex register-cursor ui desktop-entry http check-workspace check-bridge
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
@@ -135,6 +135,9 @@ register-claude: check-bridge ## Register the server in Claude Code for all proj
 
 register-codex: check-bridge ## Register the server in Codex
 	codex mcp add agentcy -- "$(BRIDGE)"
+
+register-cursor: check-bridge ## Register the server and usage hook in Cursor (WORKSPACE defaults to this folder)
+	$(if $(WORKSPACE),cd "$(WORKSPACE_PATH)" && )"$(BRIDGE)" register-cursor
 
 ui: check-bridge ## Open the terminal UI in WORKSPACE (default: the current folder)
 	$(if $(WORKSPACE),cd "$(WORKSPACE_PATH)" && )"$(BRIDGE)" ui
