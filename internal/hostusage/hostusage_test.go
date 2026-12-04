@@ -2,6 +2,8 @@ package hostusage
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -22,13 +24,16 @@ func TestClaudeReaderSumsOwnResponsesOnce(t *testing.T) {
 	if !found {
 		t.Fatal("the Claude session was not detected")
 	}
-	counters, err := reader.Read()
+	reading, err := reader.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Counters{Input: 10, Output: 11, CacheRead: 300, CacheCreation: 60}
-	if counters != want {
-		t.Fatalf("got %+v, want %+v", counters, want)
+	if reading.Counters != want {
+		t.Fatalf("got %+v, want %+v", reading.Counters, want)
+	}
+	if reading.Limits != (Limits{}) {
+		t.Fatalf("got windows %+v without a status line file", reading.Limits)
 	}
 }
 
@@ -38,13 +43,20 @@ func TestCodexReaderTakesTheLastTotal(t *testing.T) {
 	if !found {
 		t.Fatal("the Codex session was not detected")
 	}
-	counters, err := reader.Read()
+	reading, err := reader.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Counters{Input: 47337 - 38656 - 100, Output: 10, CacheRead: 38656, CacheCreation: 100}
-	if counters != want {
-		t.Fatalf("got %+v, want %+v", counters, want)
+	if reading.Counters != want {
+		t.Fatalf("got %+v, want %+v", reading.Counters, want)
+	}
+	wantLimits := Limits{
+		FiveHour: Window{Known: true, UsedPercent: 83, ResetsAt: 1796800000},
+		Weekly:   Window{Known: true, UsedPercent: 21, ResetsAt: 1796888422},
+	}
+	if reading.Limits != wantLimits {
+		t.Fatalf("got windows %+v, want %+v", reading.Limits, wantLimits)
 	}
 }
 
@@ -105,5 +117,50 @@ func TestCountersAreClamped(t *testing.T) {
 	want := Counters{Input: 0, Output: 1_000_000_000, CacheRead: 7, CacheCreation: 1_000_000_000}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+// The Claude reader takes the windows from the status line file, bounded to the report
+// range, and ignores a file it cannot parse.
+func TestClaudeReaderReadsTheStatusLineWindows(t *testing.T) {
+	directory := t.TempDir()
+	project := filepath.Join(directory, "projects", "-work")
+	limits := filepath.Join(directory, ClaudeLimitsDirectory)
+	for _, path := range []string{project, limits} {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	session, err := os.ReadFile(filepath.Join("testdata", "claude", "projects", "-work", fixtureSession+".jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(project, fixtureSession+".jsonl"), string(session))
+	limitsFile := filepath.Join(limits, fixtureSession+".json")
+	writeFile(t, limitsFile, `{"five_hour":{"used_percentage":79.6,"resets_at":1796800000},"seven_day":{"used_percentage":140,"resets_at":-5}}`)
+	reader, _ := Detect([]string{"CLAUDE_CONFIG_DIR=" + directory, "CLAUDE_CODE_SESSION_ID=" + fixtureSession}, nil)
+
+	reading, err := reader.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Limits{
+		FiveHour: Window{Known: true, UsedPercent: 80, ResetsAt: 1796800000},
+		Weekly:   Window{Known: true, UsedPercent: 100, ResetsAt: 0},
+	}
+	if reading.Limits != want {
+		t.Fatalf("got windows %+v, want %+v", reading.Limits, want)
+	}
+
+	writeFile(t, limitsFile, `{"five_hour":`)
+	if reading, err := reader.Read(); err != nil || reading.Limits != (Limits{}) || reading.Counters.IsZero() {
+		t.Fatalf("a partial file gave %+v, %v", reading, err)
+	}
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

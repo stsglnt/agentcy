@@ -25,7 +25,9 @@ const (
 	MaxDeadlineMinutes = 60
 	MaxSlots           = 16
 	MaxTokenCount      = 1_000_000_000
-	MaxCursor          = math.MaxInt64
+	// MaxUnixSeconds is the last second of the year 9999, the latest accepted reset time.
+	MaxUnixSeconds = 253_402_300_799
+	MaxCursor      = math.MaxInt64
 )
 
 // The patterns of the request fields. Go's regexp anchors "$" at the end of the text, as
@@ -76,6 +78,8 @@ var (
 	DeadlineRange   = IntRange{Minimum: 1, Maximum: MaxDeadlineMinutes}
 	CountRange      = IntRange{Minimum: 0, Maximum: MaxTokenCount}
 	BudgetRange     = IntRange{Minimum: 0, Maximum: MaxTokenCount, Exclusive: true}
+	PercentRange    = IntRange{Minimum: 0, Maximum: 100}
+	UnixTimeRange   = IntRange{Minimum: 0, Maximum: MaxUnixSeconds}
 )
 
 // problem builds a FieldError without a location.

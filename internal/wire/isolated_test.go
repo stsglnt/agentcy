@@ -165,3 +165,28 @@ func TestReportUsageAdditiveFields(t *testing.T) {
 		}
 	}
 }
+
+// The report_usage window fields are optional, bounded, and left out of the encoding while unset.
+func TestReportUsageWindowFields(t *testing.T) {
+	prefix := `{"workspace":"` + testIsolatedWorkspace + `","action":"report_usage","token":"tok","input_tokens":1,"output_tokens":2`
+	request, err := DecodeRequest([]byte(prefix + `,"five_hour_used_percent":85,"five_hour_resets_at":1800003600,"weekly_used_percent":100}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	usage := request.(*ReportUsage)
+	if *usage.FiveHourUsedPercent != 85 || *usage.FiveHourResetsAt != 1800003600 || *usage.WeeklyUsedPercent != 100 || usage.WeeklyResetsAt != nil {
+		t.Fatalf("unexpected request: %+v", usage)
+	}
+	for _, bad := range []string{`,"five_hour_used_percent":101`, `,"weekly_used_percent":-1`, `,"weekly_resets_at":-1`, `,"five_hour_resets_at":1.5`} {
+		if _, err := DecodeRequest([]byte(prefix + bad + `}`)); err == nil {
+			t.Errorf("expected %s to be rejected", bad)
+		}
+	}
+	request, err = DecodeRequest([]byte(prefix + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if encoded := Encode(request).Compact(); strings.Contains(encoded, "percent") || strings.Contains(encoded, "resets") {
+		t.Errorf("a request without windows encodes them: %s", encoded)
+	}
+}
