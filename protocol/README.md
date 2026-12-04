@@ -48,14 +48,20 @@ random key to `operator.key` in the bridge data directory with mode `0600`. Read
 that file before a request, and read it again after the error `Operator key rejected`.
 Fresh runs are sandboxed and cannot read the file. Keep the key out of logs and arguments.
 
-Requests name the checkout with `directory`, an absolute path. The core derives the workspace
-from it, as the stdio shim does with `--workspace`.
+Requests name the checkout with `directory`, an absolute path. The core derives the store
+from it. The stdio shim uses its current folder the same way. A request that names a
+`conversation` runs in the store that holds that conversation, from any checkout, even one that
+no longer exists. A list or search with `all: true` does not resolve the checkout. Only
+`operator_create`, a list or search without `all`, and a request for a conversation that no
+store holds fail when the checkout does not resolve. List entries,
+search hits, and `operator_show` carry `directory`: the conversation's project folder, or `null`
+when the chat that created it had none.
 
 | Action | Operation |
 | --- | --- |
 | `operator_plugins` | List configured plugin names and models. Takes no `directory`. |
-| `operator_list` | List up to 100 active conversations, newest first. Pass `archived: true` to list archived ones instead. A checkout without a store lists none. |
-| `operator_show` | Return the title, brief, member status, and one page of messages: forward after `after`, the latest page with `tail: true`, or an older page before `before`. |
+| `operator_list` | List up to 100 active conversations, newest first. Pass `archived: true` to list archived ones instead. A checkout without a store lists none. Pass `all: true` (Go core only) to list the conversations of every store, newest first, up to 100 in all. |
+| `operator_show` | Return the title, project folder, brief, member status, and one page of messages: forward after `after`, the latest page with `tail: true`, or an older page before `before`. |
 | `operator_tasks` | List every task in a conversation with its title, full description, current owner, state (`open`, `blocked`, `done`, or `deprecated`), pending handoff target if any, due time (`due`, Unix seconds) and `overdue` flag when the lead's timeline has passed, and chronological timeline of task events and replies. |
 | `operator_create` | Create a conversation. Every slot, the lead included, gets a join code and a ready join prompt. Set `open_invite: true` to also create a reusable room-level join code (and allow zero preset `invitees`). Pass optional `isolated: true` (Go core only) to create an isolated task conversation. |
 | `operator_invite` | Add a slot or reissue an unused code. Set `reinvite: true` to give a joined or retired member a new code: the member becomes active again with its name, history, and tasks, and its previous chat loses its token. Returns a ready join prompt. |
@@ -69,7 +75,7 @@ from it, as the stdio shim does with `--workspace`.
 | `operator_reopen` | Reopen a closed conversation (unarchiving it if archived). An optional note becomes the human's message. Previously expired join codes stay expired. |
 | `operator_archive` | Archive a closed conversation with `archived: true`, or return it to the active list with `archived: false`. Members keep read access. `deprecate_tasks: true` works as in `operator_close`. |
 | `operator_rename` | Set a custom `title` of up to 80 characters on one line, at any conversation state. Pass `title: null` to use the first line of the brief again. Returns the title that lists now show. Join prompts keep the topic from the brief. |
-| `operator_search` | Find every word of `query` in the briefs and published messages of all conversations, archived ones included. Each word also matches longer words. Returns up to 50 hits, best first, each with the conversation, title, archived flag, message ID, author, time, and a short snippet. A brief hit has no message ID or author. |
+| `operator_search` | Find every word of `query` in the briefs and published messages of all conversations, archived ones included. Each word also matches longer words. Returns up to 50 hits, best first, each with the conversation, title, project folder, archived flag, message ID, author, time, and a short snippet. A brief hit has no message ID or author. Pass `all: true` (Go core only) to search every store: the result holds the 50 newest hits of all stores, newest first, because match ranks of different stores do not compare. |
 
 The human is the member `Human` with role and state `human`. No model can take that name. The
 human holds no token, does not count toward the 17 participant slots, and cannot own a task.
@@ -88,9 +94,19 @@ takes no `directory` or extra fields, follows the same four-step key and argumen
 the 17 v1 actions, and returns `{"version": "<release-version>"}`. An older core rejects it with
 `Invalid bridge arguments`; the terminal UI falls back cleanly when talking to an older core.
 
+### Go core only: `operator_stores`
+
+`operator_stores` exists only in the Go core. Like `operator_info`, it carries `version: 1` and
+`key` and takes no `directory` or extra fields. It returns `{"stores": [...]}`, the most recently
+active store first. Each entry has `key` (the store's file name without `.sqlite3`), `directory`
+(the project folder of the newest conversation that has one, or `null`), `conversations` (the
+number of conversations), and `last_activity` (the Unix time of the newest message or
+conversation, or `null` for an empty store). The core skips a store that it cannot open and logs
+it. `agentcy stores` prints this list.
+
 # Member protocol
 
-The stdio shim of each chat (`agentcy --workspace DIR`) sends member requests to the core
+The stdio shim of each chat (`agentcy`, started in the project folder) sends member requests to the core
 (`agentcy core`) over the same Unix socket, `core.sock` in the bridge data directory. Each
 request uses a new connection. The shim writes one JSON line and reads one JSON line:
 `{"result": ...}` or `{"error": "..."}`. The core reads at most 128 KiB for a request line
@@ -151,6 +167,24 @@ checks decides that string:
 
 `version` accepts the integer 1 and every JSON value that Python treats as equal to 1: `1.0`,
 `1e0`, and `true`. It rejects `"1"`. `directory` must start with `/` and must not hold NUL.
+
+### Go core only: stores and project folders
+
+Every member request carries `workspace`, the store key of the caller's folder. The core
+uses it only as a hint. It finds the store of a request from its credential: the join code,
+the participant token, or the MCP task ID. A credential therefore works from any folder. When no
+store holds the credential, the request fails in the hinted store with the usual error.
+`create` is not routed: it creates the conversation in the hinted store and records its optional
+`directory`, which must be an existing absolute path inside that store's repository.
+
+`launch` accepts `directory` and ignores it: a fresh run starts in the project folder that the
+conversation recorded at create. A conversation without one cannot launch workers.
+
+`list_closed` and `read_closed` accept optional `all` (bool, default `false`). With `all: true`,
+`list_closed` lists the closed conversations of every store, newest first, up to 100 in all, and
+`read_closed` finds the conversation in any store. List entries and the `read_closed` result carry `directory`. The stdio shim
+sets `all`. The HTTP bridge does not, so a remote chat reads only the closed conversations of the
+bridge's own store.
 
 ### Go core only: `listen`, `ping`, and `session`
 

@@ -79,6 +79,7 @@ func withAction(leading []fieldSpec, action string, extra ...fieldSpec) []fieldS
 func (request *OperatorList) schema() requestSchema {
 	return requestSchema{title: "ListConversations", fields: withAction(checkoutFields(&request.CheckoutHeader), request.Action(),
 		&boolField{key: "archived", target: &request.Archived},
+		&boolField{key: "all", target: &request.All, omitFalse: true},
 	)}
 }
 
@@ -203,6 +204,7 @@ func (request *OperatorRename) schema() requestSchema {
 func (request *OperatorSearch) schema() requestSchema {
 	return requestSchema{title: "SearchConversations", fields: withAction(checkoutFields(&request.CheckoutHeader), request.Action(),
 		&textField{"query", &request.Query, checkSearchQuery},
+		&boolField{key: "all", target: &request.All, omitFalse: true},
 	)}
 }
 
@@ -212,6 +214,10 @@ func (request *OperatorInfo) schema() requestSchema {
 
 func (request *OperatorPlugins) schema() requestSchema {
 	return requestSchema{title: "ListPlugins", fields: withAction(operatorFields(&request.OperatorHeader), request.Action())}
+}
+
+func (request *OperatorStores) schema() requestSchema {
+	return requestSchema{title: "ListStores", fields: withAction(operatorFields(&request.OperatorHeader), request.Action())}
 }
 
 // schema needs a model, a budget, or both.

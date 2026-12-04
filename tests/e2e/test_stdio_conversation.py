@@ -64,7 +64,7 @@ async def connect(home: Path, workspace: Path) -> AsyncIterator[ClientSession]:
     """Start and initialize one installed CLI shim through the MCP SDK."""
     parameters = StdioServerParameters(
         command=shim_command(),
-        args=["--workspace", str(workspace)],
+        args=[],
         env={"AGENTCY_HOME": str(home), "PATH": os.defpath},
         cwd=workspace,
     )
@@ -271,33 +271,73 @@ def test_conversation_lifecycle(bridge_home: Path) -> None:
     workspace = bridge_home / "workspace"
     workspace.mkdir()
     asyncio.run(complete_conversation(bridge_home, workspace))
-    (database,) = bridge_home.glob("*.sqlite3")
+    (database,) = (bridge_home / "stores").glob("*.sqlite3")
     socket_path = bridge_home / "core.sock"
     assert stat.S_IMODE(bridge_home.stat().st_mode) == 0o700
+    assert stat.S_IMODE(database.parent.stat().st_mode) == 0o700
     assert socket_path.is_socket()
     assert stat.S_IMODE(socket_path.stat().st_mode) == 0o600
     assert stat.S_IMODE(database.stat().st_mode) == 0o600
 
 
-def test_workspace_rejects_foreign_participant_token(bridge_home: Path) -> None:
-    """A token issued in one workspace cannot read from another workspace."""
+def test_chat_in_another_folder_joins_and_reads(bridge_home: Path) -> None:
+    """A chat started in another folder joins with the code and reads with the token."""
     first = bridge_home / "first"
     second = bridge_home / "second"
     first.mkdir()
     second.mkdir()
 
-    async def check_workspace() -> None:
-        """Obtain a real token and send it through a shim bound elsewhere."""
+    async def check_other_folder() -> None:
+        """Create in one folder, then join, post and read through a shim in another."""
         async with connect(bridge_home, first) as lead, connect(bridge_home, second) as foreign:
             created = await call(
                 lead, "create_conversation", brief=BRIEF, your_name="Lead", invitees=["Worker"]
             )
             await assert_tool_error(lead, "read_messages", "token")
-            await assert_tool_error(
-                foreign, "read_messages", "Invalid participant token", token=created["token"]
+            joined = await call(foreign, "join_conversation", code=created["invitations"]["Worker"])
+            assert joined["conversation"] == created["conversation"]
+            await call(
+                foreign,
+                "post_message",
+                token=joined["token"],
+                submission_id="hello",
+                body="Hello from the other folder",
             )
+            page = await call(foreign, "read_messages", token=created["token"])
+            bodies = [message["body"] for message in page["messages"]]
+            assert "Hello from the other folder" in bodies
 
-    asyncio.run(check_workspace())
+    asyncio.run(check_other_folder())
+
+
+def test_closed_history_from_another_folder_shows_the_folder(bridge_home: Path) -> None:
+    """A chat in another folder lists and reads a closed conversation with its folder."""
+    first = bridge_home / "first"
+    second = bridge_home / "second"
+    first.mkdir()
+    second.mkdir()
+
+    async def check() -> None:
+        async with connect(bridge_home, first) as lead, connect(bridge_home, second) as reader:
+            created = await call(
+                lead, "create_conversation", brief=BRIEF, your_name="Lead", invitees=["Worker"]
+            )
+            open_list = await call(reader, "list_closed_conversations")
+            assert open_list["conversations"] == []
+            await call(lead, "close_conversation", token=created["token"], summary=SUMMARY)
+
+            listed = await call(reader, "list_closed_conversations")
+            assert [
+                (item["conversation"], item["directory"]) for item in listed["conversations"]
+            ] == [(created["conversation"], os.path.realpath(first))]
+            record = await call(
+                reader, "read_closed_conversation", conversation=created["conversation"]
+            )
+            assert record["brief"] == BRIEF
+            assert record["directory"] == os.path.realpath(first)
+            assert [message["body"] for message in record["messages"]] == [SUMMARY]
+
+    asyncio.run(check())
 
 
 async def wait_for_member_flag(

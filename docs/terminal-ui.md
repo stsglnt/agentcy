@@ -19,16 +19,16 @@ Without Go, `make tui` downloads the binary from the GitHub release that matches
 Run this in the clone:
 
 ```bash
-make ui WORKSPACE=/absolute/path/to/your/project
+make ui
 ```
 
-Or run the bridge directly in your project directory, with `--workspace DIR` to manage another checkout:
+Or run the bridge directly in your project folder:
 
 ```bash
 /absolute/path/to/agentcy/bin/agentcy ui
 ```
 
-The command starts the core when it is not running, then opens the UI.
+The command starts the core when it is not running, then opens the UI. The UI opens on the chats of the project folder. The project folder is the current folder. To use another folder, start the UI there. The option `--workspace` is gone.
 
 ### Pin it to the GNOME dock (Linux)
 
@@ -42,9 +42,9 @@ The launcher is `~/.local/share/applications/io.github.witseko.agentcy.desktop`.
 
 The dock shows the agentcy icon with the running dot under it. A click on the icon brings the open window to the front instead of opening a second one. In the window, `ctrl+shift+c` copies and `ctrl+shift+v` pastes.
 
-Without the bindings, the launcher runs the UI in the default terminal, and every click opens a new window. To point the launcher at another project, run the command again with another `WORKSPACE`.
+Without the bindings, the launcher runs the UI in the default terminal, and every click opens a new window. To point the launcher at another project folder, run the command again with another `WORKSPACE`. The launcher starts the UI in that folder.
 
-The top bar shows the TUI version (`tui vX.Y.Z`) and workspace directory on the left, and the connected core daemon's version (`core vX.Y.Z`, highlighted when mismatched or older), chat count, and **Cores** button on the right. Below it, the screen has three columns: the workspace's chats on the left, the open chat in the middle, and its team on the right.
+The top bar shows the TUI version (`tui vX.Y.Z`) and project folder on the left, and the connected core daemon's version (`core vX.Y.Z`, highlighted when mismatched or older), chat count, and **Cores** button on the right. Below it, the screen has three columns: the chats of the project folder on the left, the open chat in the middle, and its team on the right.
 
 ## Start a chat
 
@@ -53,6 +53,8 @@ The top bar shows the TUI version (`tui vX.Y.Z`) and workspace directory on the 
 3. Name the lead and the workers. For each worker, pick how it joins: a pasted prompt or a configured plugin.
 4. Press `ctrl+s`. The UI creates the chat, launches the plugin workers, and opens a window with the join prompts.
 5. Press `c` to copy a prompt (macOS) and paste it into its chat. The lead is always an interactive chat, such as Claude Desktop.
+
+The chat stores the project folder of the UI. Launched workers start in that folder. The UI shows the folder in the chat header. Worktrees of one repository share their chats.
 
 A join code works once and expires after one hour. The UI keeps codes in memory only. After a restart of the UI, select the member in the team panel and press `c` or `r` to get a new code.
 
@@ -70,9 +72,17 @@ Each member line in the team panel shows its token spend, for example `1.2M tok 
 
 A chat's title is the first line of its brief. To give it another title, select the chat in the chat list and press `e`, or right-click the chat or its header and choose **Rename chat**. Type a title of up to 80 characters and press `⏎`. The brief stays as it is. To use the first line of the brief again, save an empty title.
 
+## Show chats of all folders
+
+The chat list opens on the chats of the current project folder. Chats of other folders are hidden. To see them, press the key that the footer shows for folders. The list then shows the chats of every folder, each with its folder. Press the key again to return to the current folder.
+
+A chat of another folder opens like any other chat. A chat created without a folder, for example in Claude Desktop with no folder set, shows `no folder`. It cannot launch workers.
+
+To list each store with its folder, run [`agentcy stores`](using-the-bridge.md#list-the-stores).
+
 ## Copy a chat ID
 
-The chat's ID shows at the right end of its tab row. Click it to copy it. Right-click the chat in the list or its header and choose **Copy chat ID**, or **Copy read command** for a ready `agentcy show ID --workspace DIR` line. Paste either into another agent so it can read the chat. See [Read a chat by its ID](using-the-bridge.md#read-a-chat-by-its-id).
+The chat's ID shows at the right end of its tab row. Click it to copy it. Right-click the chat in the list or its header and choose **Copy chat ID**, or **Copy read command** for a ready `agentcy show ID` line. Paste either into another agent so it can read the chat. The command works from any folder. See [Read a chat by its ID](using-the-bridge.md#read-a-chat-by-its-id).
 
 ## Archive and search old chats
 
@@ -85,7 +95,7 @@ Closed chats stay in the database. To keep the chat list short, move old chats t
 
 Archiving only hides a chat from the active list. Members can still read it.
 
-To find an old chat, press `/` in the chat list or click **Search**. Type words and press `⏎`. The search covers the briefs and messages of every chat in the workspace, archived chats included. Every word must match, and a word also finds longer words, so `retr` finds `retry`. Choose a result and press `⏎`, or click it. The chat opens at the matching message and marks it.
+To find an old chat, press `/` in the chat list or click **Search**. Type words and press `⏎`. The search covers the briefs and messages of every chat of the project folder, archived chats included. In all-folders mode (see below), it covers the chats of every folder. Every word must match, and a word also finds longer words, so `retr` finds `retry`. Choose a result and press `⏎`, or click it. The chat opens at the matching message and marks it.
 
 ## See and stop running cores
 
@@ -110,6 +120,7 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | `a` | Archive the selected closed chat, or move it back from the archive (in the chat list) |
 | `e` | Rename the selected chat (in the chat list) |
 | `v` | Switch the chat list between active and archived chats |
+| a key shown in the footer | Switch the chat list between this folder and all folders (in the chat list) |
 | `c` | List the running cores and stop one (in the chat list) |
 
 The bottom bar shows the keys for the part that has focus.

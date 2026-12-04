@@ -58,7 +58,7 @@ def test_stdio_mcp_task_runs_and_cancels(
         workspace.mkdir()
         parameters = StdioServerParameters(
             command=shim_command(),
-            args=["--workspace", str(workspace)],
+            args=[],
             env={"AGENTCY_HOME": str(bridge_home), "PATH": os.defpath},
             cwd=workspace,
         )
@@ -88,5 +88,55 @@ def test_stdio_mcp_task_runs_and_cancels(
             assert cancel["resultType"] == "complete"
             await wait_for(client, task_id, "cancelled", "The fresh run for Fresh was cancelled.")
         assert task_id not in (bridge_home / "core.log").read_text()
+
+    asyncio.run(run())
+
+
+def tasks_client(home: Path, folder: Path) -> Client:
+    """Return a 2026-07-28 client with the tasks extension for a shim started in folder."""
+    parameters = StdioServerParameters(
+        command=shim_command(),
+        args=[],
+        env={"AGENTCY_HOME": str(home), "PATH": os.defpath},
+        cwd=folder,
+    )
+    extensions = [advertise(TASKS_EXTENSION, {})]
+    return Client(parameters, mode="auto", extensions=extensions, read_timeout_seconds=TIMEOUT)
+
+
+def test_mcp_task_polls_from_a_shim_in_another_folder(
+    bridge_home: Path,  # noqa: F811 - pytest fixture argument
+) -> None:
+    """The MCP task ID alone finds its store: a shim in another folder follows and cancels it."""
+    register_fixture_plugin(bridge_home)
+    first = bridge_home / "first"
+    second = bridge_home / "second"
+    first.mkdir()
+    second.mkdir()
+
+    async def run() -> None:
+        async with (
+            tasks_client(bridge_home, first) as lead,
+            tasks_client(bridge_home, second) as other,
+        ):
+            created = await send(
+                lead,
+                "tools/call",
+                {
+                    "name": "create_conversation",
+                    "arguments": {"brief": "Tasks", "your_name": "Lead", "invitees": ["W"]},
+                },
+            )
+            token = json.loads(created["content"][0]["text"])["token"]
+            launch = {"token": token, "name": "Fresh", "plugin": "fixture"}
+            task = await send(
+                lead, "tools/call", {"name": "launch_participant", "arguments": launch}
+            )
+            assert task["resultType"] == "task"
+            task_id = task["taskId"]
+            await wait_for(other, task_id, "working", "The fresh run for Fresh is running.")
+            cancel = await send(other, "tasks/cancel", {"taskId": task_id})
+            assert cancel["resultType"] == "complete"
+            await wait_for(other, task_id, "cancelled", "The fresh run for Fresh was cancelled.")
 
     asyncio.run(run())

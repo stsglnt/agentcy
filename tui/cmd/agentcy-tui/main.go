@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -17,27 +16,27 @@ var version = "dev"
 
 // main parses the flags, then runs the UI until the user quits.
 func main() {
-	workspace := flag.String("workspace", ".", "checkout directory whose conversations to manage")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("agentcy-tui", version)
 		return
 	}
-	if err := run(*workspace); err != nil {
+	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "agentcy-tui:", err)
 		os.Exit(1)
 	}
 }
 
-// run resolves the checkout and the bridge data directory and runs the program.
-func run(workspace string) error {
-	directory, err := filepath.Abs(workspace)
+// run resolves the current folder, which is the project folder, and the bridge data
+// directory, and runs the program.
+func run() error {
+	directory, err := os.Getwd()
 	if err != nil {
 		return err
 	}
 	if info, err := os.Stat(directory); err != nil || !info.IsDir() {
-		return fmt.Errorf("workspace %s is not a directory", directory)
+		return fmt.Errorf("folder %s is not a directory", directory)
 	}
 	home, err := bridgeHome()
 	if err != nil {

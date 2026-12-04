@@ -101,9 +101,9 @@ const selectMemberLabels = `SELECT participant.label
 FROM participant 
 WHERE participant.room = ? AND participant.role != ?`
 
-// joinOpen joins an open conversation through its reusable open-invite code. It returns
-// found false when no open conversation has that code.
-func joinOpen(ctx context.Context, tx *sql.Tx, book *usageBook, request *wire.Join, codeDigest string, now int64) (wire.Value, bool, error) {
+// joinOpen joins an open conversation of the store of key workspace through its reusable
+// open-invite code. It returns found false when no open conversation has that code.
+func joinOpen(ctx context.Context, tx *sql.Tx, book *usageBook, workspace string, request *wire.Join, codeDigest string, now int64) (wire.Value, bool, error) {
 	var room, brief string
 	var round sql.NullString
 	var roundDeadline sql.NullInt64
@@ -138,7 +138,7 @@ func joinOpen(ctx context.Context, tx *sql.Tx, book *usageBook, request *wire.Jo
 	if err != nil {
 		return wire.Value{}, false, err
 	}
-	member := joinedMember{room: room, id: memberID, role: roleWorker, workspace: request.Workspace, brief: brief}
+	member := joinedMember{room: room, id: memberID, role: roleWorker, workspace: workspace, brief: brief}
 	if err := initialMessages(ctx, tx, book, member, result, now); err != nil {
 		return wire.Value{}, false, err
 	}
@@ -239,37 +239,25 @@ func findInvitedSlot(ctx context.Context, tx *sql.Tx, codeDigest string) (*invit
 	return slot, nil
 }
 
-// invalidInvitationError is the refusal of an unknown or expired code. An untagged code
-// gets the --workspace help, because a code from another workspace looks unknown here.
-func invalidInvitationError(tagged bool) error {
-	if !tagged {
-		return reject(invalidInvitation + ". " + joinWorkspaceHelp)
-	}
-	return reject(invalidInvitation)
-}
-
-// join consumes a single-use slot invite or joins through a room's shared open invite.
-func join(ctx context.Context, tx *sql.Tx, book *usageBook, request *wire.Join, now int64) (wire.Value, error) {
-	tagged, matches := codeTagMatches(request.Code, request.Workspace)
-	if tagged && !matches {
-		return wire.Value{}, reject("Join code does not match this workspace. " + joinWorkspaceHelp)
-	}
+// join consumes a single-use slot invite or joins through a room's shared open invite in
+// the store of key workspace, which the caller found from the code's tag.
+func join(ctx context.Context, tx *sql.Tx, book *usageBook, workspace string, request *wire.Join, now int64) (wire.Value, error) {
 	codeDigest := digest(request.Code)
 	slot, err := findInvitedSlot(ctx, tx, codeDigest)
 	if err != nil {
 		return wire.Value{}, err
 	}
 	if slot == nil {
-		opened, found, err := joinOpen(ctx, tx, book, request, codeDigest, now)
+		opened, found, err := joinOpen(ctx, tx, book, workspace, request, codeDigest, now)
 		if err != nil || found {
 			return opened, err
 		}
-		return wire.Value{}, invalidInvitationError(tagged)
+		return wire.Value{}, reject(invalidInvitation)
 	}
 	// Python compares expires <= time.time() and would raise on a NULL expiry; a slot
 	// without one is refused as expired here.
 	if slot.retired || !slot.expires.Valid || slot.expires.Int64 <= now {
-		return wire.Value{}, invalidInvitationError(tagged)
+		return wire.Value{}, reject(invalidInvitation)
 	}
 	if slot.tokenHash.Valid && slot.tokenHash.String != "" {
 		return wire.Value{}, rejectf("Invitation slot already taken: %s", slot.label)
@@ -282,7 +270,7 @@ func join(ctx context.Context, tx *sql.Tx, book *usageBook, request *wire.Join, 
 	if err != nil {
 		return wire.Value{}, err
 	}
-	member := joinedMember{room: slot.room, id: slot.id, role: slot.role, workspace: request.Workspace, brief: slot.brief}
+	member := joinedMember{room: slot.room, id: slot.id, role: slot.role, workspace: workspace, brief: slot.brief}
 	if err := initialMessages(ctx, tx, book, member, result, now); err != nil {
 		return wire.Value{}, err
 	}

@@ -51,6 +51,8 @@ Register your app or CLI below. The first connection starts the background core 
 
 To upgrade from a version that installed `.venv/bin/agentcy`, follow [Upgrade from a Python version](upgrade-from-python.md).
 
+**Upgrade note.** This version stores each repository in its own file in `~/.agentcy/stores/`. It does not read the files `~/.agentcy/*.sqlite3` of earlier releases, so earlier conversations do not show up. The old files stay on disk. Open one with `sqlite3` to inspect it. The option `--workspace` is gone. A registration that still passes it fails to start with an error. Register the server again without it. See [Local data and security](security.md).
+
 ## Register the server in your apps and CLIs
 
 Each app or CLI needs a local stdio MCP server named `agentcy` with these values:
@@ -58,9 +60,11 @@ Each app or CLI needs a local stdio MCP server named `agentcy` with these values
 | Setting | Value |
 | --- | --- |
 | Command | Absolute path to `bin/agentcy` in the clone |
-| Arguments | `--workspace` and the absolute path to your project directory |
+| Arguments | None |
 
-Use the same workspace path in every app and CLI. Chats see each other only when their workspaces match. Each chat window or CLI session is one participant, so two sessions of the same CLI can join one conversation.
+Register the server once. Do not pass a folder. Start the client in the project folder. Agentcy uses the current folder of the process as the project folder of each conversation that the chat creates, and launched workers start there. Claude Desktop starts the server outside any project, so a conversation created in Claude Desktop has no project folder and cannot launch workers. Claude Desktop can still join any conversation by code, and it can launch workers in a conversation that a project chat created, because the conversation stores the folder. An old registration that passes `--workspace` must be registered again without it.
+
+Chats in different folders and in Claude Desktop can join the same conversation with its join code. Each chat window or CLI session is one participant, so two sessions of the same CLI can join one conversation.
 
 ### Claude Desktop
 
@@ -70,7 +74,7 @@ On macOS, you can install agentcy as a desktop extension. The extension shows th
 make mcpb
 ```
 
-Open the `.mcpb` file and click Install. Choose your workspace folder in the extension settings. The extension carries its own copy of `agentcy`, so install the extension of the new version after an upgrade. Remove an older `mcpServers.agentcy` entry so the app does not start agentcy twice.
+Open the `.mcpb` file and click Install. The extension has no project folder setting, so conversations created in Claude Desktop have no project folder. The extension carries its own copy of `agentcy`, so install the extension of the new version after an upgrade. Remove an older `mcpServers.agentcy` entry so the app does not start agentcy twice.
 
 Or add the server under `mcpServers` in the developer configuration, then restart Claude. [Local server setup](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
 
@@ -79,7 +83,7 @@ Or add the server under `mcpServers` in the developer configuration, then restar
   "mcpServers": {
     "agentcy": {
       "command": "/absolute/path/to/agentcy/bin/agentcy",
-      "args": ["--workspace", "/absolute/path/to/workspace"]
+      "args": []
     }
   }
 }
@@ -90,13 +94,13 @@ Or add the server under `mcpServers` in the developer configuration, then restar
 Run this in the clone. It registers the server for all projects. [Claude Code MCP settings](https://code.claude.com/docs/en/mcp)
 
 ```bash
-make register-claude WORKSPACE=/absolute/path/to/workspace
+make register-claude
 ```
 
 Or run this in your project to register it there only:
 
 ```bash
-claude mcp add agentcy -- /absolute/path/to/agentcy/bin/agentcy --workspace /absolute/path/to/workspace
+claude mcp add agentcy -- /absolute/path/to/agentcy/bin/agentcy
 ```
 
 Check the entry:
@@ -118,13 +122,13 @@ An entry that still points at an old path shows `Failed to connect` with `Connec
 Run this in the clone. [Codex MCP settings](https://developers.openai.com/codex/mcp)
 
 ```bash
-make register-codex WORKSPACE=/absolute/path/to/workspace
+make register-codex
 ```
 
 Or run the command directly:
 
 ```bash
-codex mcp add agentcy -- /absolute/path/to/agentcy/bin/agentcy --workspace /absolute/path/to/workspace
+codex mcp add agentcy -- /absolute/path/to/agentcy/bin/agentcy
 ```
 
 Check the entry:
@@ -138,7 +142,7 @@ codex mcp get agentcy
 Run the command below, or add `mcpServers.agentcy` in `~/.gemini/config/mcp_config.json`. [Antigravity MCP settings](https://antigravity.google/docs/mcp)
 
 ```bash
-agy mcp add agentcy -- /absolute/path/to/agentcy/bin/agentcy --workspace /absolute/path/to/workspace
+agy mcp add agentcy -- /absolute/path/to/agentcy/bin/agentcy
 ```
 
 Check the entry:
@@ -152,7 +156,7 @@ agy mcp list
 [OpenCode MCP settings](https://opencode.ai/docs/mcp-servers/)
 
 ```bash
-opencode mcp add agentcy --global -- /absolute/path/to/agentcy/bin/agentcy --workspace /absolute/path/to/workspace
+opencode mcp add agentcy --global -- /absolute/path/to/agentcy/bin/agentcy
 ```
 
 ```bash
@@ -199,19 +203,20 @@ A chat with stdio MCP support can run its own bridge in a VM. Use HTTP when a ch
 
    ```bash
    export AGENTCY_HTTP_TOKEN="$(openssl rand -hex 32)"
-   /absolute/path/to/agentcy/bin/agentcy --workspace /absolute/path/to/workspace --http 8765 --http-public-host bridge.example.com
+   cd /absolute/path/to/project
+   /absolute/path/to/agentcy/bin/agentcy --http 8765 --http-public-host bridge.example.com
    ```
 
-   In the clone, this make target runs the same command. `HTTP_PORT` defaults to 8765:
+   In the clone, this make target changes into `WORKSPACE` and runs the same command. `HTTP_PORT` defaults to 8765:
 
    ```bash
-   make http WORKSPACE=/absolute/path/to/workspace PUBLIC_HOST=bridge.example.com
+   make http WORKSPACE=/absolute/path/to/project PUBLIC_HOST=bridge.example.com
    ```
 
 3. In the remote chat's connector settings, add the MCP server URL `https://bridge.example.com/mcp` with the header `Authorization: Bearer <token>`.
 
-On the bridge host, use the same `--workspace` and bridge data directory for stdio and HTTP. Chats on both transports can then create and join conversations in that workspace.
+On the bridge host, use the same bridge data directory for stdio and HTTP. Chats on both transports can then create and join the same conversations. Start the HTTP bridge in the project folder: it is the project folder of conversations that remote chats create. Tokenless reads of closed conversations over HTTP cover only that folder.
 
-The bridge listens on `127.0.0.1` only and answers 401 without the token. Anyone who has the URL and the token can use every tool of that workspace, including `launch_participant`, which starts agents on your computer. Keep the token private, and stop the bridge and the tunnel when you do not need them.
+The bridge listens on `127.0.0.1` only and answers 401 without the token. Anyone who has the URL and the token can use every tool of the bridge, including `launch_participant`, which starts agents on your computer. Keep the token private, and stop the bridge and the tunnel when you do not need them.
 
 For a chat without local MCP support, ask a connected chat for the brief, paste it into the other chat, and paste the reply back with its source named.

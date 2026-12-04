@@ -58,8 +58,6 @@ def http_bridge(bridge_home: Path) -> Iterator[str]:  # noqa: F811 - pytest fixt
         bridge = subprocess.Popen(  # noqa: S603
             [
                 shim_command(),
-                "--workspace",
-                str(workspace),
                 "--http",
                 str(port),
                 "--http-public-host",
@@ -119,7 +117,7 @@ def test_http_client_joins_a_conversation_created_over_stdio(
             initialized = await remote.initialize()
             assert initialized.instructions is not None
             assert "Create and join conversations through this bridge." in initialized.instructions
-            assert "same Agentcy core and workspace" in initialized.instructions
+            assert "same Agentcy core" in initialized.instructions
             assert "If your host offers the skills lead-conversation" in initialized.instructions
 
             created = await call(
@@ -143,6 +141,62 @@ def test_http_client_joins_a_conversation_created_over_stdio(
             ]
 
     asyncio.run(join_and_post())
+
+
+def test_http_client_joins_from_another_folder_and_reads_only_its_own_history(
+    bridge_home: Path,  # noqa: F811 - pytest fixture argument
+    http_bridge: str,
+) -> None:
+    """A remote chat joins a conversation of another folder by its code, but tokenless
+    closed-history reads over HTTP cover only the bridge's own folder."""
+    workspace = bridge_home / "workspace"
+    other = bridge_home / "other"
+    other.mkdir()
+
+    async def check() -> None:
+        async with (
+            connect(bridge_home, other) as foreign_lead,
+            connect(bridge_home, workspace) as local_lead,
+            connect_http(http_bridge) as remote,
+        ):
+            await remote.initialize()
+            foreign = await call(
+                foreign_lead,
+                "create_conversation",
+                brief="Other folder",
+                your_name="Lead",
+                invitees=["Remote"],
+            )
+            joined = await call(remote, "join_conversation", code=foreign["invitations"]["Remote"])
+            assert joined["conversation"] == foreign["conversation"]
+            await call(foreign_lead, "close_conversation", token=foreign["token"])
+
+            local = await call(
+                local_lead,
+                "create_conversation",
+                brief="Bridge folder",
+                your_name="Lead",
+                invitees=["Worker"],
+            )
+            await call(local_lead, "close_conversation", token=local["token"])
+
+            listed = await call(remote, "list_closed_conversations")
+            assert [
+                (item["conversation"], item["directory"]) for item in listed["conversations"]
+            ] == [(local["conversation"], os.path.realpath(workspace))]
+            result = await remote.call_tool(
+                "read_closed_conversation", {"conversation": foreign["conversation"]}
+            )
+            assert result.is_error
+            assert "Unknown closed conversation" in str(result.content)
+
+            local_list = await call(local_lead, "list_closed_conversations")
+            assert {item["conversation"] for item in local_list["conversations"]} == {
+                local["conversation"],
+                foreign["conversation"],
+            }
+
+    asyncio.run(check())
 
 
 @pytest.mark.parametrize(

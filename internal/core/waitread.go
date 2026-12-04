@@ -51,25 +51,25 @@ func watchClientDisconnect(ctx context.Context) (<-chan struct{}, func()) {
 
 // waitForRead runs a waiting read and records the delivery of the page it returns.
 func (server *server) waitForRead(ctx context.Context, request *wire.Read) (wire.Value, error) {
-	page, err := server.waitForPage(ctx, request)
+	room, page, err := server.waitForPage(ctx, request)
 	if err != nil {
 		return wire.Value{}, err
 	}
 	if !page.Ready || !page.HasMessages {
 		return page.Page, nil
 	}
-	return page.Page, server.handler.RecordDelivery(ctx, request, page.Page, server.settings.now())
+	return page.Page, server.handler.RecordDelivery(ctx, room, request, page.Page, server.settings.now())
 }
 
 // listen runs a waiting read and returns its page together with the caller's status
 // (port plan fix L2), so a shim needs one exchange instead of a read and a status.
 func (server *server) listen(ctx context.Context, request *wire.Listen) (wire.Value, error) {
 	read := request.Read()
-	page, err := server.waitForPage(ctx, read)
+	room, page, err := server.waitForPage(ctx, read)
 	if err != nil {
 		return wire.Value{}, err
 	}
-	status, err := server.handler.FinishListen(ctx, read, page.Page, page.Ready && page.HasMessages, server.settings.now())
+	status, err := server.handler.FinishListen(ctx, room, read, page.Page, page.Ready && page.HasMessages, server.settings.now())
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -91,19 +91,21 @@ func (server *server) listen(ctx context.Context, request *wire.Listen) (wire.Va
 //     a new read, so that page also shows messages that did not wake the read.
 //
 // Deadlines use the real clock, not Options.Now. No store connection is held while it
-// sleeps. A shutdown ends the wait with the current page.
-func (server *server) waitForPage(ctx context.Context, request *wire.Read) (WaitPage, error) {
+// sleeps. A shutdown ends the wait with the current page. It returns the room that
+// OpenWait found, so the caller records the delivery in the same store.
+func (server *server) waitForPage(ctx context.Context, request *wire.Read) (Room, WaitPage, error) {
 	start, err := server.handler.OpenWait(ctx, request, server.settings.now())
 	if err != nil {
-		return WaitPage{}, err
+		return Room{}, WaitPage{}, err
 	}
+	room := start.Room
 	listener := server.hub.joinMember(start.Room, start.MemberID)
 	defer listener.leave()
 	deadline := time.Now().Add(time.Duration(request.WaitSeconds) * time.Second)
 	roundDeadline := start.RoundDeadline
-	page, err := server.readPage(ctx, request, listener)
+	page, err := server.readPage(ctx, room, request, listener)
 	if err != nil || page.Ready {
-		return page, err
+		return room, page, err
 	}
 	if page.RoundDeadline != nil {
 		roundDeadline = page.RoundDeadline
@@ -114,7 +116,7 @@ func (server *server) waitForPage(ctx context.Context, request *wire.Read) (Wait
 	for {
 		remaining := time.Until(deadline)
 		if remaining <= 0 || server.stopping(ctx) {
-			return page, nil
+			return room, page, nil
 		}
 		if roundDeadline != nil {
 			roundRemaining := time.Until(time.Unix(*roundDeadline, 0))
@@ -127,33 +129,35 @@ func (server *server) waitForPage(ctx context.Context, request *wire.Read) (Wait
 			}
 		}
 		if server.sleepOrDisconnect(ctx, listener.changed(), disconnected, remaining) {
-			return page, nil
+			return room, page, nil
 		}
 		if ctx.Err() != nil {
-			return page, nil
+			return room, page, nil
 		}
 		pinged := listener.takePing()
-		if page, err = server.readPage(ctx, request, listener); err != nil {
-			return WaitPage{}, err
+		if page, err = server.readPage(ctx, room, request, listener); err != nil {
+			return Room{}, WaitPage{}, err
 		}
 		roundDeadline = page.RoundDeadline
 		if pinged {
 			page.Page.Set("pinged", wire.BoolValue(true))
-			return page, nil
+			return room, page, nil
 		}
 		if page.Ready {
 			if server.stopping(ctx) {
-				return page, nil
+				return room, page, nil
 			}
-			return server.settle(ctx, request, listener, page, disconnected)
+			page, err = server.settle(ctx, room, request, listener, page, disconnected)
+			return room, page, err
 		}
 	}
 }
 
-// readPage reads one page and narrows the listener's wakes to the reader as it read.
-func (server *server) readPage(ctx context.Context, request *wire.Read, listener *listener) (WaitPage, error) {
+// readPage reads one page in the store of room and narrows the listener's wakes to the
+// reader as it read.
+func (server *server) readPage(ctx context.Context, room Room, request *wire.Read, listener *listener) (WaitPage, error) {
 	listener.beginRead()
-	waitPage, err := server.handler.ReadPage(ctx, request, server.settings.now())
+	waitPage, err := server.handler.ReadPage(ctx, room, request, server.settings.now())
 	if err != nil {
 		return WaitPage{}, err
 	}
@@ -164,8 +168,9 @@ func (server *server) readPage(ctx context.Context, request *wire.Read, listener
 // settle collects a short burst, returning at once when the page is closed, retired, or
 // full. Port of settle in concurrency.py. Every added message wakes the read while it
 // settles, as every write did in Python, so the settled page shows the whole burst and a
-// burst that fills the page ends the settle at once.
-func (server *server) settle(ctx context.Context, request *wire.Read, listener *listener, page WaitPage, disconnected <-chan struct{}) (WaitPage, error) {
+// burst that fills the page ends the settle at once. It reads the pages in the store of
+// room.
+func (server *server) settle(ctx context.Context, room Room, request *wire.Read, listener *listener, page WaitPage, disconnected <-chan struct{}) (WaitPage, error) {
 	listener.startSettle()
 	deadline := time.Now().Add(server.settings.settleWindow)
 	for !page.EndsSettle && !server.stopping(ctx) {
@@ -180,7 +185,7 @@ func (server *server) settle(ctx context.Context, request *wire.Read, listener *
 			return page, nil
 		}
 		pinged := listener.takePing()
-		next, err := server.readPage(ctx, request, listener)
+		next, err := server.readPage(ctx, room, request, listener)
 		if err != nil {
 			return WaitPage{}, err
 		}

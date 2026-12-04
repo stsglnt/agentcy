@@ -559,7 +559,8 @@ func checkMcpTask(errors *fieldErrors, location string, text *string) {
 	errors.add(location, CheckPattern(*text, mcpTaskPattern, mcpTaskPatternText))
 }
 
-// checkLaunchDirectory checks the checkout path that a launch hands to the plugin.
+// checkLaunchDirectory checks the ignored checkout path that an older shim sends with a
+// launch.
 func checkLaunchDirectory(errors *fieldErrors, location string, text *string) {
 	errors.add(location, CheckLength(*text, 1, MaxDirectoryLength))
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -18,7 +19,7 @@ func TestUmaskIsSetAtStart(t *testing.T) {
 
 func TestHTTPTokenLeavesTheEnvironmentBeforeAnythingStarts(t *testing.T) {
 	t.Setenv("AGENTCY_HTTP_TOKEN", "e2e-access-token-00000000000000000000000000000000")
-	if status := run([]string{"--workspace", t.TempDir(), "--http", "0"}); status != exitUsage {
+	if status := run([]string{"--http", "0"}); status != exitUsage {
 		t.Errorf("status = %d, want %d", status, exitUsage)
 	}
 	if _, found := os.LookupEnv("AGENTCY_HTTP_TOKEN"); found {
@@ -37,11 +38,46 @@ func TestFreshWorkerRemovesTheJoinCodeFromTheEnvironment(t *testing.T) {
 }
 
 func TestPublicHostNeedsHTTP(t *testing.T) {
-	if status := run([]string{"--workspace", t.TempDir(), "--http-public-host", "bridge.example.com"}); status != exitUsage {
+	if status := run([]string{"--http-public-host", "bridge.example.com"}); status != exitUsage {
 		t.Errorf("status = %d, want %d", status, exitUsage)
 	}
-	if status := run([]string{"--http", "8765"}); status != exitUsage {
-		t.Errorf("missing workspace: status = %d", status)
+}
+
+func TestShimOptionsNeedNoWorkspace(t *testing.T) {
+	options, err := parseShimOptions([]string{"--http", "8765"}, io.Discard)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if !options.httpSet {
+		t.Errorf("options = %+v", options)
+	}
+}
+
+func TestShimRejectsTheRemovedWorkspaceFlag(t *testing.T) {
+	for _, arguments := range [][]string{
+		{"--workspace", "/project"}, {"--workspace=/project"}, {"-workspace", "/project"}, {"--http", "0", "--workspace", ""},
+	} {
+		if _, err := parseShimOptions(arguments, io.Discard); err == nil || err.Error() != workspaceFlagRemoved {
+			t.Errorf("%v: error %v", arguments, err)
+		}
+	}
+	if status := run([]string{"--workspace", t.TempDir()}); status != exitUsage {
+		t.Errorf("status = %d, want %d", status, exitUsage)
+	}
+}
+
+func TestRecordedDirectoryDropsTheRoot(t *testing.T) {
+	cases := []struct {
+		directory string
+		want      string
+	}{
+		{"/", ""},
+		{"/work/project", "/work/project"},
+	}
+	for _, c := range cases {
+		if got := recordedDirectory(c.directory); got != c.want {
+			t.Errorf("recordedDirectory(%q) = %q, want %q", c.directory, got, c.want)
+		}
 	}
 }
 

@@ -74,8 +74,8 @@ type mcpTask struct {
 	label   string
 }
 
-// findMcpTask finds the assignment whose stored digest matches an MCP task ID. Each
-// workspace has its own store, so an ID from another workspace is unknown here.
+// findMcpTask finds the assignment whose stored digest matches an MCP task ID. The
+// caller has routed the request to the store that holds the ID, if any store does.
 func findMcpTask(ctx context.Context, tx *sql.Tx, taskID string) (*mcpTask, error) {
 	found := &mcpTask{}
 	err := tx.QueryRowContext(ctx, selectMcpTask, digest(taskID)).Scan(&found.id, &found.state, &found.created, &found.updated, &found.label)

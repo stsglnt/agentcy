@@ -180,7 +180,7 @@ func (b *bridge) memberError(request wire.Request) string {
 
 // team creates a conversation with a joined worker.
 func (b *bridge) team(sealed bool) {
-	created := b.member(&wire.Create{Workspace: b.workspace, Brief: "Work", Initiator: "Lead", Invitees: []wire.Slot{{Name: "Worker"}}, Sealed: sealed})
+	created := b.member(&wire.Create{Workspace: b.workspace, Brief: "Work", Initiator: "Lead", Invitees: []wire.Slot{{Name: "Worker"}}, Sealed: sealed, Directory: &b.directory})
 	b.lead = text(created, "token")
 	invitations, _ := created.Get("invitations")
 	code, _ := invitations.Get("Worker")
@@ -190,7 +190,7 @@ func (b *bridge) team(sealed bool) {
 // launch asks for the "Fresh" worker with the fixture plugin.
 func (b *bridge) launch(token string, mcpTask bool) wire.Value {
 	b.t.Helper()
-	return b.member(&wire.Launch{Workspace: b.workspace, Token: token, Name: "Fresh", Plugin: "fixture", Directory: b.directory, McpTask: mcpTask})
+	return b.member(&wire.Launch{Workspace: b.workspace, Token: token, Name: "Fresh", Plugin: "fixture", McpTask: mcpTask})
 }
 
 // step runs one worker iteration: the queued dispatches and the due checks.
@@ -401,7 +401,7 @@ func TestExpiredRunningAssignmentCancelsProvider(t *testing.T) {
 func TestLaunchIsLeadOnly(t *testing.T) {
 	b := newBridge(t)
 	b.team(false)
-	if message := b.memberError(&wire.Launch{Workspace: b.workspace, Token: b.worker1, Name: "Fresh", Plugin: "fixture", Directory: b.directory}); !strings.Contains(message, "Only a lead or co-lead") {
+	if message := b.memberError(&wire.Launch{Workspace: b.workspace, Token: b.worker1, Name: "Fresh", Plugin: "fixture"}); !strings.Contains(message, "Only a lead or co-lead") {
 		t.Errorf("error %q", message)
 	}
 }
@@ -410,7 +410,7 @@ func TestLaunchWaitsForTheReconciliation(t *testing.T) {
 	b := newBridge(t)
 	b.team(false)
 	b.handler = conversation.NewHandler(b.shared, os.Environ(), b.newWorker())
-	message := b.memberError(&wire.Launch{Workspace: b.workspace, Token: b.lead, Name: "Fresh", Plugin: "fixture", Directory: b.directory})
+	message := b.memberError(&wire.Launch{Workspace: b.workspace, Token: b.lead, Name: "Fresh", Plugin: "fixture"})
 	if message != "Fresh-run worker is reconciling earlier runs. Retry shortly" {
 		t.Errorf("error %q", message)
 	}

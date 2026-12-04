@@ -33,79 +33,79 @@
 == 5. operator_show without a store
 -> {"action": "operator_show", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 6. operator_tasks without a store
 -> {"action": "operator_tasks", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 7. operator_invite without a store
 -> {"action": "operator_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Extra", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 8. operator_open_invite without a store
 -> {"action": "operator_open_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 9. operator_launch without a store
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "W", "plugin": "fixture", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 10. operator_retire without a store
 -> {"action": "operator_retire", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "W", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 11. operator_set_role without a store
 -> {"action": "operator_set_role", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "W", "role": "co-lead", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 12. operator_post without a store
 -> {"action": "operator_post", "body": "Hi", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "submission_id": "k", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 13. operator_close without a store
 -> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 14. operator_reopen without a store
 -> {"action": "operator_reopen", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 15. operator_archive without a store
 -> {"action": "operator_archive", "archived": false, "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 16. operator_rename without a store
 -> {"action": "operator_rename", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "title": "T", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 17. operator_set_member_budget without a store
 -> {"action": "operator_set_member_budget", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "W", "token_budget": 10, "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 18. list_closed without a store
@@ -145,6 +145,6 @@
 == 23. show an unknown conversation in an existing store
 -> {"action": "operator_show", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 

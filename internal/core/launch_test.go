@@ -18,7 +18,7 @@ func keyByPath(t *testing.T) func(string) (string, error) {
 	}
 }
 
-func TestCheckLaunchCheckout(t *testing.T) {
+func TestCheckCheckout(t *testing.T) {
 	root, err := paths.RealPath(shortDataDir(t), true)
 	if err != nil {
 		t.Fatal(err)
@@ -40,23 +40,23 @@ func TestCheckLaunchCheckout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolved, err := CheckLaunchCheckout(alias, workspace, keyOf)
+	resolved, err := CheckCheckout(alias, workspace, CreateOutsideWorkspace, keyOf)
 	if err != nil || resolved != checkout {
 		t.Errorf("matching checkout: %q, %v, want %q", resolved, err, checkout)
 	}
 	rejections := map[string]struct{ directory, message string }{
-		"relative path":     {"checkout", launchOutsideWorkspace},
-		"another workspace": {root, launchOutsideWorkspace},
+		"relative path":     {"checkout", CreateOutsideWorkspace},
+		"another workspace": {root, CreateOutsideWorkspace},
 		"a file":            {file, paths.ErrNotDirectory.Error()},
 	}
 	for name, entry := range rejections {
-		_, err := CheckLaunchCheckout(entry.directory, workspace, keyOf)
+		_, err := CheckCheckout(entry.directory, workspace, CreateOutsideWorkspace, keyOf)
 		var rejection *Rejection
 		if !errors.As(err, &rejection) || rejection.Message != entry.message {
 			t.Errorf("%s: error %v, want rejection %q", name, err, entry.message)
 		}
 	}
-	_, err = CheckLaunchCheckout(filepath.Join(root, "missing"), workspace, keyOf)
+	_, err = CheckCheckout(filepath.Join(root, "missing"), workspace, CreateOutsideWorkspace, keyOf)
 	var rejection *Rejection
 	if err == nil || errors.As(err, &rejection) {
 		t.Errorf("missing directory: error %v, want an internal error", err)

@@ -29,22 +29,16 @@
 == 2. an untagged unknown code
 -> {"action": "join", "code": "not-a-real-code", "workspace": "<workspace-1>"}
 <- {
-  "error": "Invalid or expired invitation. Set both clients to the same --workspace and reconnect."
+  "error": "Invalid or expired invitation"
 }
 
 == 3. a tagged code with a wrong tag
 -> {"action": "join", "code": "<code-4>", "workspace": "<workspace-1>"}
 <- {
-  "error": "Join code does not match this workspace. Set both clients to the same --workspace and reconnect."
+  "error": "Invalid or expired invitation"
 }
 
-== 4. a valid code from another workspace
--> {"action": "join", "code": "<code-1>", "workspace": "<workspace-2>"}
-<- {
-  "error": "Join code does not match this workspace. Set both clients to the same --workspace and reconnect."
-}
-
-== 5. lead reissues the unused worker code (case-insensitive name)
+== 4. lead reissues the unused worker code (case-insensitive name)
 -> {"action": "invite", "name": "worker", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -55,14 +49,14 @@
   }
 }
 
-== 6. the replaced code no longer works
+== 5. the replaced code no longer works
 -> {"action": "join", "code": "<code-1>", "workspace": "<workspace-1>"}
 <- {
   "error": "Invalid or expired invitation"
 }
 
-== 7. the new code works
--> {"action": "join", "code": "<code-5>", "workspace": "<workspace-1>"}
+== 6. the new code works with another workspace key
+-> {"action": "join", "code": "<code-5>", "workspace": "<workspace-2>"}
 <- {
   "result": {
     "conversation": "<room-1>",
@@ -89,13 +83,13 @@
   }
 }
 
-== 8. the new code cannot be reused
+== 7. the new code cannot be reused
 -> {"action": "join", "code": "<code-5>", "workspace": "<workspace-1>"}
 <- {
   "error": "Invitation slot already taken: Worker"
 }
 
-== 9. lead retires the unjoined spare slot
+== 8. lead retires the unjoined spare slot
 -> {"action": "retire", "name": "Spare", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -104,31 +98,31 @@
   }
 }
 
-== 10. the retired slot's code is expired
+== 9. the retired slot's code is expired
 -> {"action": "join", "code": "<code-2>", "workspace": "<workspace-1>"}
 <- {
   "error": "Invalid or expired invitation"
 }
 
-== 11. a worker cannot invite
+== 10. a worker cannot invite
 -> {"action": "invite", "name": "More", "token": "<token-2>", "workspace": "<workspace-1>"}
 <- {
   "error": "Only a lead or co-lead can invite participants"
 }
 
-== 12. a joined slot cannot be reissued
+== 11. a joined slot cannot be reissued
 -> {"action": "invite", "name": "wOrKeR", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "error": "Invitation slot already taken: Worker. Pass reinvite to replace its chat"
 }
 
-== 13. an unknown token cannot invite
+== 12. an unknown token cannot invite
 -> {"action": "invite", "name": "More", "token": "<token-3>", "workspace": "<workspace-1>"}
 <- {
   "error": "Invalid participant token"
 }
 
-== 14. lead closes
+== 13. lead closes
 -> {"action": "close", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -136,19 +130,19 @@
   }
 }
 
-== 15. an unused code of a closed conversation is invalid
+== 14. an unused code of a closed conversation is invalid
 -> {"action": "join", "code": "<code-3>", "workspace": "<workspace-1>"}
 <- {
   "error": "Invalid or expired invitation"
 }
 
-== 16. closed conversation rejects invites
+== 15. closed conversation rejects invites
 -> {"action": "invite", "name": "Late", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "error": "Conversation is closed"
 }
 
-== 17. lead reopens
+== 16. lead reopens
 -> {"action": "reopen", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -156,7 +150,7 @@
   }
 }
 
-== 18. the code expired at close stays expired after reopen
+== 17. the code expired at close stays expired after reopen
 -> {"action": "join", "code": "<code-3>", "workspace": "<workspace-1>"}
 <- {
   "error": "Invalid or expired invitation"

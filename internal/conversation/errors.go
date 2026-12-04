@@ -15,10 +15,9 @@ const (
 	unknownParticipant     = "Unknown participant in this conversation"
 	submissionIDReused     = "Submission ID already used for a different message"
 	noSealedRound          = "This conversation has no sealed proposal round"
-	joinWorkspaceHelp      = "Set both clients to the same --workspace and reconnect."
 	invalidInvitation      = "Invalid or expired invitation"
-	unknownConversation    = "Unknown conversation in this workspace"
-	unknownClosed          = "Unknown closed conversation in this workspace"
+	unknownConversation    = "Unknown conversation"
+	unknownClosed          = "Unknown closed conversation"
 	unknownMcpTask         = "Failed to retrieve task: Task not found"
 	participantCapTemplate = "Conversation already has %d participants"
 )

@@ -187,6 +187,7 @@ func press(t *testing.T, m model, key string) (model, tea.Cmd) {
 		"ctrl+s":    {Code: 's', Mod: tea.ModCtrl},
 		"ctrl+o":    {Code: 'o', Mod: tea.ModCtrl},
 		"ctrl+d":    {Code: 'd', Mod: tea.ModCtrl},
+		"ctrl+f":    {Code: 'f', Mod: tea.ModCtrl},
 		"space":     {Code: ' ', Text: " "},
 	}
 	msg, named := keys[key]
@@ -2842,6 +2843,170 @@ func TestTopBarDisplaysVersionAndFitsNarrowTerminals(t *testing.T) {
 		if strings.Contains(rendered, forbidden) {
 			t.Fatalf("topBar leaked control sequence %q", forbidden)
 		}
+	}
+}
+
+// foldersFake returns an operator whose list holds chats of two folders and one without a
+// folder.
+func foldersFake() *fakeOperator {
+	return &fakeOperator{list: ConversationList{Conversations: []ConversationSummary{
+		{Conversation: "here", Title: "Here work", Open: true, Directory: "/work"},
+		{Conversation: testConversation, Title: "Other work", Open: true, Directory: "/home/me/dev/other-repo"},
+		{Conversation: "loose", Title: "Loose work", Open: true},
+	}}}
+}
+
+func TestFolderKeyTogglesTheListBetweenThisFolderAndAllFolders(t *testing.T) {
+	fake := foldersFake()
+	m := sized(newModel(fake, "/work"), 120, 30)
+	m.home = "/home/me"
+	m = drive(t, m, m.loadList())
+
+	if len(fake.lists) != 1 || fake.lists[0].All {
+		t.Fatalf("first list request = %+v, want this folder only", fake.lists)
+	}
+	content := ansi.Strip(m.View().Content)
+	if strings.Contains(content, "~/dev/other-repo") || !strings.Contains(content, "f all folders") ||
+		!strings.Contains(ansi.Strip(m.topBar()), "/work") {
+		t.Fatalf("this-folder view shows a folder column or misses the scope:\n%s", content)
+	}
+
+	m, command := press(t, m, "f")
+	m = drive(t, m, command)
+	last := fake.lists[len(fake.lists)-1]
+	if !m.allFolders || last != (ListRequest{Directory: "/work", All: true}) {
+		t.Fatalf("after f: allFolders %v, last request %+v", m.allFolders, last)
+	}
+	content = ansi.Strip(m.View().Content)
+	for _, want := range []string{"~/dev/other-repo", "no folder", "f this folder"} {
+		if !strings.Contains(content, want) {
+			t.Fatalf("all-folders view misses %q:\n%s", want, content)
+		}
+	}
+	if !strings.Contains(ansi.Strip(m.topBar()), "all folders") {
+		t.Fatalf("top bar does not name the scope: %q", ansi.Strip(m.topBar()))
+	}
+
+	// With the folder row, each chat takes four rows: the second chat starts at row 2+4.
+	m, command = click(t, m, 4, 1+2+4)
+	m = drive(t, m, command)
+	if m.screen != screenChat || m.chat.id != testConversation {
+		t.Fatalf("screen %v chat %q, want the second chat", m.screen, m.chat.id)
+	}
+
+	m, _ = press(t, m, "tab")
+	m, _ = press(t, m, "tab")
+	if m.chat.focus != focusList {
+		t.Fatalf("focus = %v, want the chat list", m.chat.focus)
+	}
+	m, command = press(t, m, "f")
+	m = drive(t, m, command)
+	if m.allFolders || fake.lists[len(fake.lists)-1].All {
+		t.Fatalf("f in the chat list did not go back to this folder: %+v", fake.lists[len(fake.lists)-1])
+	}
+}
+
+func TestLateListAnswerForTheOtherFolderScopeIsDropped(t *testing.T) {
+	m := newModel(&fakeOperator{}, "/work")
+
+	m = m.onList(listMsg{all: true, list: foldersFake().list})
+
+	if m.list.loaded || len(m.list.items) != 0 {
+		t.Fatalf("an all-folders answer replaced the this-folder list: %+v", m.list)
+	}
+}
+
+func TestEmptyListSaysThisFolderAndOffersAllFolders(t *testing.T) {
+	m := sized(newModel(&fakeOperator{}, "/work"), 120, 30)
+	m = drive(t, m, m.loadList())
+
+	content := ansi.Strip(m.View().Content)
+	if !strings.Contains(content, "No chats in this folder yet.") || !strings.Contains(content, "f shows the chats of all folders") ||
+		strings.Contains(strings.ToLower(content), "workspace") {
+		t.Fatalf("empty this-folder list text:\n%s", content)
+	}
+
+	m, command := press(t, m, "f")
+	m = drive(t, m, command)
+	content = ansi.Strip(m.View().Content)
+	if !strings.Contains(content, "No chats yet.") || strings.Contains(content, "No chats in this folder") {
+		t.Fatalf("empty all-folders list text:\n%s", content)
+	}
+}
+
+func TestCtrlFRepeatsTheSearchInAllFolders(t *testing.T) {
+	fake := &fakeOperator{results: SearchResults{Hits: []SearchHit{
+		{Conversation: testConversation, Title: "Other work", Directory: "/home/me/dev/other-repo", Snippet: "retry"},
+	}}}
+	m := sized(newModel(fake, "/work"), 120, 30)
+	m.home = "/home/me"
+	m, command := press(t, m, "/")
+	m = drive(t, m, command)
+	m = typeText(t, m, "retry")
+	m, command = press(t, m, "enter")
+	m = drive(t, m, command)
+	content := ansi.Strip(m.View().Content)
+	if !strings.Contains(content, "SEARCH CHATS IN THIS FOLDER") || strings.Contains(content, "other-repo") {
+		t.Fatalf("this-folder search screen:\n%s", content)
+	}
+
+	m, command = press(t, m, "ctrl+f")
+	m = drive(t, m, command)
+	if len(fake.searches) != 2 || fake.searches[1] != (SearchRequest{Directory: "/work", Query: "retry", All: true}) {
+		t.Fatalf("searches = %+v, want the query again in all folders", fake.searches)
+	}
+	content = ansi.Strip(m.View().Content)
+	if !strings.Contains(content, "SEARCH CHATS IN ALL FOLDERS") || !strings.Contains(content, "~/dev/other-repo") ||
+		!strings.Contains(content, "ctrl+f this folder") {
+		t.Fatalf("all-folders search screen:\n%s", content)
+	}
+	if fake.lists[len(fake.lists)-1].All != true {
+		t.Fatalf("the chat list did not follow the search scope: %+v", fake.lists)
+	}
+}
+
+func TestFolderLabelShortensHomeAndKeepsTheLastFolder(t *testing.T) {
+	cases := []struct {
+		directory string
+		width     int
+		want      string
+	}{
+		{"", 20, "no folder"},
+		{"/home/me", 20, "~"},
+		{"/home/me/dev/agentcy", 30, "~/dev/agentcy"},
+		{"/home/meadow/dev", 30, "/home/meadow/dev"},
+		{"/home/me/dev/personal/clients/agentcy", 14, "…ients/agentcy"},
+		{"/srv/a\x1b[2Jb", 30, "/srv/a\ufffd[2Jb"},
+	}
+	for _, testCase := range cases {
+		got := folderLabel(testCase.directory, "/home/me", testCase.width)
+		if got != testCase.want {
+			t.Errorf("folderLabel(%q, %d) = %q, want %q", testCase.directory, testCase.width, got, testCase.want)
+		}
+		if ansi.StringWidth(got) > testCase.width {
+			t.Errorf("folderLabel(%q, %d) is %d columns wide", testCase.directory, testCase.width, ansi.StringWidth(got))
+		}
+	}
+}
+
+func TestChatHeaderNamesTheFolderOnlyWhenItDiffers(t *testing.T) {
+	fake := &fakeOperator{}
+	m := chatModel(t, fake)
+	m.home = "/home/me"
+	m = sized(m, 140, 30)
+	_, center, _ := m.columnWidths()
+
+	m.chat.view.Directory = "/work"
+	if header := ansi.Strip(strings.Join(m.chatHeader(center), "\n")); strings.Contains(header, "/work") {
+		t.Fatalf("header names the UI's own folder:\n%s", header)
+	}
+	m.chat.view.Directory = ""
+	if header := ansi.Strip(strings.Join(m.chatHeader(center), "\n")); strings.Contains(header, "folder") {
+		t.Fatalf("header names a missing folder:\n%s", header)
+	}
+	m.chat.view.Directory = "/home/me/dev/other-repo"
+	if header := ansi.Strip(strings.Join(m.chatHeader(center), "\n")); !strings.Contains(header, "~/dev/other-repo") {
+		t.Fatalf("header misses the other folder:\n%s", header)
 	}
 }
 

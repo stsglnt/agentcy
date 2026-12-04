@@ -377,7 +377,7 @@ func TestLaunchBecomesAnMcpTaskForATasksClient(t *testing.T) {
 	if !strings.HasPrefix(result, want) {
 		t.Errorf("task result %s", result)
 	}
-	if launch := core.requests[0].(*wire.Launch); !launch.McpTask || launch.Directory != "/tmp/checkout" {
+	if launch := core.requests[0].(*wire.Launch); !launch.McpTask || launch.Directory != nil {
 		t.Errorf("launch request %+v", launch)
 	}
 	task, _ := client.call("tasks/get", `{"taskId":"abc_DEF-1"}`)
@@ -487,6 +487,68 @@ func TestWaitingReadRereadsAPageThatMissedAClose(t *testing.T) {
 		}
 		if text, _ := toolText(t, result); !strings.Contains(text, nextAfterClose) {
 			t.Errorf("%s: text %q", test.name, text)
+		}
+	}
+}
+
+func TestCreateRecordsTheShimFolder(t *testing.T) {
+	create := `{"name":"create_conversation","arguments":{"brief":"Work","your_name":"Lead","invitees":["W"]}}`
+	answers := map[string]string{"create": `{"conversation":"0123456789abcdef01234567","token":"tok"}`}
+
+	withFolder := &fakeCore{answers: answers}
+	client := connectRaw(t, newTestServer(t, withFolder), true, `{}`)
+	if result, _ := client.call("tools/call", create); strings.Contains(result, `"isError":true`) {
+		t.Fatalf("create with a folder: %s", result)
+	}
+	if directory := withFolder.requests[0].(*wire.Create).Directory; directory == nil || *directory != "/tmp/checkout" {
+		t.Errorf("Directory = %v, want /tmp/checkout", directory)
+	}
+
+	withoutFolder := &fakeCore{answers: answers}
+	server, err := NewServer(Config{Workspace: testWorkspace, Version: "9.9.9", Core: withoutFolder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client = connectRaw(t, server, true, `{}`)
+	if result, _ := client.call("tools/call", create); strings.Contains(result, `"isError":true`) {
+		t.Fatalf("create without a folder: %s", result)
+	}
+	if directory := withoutFolder.requests[0].(*wire.Create).Directory; directory != nil {
+		t.Errorf("Directory = %q, want nil", *directory)
+	}
+}
+
+func TestClosedHistoryCoversEveryStoreOnlyOverStdio(t *testing.T) {
+	calls := []string{
+		`{"name":"list_closed_conversations","arguments":{}}`,
+		`{"name":"read_closed_conversation","arguments":{"conversation":"0123456789abcdef01234567"}}`,
+	}
+	for _, overHTTP := range []bool{false, true} {
+		core := &fakeCore{answers: map[string]string{"list_closed": `{"conversations":[]}`}}
+		server, err := NewServer(Config{Workspace: testWorkspace, Directory: "/tmp/checkout", Version: "9.9.9", Core: core, OverHTTP: overHTTP})
+		if err != nil {
+			t.Fatal(err)
+		}
+		client := connectRaw(t, server, true, `{}`)
+		for _, call := range calls {
+			if result, _ := client.call("tools/call", call); strings.Contains(result, `"isError":true`) {
+				t.Fatalf("over HTTP %v: %s gave %s", overHTTP, call, result)
+			}
+		}
+		if len(core.requests) != 2 {
+			t.Fatalf("over HTTP %v: core got %v", overHTTP, core.actions())
+		}
+		wantAll := !overHTTP
+		if all := core.requests[0].(*wire.ListClosed).All; all != wantAll {
+			t.Errorf("over HTTP %v: list_closed All = %v, want %v", overHTTP, all, wantAll)
+		}
+		if all := core.requests[1].(*wire.ReadClosed).All; all != wantAll {
+			t.Errorf("over HTTP %v: read_closed All = %v, want %v", overHTTP, all, wantAll)
+		}
+		for _, request := range core.requests {
+			if _, sent := wire.Encode(request).Get("all"); sent != wantAll {
+				t.Errorf("over HTTP %v: %s sends all = %v, want %v", overHTTP, request.Action(), sent, wantAll)
+			}
 		}
 	}
 }

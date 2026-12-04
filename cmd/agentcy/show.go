@@ -16,7 +16,7 @@ import (
 )
 
 // showUsage is the usage line of `agentcy show`.
-const showUsage = "usage: agentcy show CONVERSATION_ID [--workspace DIR]"
+const showUsage = "usage: agentcy show CONVERSATION_ID"
 
 // conversationIDPattern matches a conversation ID as the operator protocol accepts it.
 var conversationIDPattern = regexp.MustCompile(`^[a-f0-9]{24}$`)
@@ -62,7 +62,8 @@ type showPage struct {
 	Cursor   int64         `json:"cursor"`
 }
 
-// runShow prints the brief and the full transcript of one conversation of the checkout.
+// runShow prints the brief and the full transcript of one conversation. The core finds
+// the conversation from its ID, so the command works from any folder.
 func runShow(arguments []string) int {
 	options, err := parseShowArguments(arguments)
 	if errors.Is(err, flag.ErrHelp) {
@@ -85,13 +86,14 @@ func runShow(arguments []string) int {
 	return show(context.Background(), wire.NewOperatorClient(dataDir), options, os.Stdout, os.Stderr)
 }
 
-// parseShowArguments parses the conversation ID and the workspace. It returns
-// flag.ErrHelp for --help.
+// parseShowArguments parses the conversation ID and takes the current folder as the
+// request's folder. It returns flag.ErrHelp for --help.
 func parseShowArguments(arguments []string) (showOptions, error) {
-	workingDirectory, _ := os.Getwd()
+	if passesWorkspaceFlag(arguments) {
+		return showOptions{}, errors.New(workspaceFlagRemoved)
+	}
 	flags := flag.NewFlagSet("agentcy show", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	workspace := flags.String("workspace", workingDirectory, "checkout the conversation belongs to")
 	// The flag package stops at the first positional argument, so accept the ID before or
 	// after the flags.
 	var positional []string
@@ -112,7 +114,7 @@ func parseShowArguments(arguments []string) (showOptions, error) {
 	if !conversationIDPattern.MatchString(conversation) {
 		return showOptions{}, fmt.Errorf("%q is not a conversation ID (24 lowercase hex characters)", conversation)
 	}
-	directory, err := workspaceDirectory(*workspace)
+	directory, err := currentDirectory()
 	if err != nil {
 		return showOptions{}, err
 	}

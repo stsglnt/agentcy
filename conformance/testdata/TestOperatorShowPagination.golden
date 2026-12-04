@@ -855,6 +855,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Paging",
+    "directory": "<checkout>",
     "brief": "Paging",
     "created": "<now>",
     "archived": false,
@@ -1189,6 +1190,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Paging",
+    "directory": "<checkout>",
     "brief": "Paging",
     "created": "<now>",
     "archived": false,
@@ -1523,6 +1525,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Paging",
+    "directory": "<checkout>",
     "brief": "Paging",
     "created": "<now>",
     "archived": false,
@@ -1575,6 +1578,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Paging",
+    "directory": "<checkout>",
     "brief": "Paging",
     "created": "<now>",
     "archived": false,
@@ -1627,6 +1631,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Paging",
+    "directory": "<checkout>",
     "brief": "Paging",
     "created": "<now>",
     "archived": false,
@@ -1660,6 +1665,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Paging",
+    "directory": "<checkout>",
     "brief": "Paging",
     "created": "<now>",
     "archived": false,
@@ -1717,6 +1723,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Paging",
+    "directory": "<checkout>",
     "brief": "Paging",
     "created": "<now>",
     "archived": false,

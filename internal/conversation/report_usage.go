@@ -9,27 +9,27 @@ import (
 )
 
 // recordReportedUsage validates the member, records its exact cumulative token usage
-// inside a write transaction (buffering the ledger sync for post-commit), and announces
-// rate-limit windows that crossed an alert threshold.
-func recordReportedUsage(ctx context.Context, tx *sql.Tx, book *usageBook, member *participant, request *wire.ReportUsage, now int64) error {
+// inside the write transaction of scope's store (buffering the ledger sync for
+// post-commit), and announces rate-limit windows that crossed an alert threshold.
+func recordReportedUsage(ctx context.Context, scope writeScope, member *participant, request *wire.ReportUsage) error {
 	if member.Retired {
 		return reject(retiredError)
 	}
 	if !member.Open {
 		return reject(conversationClosed)
 	}
-	snapshot, err := tokens.RecordExact(ctx, tx, member.Room, member.ID, tokens.ExactUsage{
+	snapshot, err := tokens.RecordExact(ctx, scope.tx, member.Room, member.ID, tokens.ExactUsage{
 		InputTokens: request.InputTokens, OutputTokens: request.OutputTokens,
 		CacheReadTokens: request.CacheReadTokens, CacheCreationTokens: request.CacheCreationTokens,
 		Source: tokens.SourceReported, Session: usageSession(member, request.Session), Model: request.Model,
-	}, now)
+	}, scope.now)
 	if err != nil {
 		return err
 	}
-	if err := announceLimitWindows(ctx, tx, member, request, now); err != nil {
+	if err := announceLimitWindows(ctx, scope.tx, member, request, scope.now); err != nil {
 		return err
 	}
-	return book.sync(ctx, request.Workspace, snapshot)
+	return scope.book.sync(ctx, scope.workspace, snapshot)
 }
 
 // usageSession names the usage session a report belongs to. A caller-supplied name gets

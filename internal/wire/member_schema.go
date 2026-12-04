@@ -39,6 +39,7 @@ func (request *Create) schema() requestSchema {
 		&boolField{key: "sealed", target: &request.Sealed},
 		&optionalIntField{"deadline_minutes", &request.DeadlineMinutes, DeadlineRange},
 		&boolField{key: "isolated", target: &request.Isolated, omitFalse: true},
+		&omittedNullTextField{optionalTextField{key: "directory", target: &request.Directory, rule: checkCheckout}},
 	)
 	rule := func() string {
 		return createRule(request.Invitees, request.OpenInvite, request.Sealed, request.DeadlineMinutes)
@@ -117,7 +118,7 @@ func (request *Launch) schema() requestSchema {
 	return requestSchema{title: "Launch", fields: append(memberFields(&request.Workspace, &request.Token, request.Action()),
 		&textField{"name", &request.Name, checkLabel},
 		&textField{"plugin", &request.Plugin, checkPlugin},
-		&textField{"directory", &request.Directory, checkLaunchDirectory},
+		&omittedNullTextField{optionalTextField{key: "directory", target: &request.Directory, rule: checkLaunchDirectory}},
 		&boolField{key: "mcp_task", target: &request.McpTask},
 		&boolField{key: "relaunch", target: &request.Relaunch, omitFalse: true},
 	)}
@@ -174,6 +175,7 @@ func (request *ReportUsage) schema() requestSchema {
 func (request *ListClosed) schema() requestSchema {
 	return requestSchema{title: "ListClosed", fields: append(workspaceFields(&request.Workspace, request.Action()),
 		&optionalBoolField{"archived", &request.Archived},
+		&boolField{key: "all", target: &request.All, omitFalse: true},
 	)}
 }
 
@@ -181,6 +183,7 @@ func (request *ReadClosed) schema() requestSchema {
 	return requestSchema{title: "ReadClosed", fields: append(workspaceFields(&request.Workspace, request.Action()),
 		&textField{"conversation", &request.Conversation, checkConversation},
 		&intField{key: "after", target: &request.After, limits: CursorRange, lax: true},
+		&boolField{key: "all", target: &request.All, omitFalse: true},
 	)}
 }
 

@@ -69,7 +69,7 @@ func TestIsolatedRoomStoreReopensAtCurrentVersion(t *testing.T) {
 	}
 
 	// A brand-new Registry opens the store at the current version.
-	db, err := sql.Open("sqlite", filepath.Join(dataDir, testWorkspace+".sqlite3"))
+	db, err := sql.Open("sqlite", filepath.Join(dataDir, store.StoresDirectory, testWorkspace+".sqlite3"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,13 +15,13 @@ On macOS or Linux, follow the [installation guide](docs/install.md) to download 
 1. Register the server in Claude Code once, for all projects. You do not start the core yourself: Claude Code launches agentcy, and agentcy starts the core when none is running.
 
    ```bash
-   make register-claude WORKSPACE=/absolute/path/to/your/project
+   make register-claude
    ```
 
-2. Open the terminal UI, press `n`, write a brief, and press `ctrl+s`:
+2. Open the terminal UI in your project folder, press `n`, write a brief, and press `ctrl+s`:
 
    ```bash
-   make ui WORKSPACE=/absolute/path/to/your/project
+   make ui
    ```
 
 3. Paste the lead's join prompt into a Claude Code session in your project.

@@ -30,7 +30,7 @@ Press `c` to copy the lead's join prompt and paste it into the chat that should 
 agentcy kickoff --brief-file brief.txt --worker Timeout=glm --worker Fixtures=glm
 ```
 
-`--brief-file -` reads the brief from standard input. `--worker NAME` without a plugin makes a slot for a pasted join prompt. `--lead NAME` names the lead slot (default `Lead`), `--open-invite` adds one reusable code, and `--workspace DIR` picks another checkout. The command checks the plugin names before it creates anything. If a launch fails, it still prints the prompts and exits with status 1. Paste the lead's prompt into the chat that should lead.
+`--brief-file -` reads the brief from standard input. `--worker NAME` without a plugin makes a slot for a pasted join prompt. `--lead NAME` names the lead slot (default `Lead`), `--open-invite` adds one reusable code, and the current folder is the project folder. The conversation stores that folder, and launched workers start there. The command checks the plugin names before it creates anything. If a launch fails, it still prints the prompts and exits with status 1. Paste the lead's prompt into the chat that should lead.
 
 ## Read a chat by its ID
 
@@ -42,7 +42,7 @@ An agent with a shell reads the whole conversation with:
 agentcy show 0123456789abcdef01234567
 ```
 
-It prints the title, state, brief, and every message as plain text. Run it in the checkout that owns the conversation, or add `--workspace DIR`. The copied read command already holds the right `--workspace`. It reads open conversations too, because it uses the same local operator access as the terminal UI. A chat with only the MCP connection can read a closed conversation of its checkout with `read_closed_conversation`; an open conversation stays private to its members there.
+It prints the title, state, brief, and every message as plain text. The core finds the conversation from its ID, so the command works from any folder. It reads open conversations too, because it uses the same local operator access as the terminal UI. A chat with only the MCP connection can read a closed conversation with `read_closed_conversation`; an open conversation stays private to its members there.
 
 ## Use chats that are already open
 
@@ -78,9 +78,26 @@ Use `conversation_status` to see who has joined and which tasks are open. A fres
 
 Post tasks even if their owners have yet to join. A task owner replies to the original task ID with `blocker` to ask for help. The lead can direct a question to a teammate and ask them to send their evidence to the blocked owner. When the owner can continue, only that owner can clear the blocker by replying `resume` to the original task ID. A `done` reply to that ID marks the work complete.
 
-**Workspace mismatch?** Check the `--workspace` setting in both clients. Set both to the same project directory, then reconnect the clients. Retry the original code while it is still unused and unexpired. If both clients already use the same workspace, check that they run under the same local user and use the same bridge data directory (`AGENTCY_HOME`).
+**A join code fails?** A chat in any folder can join with a valid code, so the folder does not matter. Check that the code is unused and unexpired. Check that both clients run under the same local user and use the same bridge data directory (`AGENTCY_HOME`).
 
-**Chats on different machines?** A chat in a VM can create a conversation through its own stdio bridge. To share that conversation, connect the other chats to the same Agentcy core and workspace. See [Remote chats](install.md#remote-chats).
+**Chats on different machines?** A chat in a VM can create a conversation through its own stdio bridge. To share that conversation, connect the other chats to the same Agentcy core. See [Remote chats](install.md#remote-chats).
+
+## List the stores
+
+Agentcy keeps one store for each repository. A store is one SQLite file in `~/.agentcy/stores/`. A chat in any folder finds the right store from its join code or token. To see the stores, run:
+
+```bash
+agentcy stores
+```
+
+The command prints one row for each store, the most recently active first: its key, its project folder, the number of conversations, and the time of the last activity in local time. The key is the file name of the store without `.sqlite3`. The folder is the one of the newest conversation that has a folder, with your home directory shown as `~`. A store whose conversations have no folder shows `no folder`.
+
+```text
+KEY                                                               FOLDER         CHATS  LAST ACTIVITY
+50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c  ~/dev/agentcy  12     2026-12-03 09:30
+```
+
+Each conversation stores its project folder when it is created. A conversation with no folder cannot launch workers. `list_closed_conversations` and `read_closed_conversation` can show the closed conversations of all folders, each with its folder. Over the HTTP bridge, they show only the closed conversations of the bridge's own folder. [Tools](tools.md)
 
 ## Get independent proposals
 

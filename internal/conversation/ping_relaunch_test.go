@@ -158,7 +158,7 @@ func TestRelaunchRevivesEndedPluginSlotAndKeepsOpenTasks(t *testing.T) {
 
 	created, err := handler.Member(ctx, &wire.Create{
 		Workspace: workspace, Brief: "Relaunch test", Initiator: "Lead",
-		Invitees: []wire.Slot{{Name: "Worker"}},
+		Invitees: []wire.Slot{{Name: "Worker"}}, Directory: &checkout,
 	}, now)
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestRelaunchRevivesEndedPluginSlotAndKeepsOpenTasks(t *testing.T) {
 
 	// Initial plugin launch of Worker.
 	firstLaunch, err := handler.Member(ctx, &wire.Launch{
-		Workspace: workspace, Token: leadToken, Name: "Worker", Plugin: "glm", Directory: checkout,
+		Workspace: workspace, Token: leadToken, Name: "Worker", Plugin: "glm",
 	}, now)
 	if err != nil || len(runs.dispatched) != 1 {
 		t.Fatalf("initial launch err=%v, dispatched=%d", err, len(runs.dispatched))
@@ -178,7 +178,7 @@ func TestRelaunchRevivesEndedPluginSlotAndKeepsOpenTasks(t *testing.T) {
 
 	// Relaunch while still queued/active is refused.
 	if _, err := handler.Member(ctx, &wire.Launch{
-		Workspace: workspace, Token: leadToken, Name: "Worker", Plugin: "glm", Directory: checkout, Relaunch: true,
+		Workspace: workspace, Token: leadToken, Name: "Worker", Plugin: "glm", Relaunch: true,
 	}, now); err == nil || err.Error() != "Fresh run is still active: Worker" {
 		t.Fatalf("active relaunch got %v", err)
 	}
@@ -278,7 +278,7 @@ func TestRelaunchRefusesUnknownStateAndLiveManualChat(t *testing.T) {
 
 	created, err := handler.Member(ctx, &wire.Create{
 		Workspace: workspace, Brief: "Guard test", Initiator: "Lead",
-		Invitees: []wire.Slot{{Name: "Manual"}, {Name: "Fresh"}},
+		Invitees: []wire.Slot{{Name: "Manual"}, {Name: "Fresh"}}, Directory: &checkout,
 	}, now)
 	if err != nil {
 		t.Fatal(err)
@@ -292,14 +292,14 @@ func TestRelaunchRefusesUnknownStateAndLiveManualChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := handler.Member(ctx, &wire.Launch{
-		Workspace: workspace, Token: leadToken, Name: "Manual", Plugin: "glm", Directory: checkout, Relaunch: true,
+		Workspace: workspace, Token: leadToken, Name: "Manual", Plugin: "glm", Relaunch: true,
 	}, now); err == nil || err.Error() != "Participant Manual has no ended fresh run; use reinvite to replace a live chat" {
 		t.Fatalf("relaunch of live manual chat got %v", err)
 	}
 
 	// Fresh launches, then enters uncertain unknown state; relaunch must refuse.
 	launched, err := handler.Member(ctx, &wire.Launch{
-		Workspace: workspace, Token: leadToken, Name: "Fresh", Plugin: "glm", Directory: checkout,
+		Workspace: workspace, Token: leadToken, Name: "Fresh", Plugin: "glm",
 	}, now)
 	if err != nil {
 		t.Fatal(err)
@@ -315,7 +315,7 @@ func TestRelaunchRefusesUnknownStateAndLiveManualChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := handler.Member(ctx, &wire.Launch{
-		Workspace: workspace, Token: leadToken, Name: "Fresh", Plugin: "glm", Directory: checkout, Relaunch: true,
+		Workspace: workspace, Token: leadToken, Name: "Fresh", Plugin: "glm", Relaunch: true,
 	}, now); err == nil || err.Error() != "Fresh run state is unknown for Fresh. Check the provider before launching a replacement" {
 		t.Fatalf("relaunch of unknown state got %v", err)
 	}

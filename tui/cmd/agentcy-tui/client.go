@@ -71,10 +71,12 @@ type CoreInfo struct {
 // PluginsRequest lists configured plugins. It takes no fields besides the envelope.
 type PluginsRequest struct{}
 
-// ListRequest lists the active or archived conversations of a checkout's workspace.
+// ListRequest lists the active or archived conversations of a checkout's folder, or of
+// every folder when All is set.
 type ListRequest struct {
 	Directory string `json:"directory"`
 	Archived  bool   `json:"archived,omitempty"`
+	All       bool   `json:"all,omitempty"`
 }
 
 // ShowRequest reads status, the brief and one transcript page: forward after a cursor,
@@ -204,10 +206,12 @@ type RenameRequest struct {
 	Title        *string `json:"title"`
 }
 
-// SearchRequest finds words in every brief and published message of the workspace.
+// SearchRequest finds words in every brief and published message of the checkout's folder,
+// or of every folder when All is set.
 type SearchRequest struct {
 	Directory string `json:"directory"`
 	Query     string `json:"query"`
+	All       bool   `json:"all,omitempty"`
 }
 
 // SetMemberBudgetRequest binds a model name and/or starting token budget to one participant.
@@ -237,10 +241,12 @@ type PluginList struct {
 	Plugins []PluginSummary `json:"plugins"`
 }
 
-// ConversationSummary summarizes one conversation for the list screen.
+// ConversationSummary summarizes one conversation for the list screen. Directory is the
+// conversation's project folder, or "" when it has none or the core is older.
 type ConversationSummary struct {
 	Conversation string `json:"conversation"`
 	Title        string `json:"title"`
+	Directory    string `json:"directory,omitempty"`
 	Open         bool   `json:"open"`
 	Created      *int64 `json:"created"`
 	Members      int    `json:"members"`
@@ -365,10 +371,12 @@ type TranscriptMessage struct {
 	ReplyTo *int64 `json:"reply_to,omitempty"`
 }
 
-// ConversationView holds the title, brief, status and one transcript page.
+// ConversationView holds the title, brief, status and one transcript page. Directory is the
+// conversation's project folder, or "" when it has none or the core is older.
 type ConversationView struct {
 	Conversation  string              `json:"conversation"`
 	Title         string              `json:"title"`
+	Directory     string              `json:"directory,omitempty"`
 	Brief         string              `json:"brief"`
 	Created       *int64              `json:"created"`
 	Archived      bool                `json:"archived"`
@@ -454,10 +462,12 @@ type RenamedConversation struct {
 	Title string `json:"title"`
 }
 
-// SearchHit locates one match. A match in the brief has no message ID or author.
+// SearchHit locates one match. A match in the brief has no message ID or author. Directory
+// is the conversation's project folder, or "" when it has none or the core is older.
 type SearchHit struct {
 	Conversation string  `json:"conversation"`
 	Title        string  `json:"title"`
+	Directory    string  `json:"directory,omitempty"`
 	Archived     bool    `json:"archived"`
 	MessageID    *int64  `json:"message_id"`
 	Author       *string `json:"author"`
@@ -613,7 +623,7 @@ func (c *Client) Rename(request RenameRequest) (RenamedConversation, error) {
 	return result, err
 }
 
-// Search finds words in the workspace's briefs and messages.
+// Search finds words in the briefs and messages of one folder or of every folder.
 func (c *Client) Search(request SearchRequest) (SearchResults, error) {
 	var result SearchResults
 	err := c.call("operator_search", request, &result)

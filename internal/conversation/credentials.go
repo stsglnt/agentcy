@@ -74,13 +74,12 @@ func newJoinCode(workspace string, now int64) joinCode {
 	return joinCode{code: code, hash: hash, expires: now + inviteLifetimeSeconds}
 }
 
-// codeTagMatches reports whether a code is untagged (false, false) or tagged, and then
-// whether its tag belongs to workspace.
-func codeTagMatches(code, workspace string) (tagged bool, matches bool) {
+// codeTagMatches reports whether a code is tagged and its tag belongs to workspace.
+func codeTagMatches(code, workspace string) bool {
 	parts := joinCodePattern.FindStringSubmatch(code)
 	if parts == nil {
-		return false, false
+		return false
 	}
 	expected := joinWorkspaceTag(workspace, parts[1])
-	return true, subtle.ConstantTimeCompare([]byte(parts[2]), []byte(expected)) == 1
+	return subtle.ConstantTimeCompare([]byte(parts[2]), []byte(expected)) == 1
 }
