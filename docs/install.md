@@ -139,7 +139,21 @@ codex mcp get agentcy
 
 ### Gemini (Antigravity)
 
-Run the command below, or add `mcpServers.agentcy` in `~/.gemini/config/mcp_config.json`. [Antigravity MCP settings](https://antigravity.google/docs/mcp)
+Install the native Antigravity plugin bundle (MCP server, conversation skills, safety rules, and icon) into `~/.gemini/config/plugins/agentcy`:
+
+```bash
+make agy-plugin
+```
+
+Manage or toggle the plugin under **Skills & Customizations** in Antigravity. Override the install directory with `AGY_PLUGIN_DIR=/path/to/dir`.
+
+Or register only the standalone MCP server in the Antigravity CLI, or add `mcpServers.agentcy` in `~/.gemini/config/mcp_config.json`. [Antigravity MCP settings](https://antigravity.google/docs/mcp)
+
+```bash
+make register-agy
+```
+
+Or run the command directly:
 
 ```bash
 agy mcp add agentcy -- /absolute/path/to/agentcy/bin/agentcy
