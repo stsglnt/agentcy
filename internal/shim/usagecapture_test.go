@@ -3,6 +3,7 @@ package shim
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -257,6 +258,45 @@ func TestUsageCaptureReadsTheCodexSessionFromTheCallMeta(t *testing.T) {
 	report := core.requests[0].(*wire.ReportUsage)
 	if report.InputTokens != 40 || report.CacheReadTokens != 60 || report.OutputTokens != 9 || !strings.HasPrefix(*report.Session, "codex-") {
 		t.Errorf("the Codex report is wrong: %+v", report)
+	}
+}
+
+// A ZCode session is found through the request context in the meta of the tool call, and
+// its usage comes from the database that ZCode keeps for it.
+func TestUsageCaptureReadsTheZcodeSessionFromTheCallMeta(t *testing.T) {
+	directory := t.TempDir()
+	database := filepath.Join(directory, "cli", "db", "db.sqlite")
+	if err := os.MkdirAll(filepath.Dir(database), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := sql.Open("sqlite", "file:"+database+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	if _, err := writer.Exec("CREATE TABLE model_usage (session_id text, input_tokens integer, output_tokens integer, " +
+		"cache_creation_input_tokens integer, cache_read_input_tokens integer)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Exec("INSERT INTO model_usage VALUES (?, 1000, 9, 0, 600)", "sess_"+captureSession); err != nil {
+		t.Fatal(err)
+	}
+	core := &fakeCore{}
+	capture := newUsageCapture(testWorkspace, core, []string{"ZCODE_STORAGE_DIR=" + directory}, false)
+	capture.start = func(work func()) { work() }
+	request := &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{
+		Meta: mcp.Meta{"com.zcode/request-context": map[string]any{"session_id": "sess_" + captureSession}},
+	}}
+	capture.touch(request, captureToken)
+	if len(core.requests) != 1 {
+		t.Fatalf("the core received %d reports, want 1", len(core.requests))
+	}
+	report := core.requests[0].(*wire.ReportUsage)
+	if report.InputTokens != 400 || report.CacheReadTokens != 600 || report.OutputTokens != 9 || !strings.HasPrefix(*report.Session, "zcode-") {
+		t.Errorf("the ZCode report is wrong: %+v", report)
+	}
+	if report.FiveHourUsedPercent != nil || report.WeeklyUsedPercent != nil {
+		t.Errorf("the ZCode report carries windows: %+v", report)
 	}
 }
 

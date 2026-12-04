@@ -27,10 +27,12 @@ WORKSPACE_PATH = $(abspath $(WORKSPACE))
 # The local port of the HTTP bridge and the host name of the tunnel that forwards to it.
 HTTP_PORT ?= 8765
 PUBLIC_HOST ?=
+# Where `make agy-plugin` installs the native Antigravity plugin bundle.
+AGY_PLUGIN_DIR ?= $(HOME)/.gemini/config/plugins/agentcy
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-release agentcy tui build stop-core release-files checksums release mcpb icon \
-	register-claude register-codex register-cursor ui desktop-entry http check-workspace check-bridge
+.PHONY: help setup setup-release agentcy tui build stop-core release-files checksums release mcpb agy-plugin icon \
+	register-claude register-codex register-cursor register-agy register-zcode ui desktop-entry http check-workspace check-bridge
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
@@ -136,8 +138,17 @@ register-claude: check-bridge ## Register the server in Claude Code for all proj
 register-codex: check-bridge ## Register the server in Codex
 	codex mcp add agentcy -- "$(BRIDGE)"
 
+register-agy: check-bridge ## Register the server in Antigravity CLI
+	agy mcp add agentcy -- "$(BRIDGE)"
+
+agy-plugin: check-bridge ## Install the native Antigravity plugin bundle (MCP server, skills, rules, icon)
+	@sh scripts/install-agy-plugin.sh "$(CURDIR)" "$(BRIDGE)" "$(VERSION)" "$(AGY_PLUGIN_DIR)"
+
 register-cursor: check-bridge ## Register the server and usage hook in Cursor (WORKSPACE defaults to this folder)
 	$(if $(WORKSPACE),cd "$(WORKSPACE_PATH)" && )"$(BRIDGE)" register-cursor
+
+register-zcode: check-bridge ## Register the server in Z.ai ZCode, replacing a stale agentcy entry
+	"$(BRIDGE)" register-zcode "$(BRIDGE)"
 
 ui: check-bridge ## Open the terminal UI in WORKSPACE (default: the current folder)
 	$(if $(WORKSPACE),cd "$(WORKSPACE_PATH)" && )"$(BRIDGE)" ui

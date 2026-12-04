@@ -139,7 +139,21 @@ codex mcp get agentcy
 
 ### Gemini (Antigravity)
 
-Run the command below, or add `mcpServers.agentcy` in `~/.gemini/config/mcp_config.json`. [Antigravity MCP settings](https://antigravity.google/docs/mcp)
+Install the native Antigravity plugin bundle (MCP server, conversation skills, safety rules, and icon) into `~/.gemini/config/plugins/agentcy`:
+
+```bash
+make agy-plugin
+```
+
+Manage or toggle the plugin under **Skills & Customizations** in Antigravity. Override the install directory with `AGY_PLUGIN_DIR=/path/to/dir`.
+
+Or register only the standalone MCP server in the Antigravity CLI, or add `mcpServers.agentcy` in `~/.gemini/config/mcp_config.json`. [Antigravity MCP settings](https://antigravity.google/docs/mcp)
+
+```bash
+make register-agy
+```
+
+Or run the command directly:
 
 ```bash
 agy mcp add agentcy -- /absolute/path/to/agentcy/bin/agentcy
@@ -171,7 +185,31 @@ opencode mcp list
 
 ### Z.ai ZCode
 
-Open Settings > MCP Servers and add a user-scoped stdio server. ZCode also reads `mcp.servers` in `~/.zcode/cli/config.json`. [ZCode MCP settings](https://zcode.z.ai/en/docs/mcp-services)
+Run this in the clone. ZCode has no `mcp add` command, so the target writes the server entry into `~/.zcode/cli/config.json` for you. [ZCode MCP settings](https://zcode.z.ai/en/docs/mcp-services)
+
+```bash
+make register-zcode
+```
+
+The target adds the entry below and leaves every other setting in the file as it is. Run it again after you move the clone or upgrade from a Python version. It replaces an old `agentcy` entry, also one that still passes `--workspace`. It refuses to replace an entry that connects over HTTP, because such an entry can hold its own token. Edit that entry by hand.
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "agentcy": {
+        "type": "stdio",
+        "command": "/absolute/path/to/agentcy/bin/agentcy",
+        "args": []
+      }
+    }
+  }
+}
+```
+
+Or add the same server as a user-scoped stdio server under Settings > MCP Servers. ZCode needs the absolute path of `bin/agentcy`, and it drops a server whose entry has a key it does not know. With `ZCODE_STORAGE_DIR` set, the configuration is `<directory>/cli/config.json` instead.
+
+Then open a new ZCode session to connect. ZCode starts the server in the folder of the session, which is the project folder of the conversations that the chat creates. Sessions in linked worktrees of one repository share one store. See [Use Z.ai ZCode](using-the-bridge.md#use-zai-zcode).
 
 ### Cursor
 

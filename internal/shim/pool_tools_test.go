@@ -1,9 +1,12 @@
 package shim
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/witseko/agentcy/internal/wire"
 	"github.com/witseko/agentcy/protocol"
@@ -195,6 +198,82 @@ func additionTools(t *testing.T, additions []byte) map[string]wire.Value {
 		tools[textField(entry, "name")] = properties
 	}
 	return tools
+}
+
+// read_messages waits up to wire.MaxWaitSeconds, and the shim gives up 10 seconds later.
+// Its timeout hint covers that time, so a host that times out tool calls early, such as
+// ZCode after 30 seconds, lets a waiting read finish. No other tool carries metadata.
+func TestOnlyReadMessagesCarriesATimeoutHint(t *testing.T) {
+	need := int64(wire.MaxWaitSeconds+10) * 1000
+	for _, additions := range [][]byte{protocol.MCPToolsAdditions, protocol.FreshWorkerToolsAdditions} {
+		metas := resultMember(t, string(additions), "meta")
+		if keys := metas.Keys(); !slices.Equal(keys, []string{"read_messages"}) {
+			t.Errorf("metadata names %v, want only read_messages", keys)
+		}
+		meta, _ := metas.Get("read_messages")
+		if keys := meta.Keys(); !slices.Equal(keys, []string{"timeoutMs"}) {
+			t.Errorf("read_messages metadata has %v, want only timeoutMs", keys)
+		}
+		if hint, ok := schemaMember(meta, "timeoutMs").IntOf(); !ok || hint < need {
+			t.Errorf("read_messages hints %d ms, and a waiting read can take %d ms", hint, need)
+		}
+	}
+}
+
+// Every server serves the hint on read_messages, first as the SDK writes it, and metadata
+// on no other tool.
+func TestServedToolsHintTheWaitingRead(t *testing.T) {
+	fresh, err := NewFreshWorkerServer(testWorkspace, "join-code", &fakeCore{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	servers := map[string]struct {
+		server *mcp.Server
+		modern bool
+	}{
+		"modern": {newTestServer(t, &fakeCore{}), true},
+		"legacy": {newTestServer(t, &fakeCore{}), false},
+		"fresh":  {fresh, false},
+	}
+	for name, entry := range servers {
+		client := connectRaw(t, entry.server, entry.modern, `{}`)
+		result, rpcError := client.call("tools/list", `{}`)
+		if rpcError != nil {
+			t.Fatal(rpcError)
+		}
+		for _, tool := range resultMember(t, result, "tools").Items {
+			meta, found := tool.Get("_meta")
+			toolName := textField(tool, "name")
+			if toolName != "read_messages" {
+				if found {
+					t.Errorf("%s: %s carries metadata %s", name, toolName, meta.Compact())
+				}
+				continue
+			}
+			if hint, ok := schemaMember(meta, "timeoutMs").IntOf(); !found || tool.Keys()[0] != "_meta" || !ok || hint < int64(wire.MaxWaitSeconds)*1000 {
+				t.Errorf("%s: read_messages is %s", name, tool.Compact()[:min(len(tool.Compact()), 60)])
+			}
+		}
+	}
+}
+
+// The additions name a recorded tool when they describe it, give it metadata, or add a
+// property to it, and the metadata is an object.
+func TestAdditionsMustNameARecordedToolWithObjectMetadata(t *testing.T) {
+	golden := protocol.MCPTools
+	for name, additions := range map[string]string{
+		"unknown described":   `{"descriptions":{"nope":"d"}}`,
+		"unknown metadata":    `{"meta":{"nope":{"timeoutMs":1}}}`,
+		"metadata not object": `{"meta":{"read_messages":60000}}`,
+		"unknown property":    `{"addedProperties":{"nope":{"x":{}}}}`,
+	} {
+		if _, err := eraTools(golden, []byte(additions)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := eraTools(golden, []byte(`{"meta":{"read_messages":{"timeoutMs":60000}}}`)); err != nil {
+		t.Errorf("valid metadata: %v", err)
+	}
 }
 
 // schemaMember follows a dotted path of object keys and list indexes from value.

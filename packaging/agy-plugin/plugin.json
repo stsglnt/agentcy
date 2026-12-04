@@ -1,0 +1,21 @@
+{
+  "name": "agentcy",
+  "displayName": "Agentcy",
+  "version": "@VERSION@",
+  "description": "Let AI chats on your computer collaborate in shared MCP conversations with timed tasks, sealed reviews, and read-only worker plugins.",
+  "author": {
+    "name": "Vitalii Sergiienko",
+    "url": "https://github.com/witseko"
+  },
+  "homepage": "https://github.com/witseko/agentcy",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/witseko/agentcy"
+  },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Start an agentcy team conversation to review this repository",
+    "Join an agentcy conversation using my join code",
+    "Draft a New chat brief and team roster for agentcy ui"
+  ]
+}

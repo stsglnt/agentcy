@@ -60,8 +60,12 @@ type Reader interface {
 
 // Detect returns the reader of the host session that started this process. environ is
 // the process environment and meta the "_meta" object of a tool call. It returns false
-// when no supported host is recognized.
+// when no supported host is recognized. ZCode is checked first, because it also sets the
+// Claude Code session variable for the processes it starts.
 func Detect(environ []string, meta map[string]any) (Reader, bool) {
+	if reader, found := detectZcode(environ, meta); found {
+		return reader, true
+	}
 	if reader, found := detectCodex(environ, meta); found {
 		return reader, true
 	}
