@@ -1,6 +1,7 @@
 package shim
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -21,33 +22,83 @@ func withoutToken(bindings []wire.Argument) []wire.Argument {
 	})
 }
 
-// addGoldenTools applies description updates and adds properties and tools to a recorded
-// tools/list result. Both eras get the same updates.
+// addGoldenTools applies description and _meta updates and adds properties and tools to a
+// recorded tools/list result. Both eras get the same updates.
 func addGoldenTools(entries []wire.Value, additive []byte) ([]wire.Value, error) {
 	document, err := wire.Parse(additive)
 	if err != nil {
 		return nil, err
 	}
+	if err := errors.Join(updateDescriptions(entries, document), updateMetadata(entries, document), addProperties(entries, document)); err != nil {
+		return nil, err
+	}
+	tools, _ := document.Get("tools")
+	return append(entries, tools.Items...), nil
+}
+
+// toolIndex returns the position of the tool named name in entries, or -1.
+func toolIndex(entries []wire.Value, name string) int {
+	return slices.IndexFunc(entries, func(entry wire.Value) bool { return textField(entry, "name") == name })
+}
+
+// updateDescriptions replaces the description of each tool that the additions describe.
+func updateDescriptions(entries []wire.Value, document wire.Value) error {
 	descriptions, _ := document.Get("descriptions")
 	for _, name := range descriptions.Keys() {
-		index := slices.IndexFunc(entries, func(entry wire.Value) bool { return textField(entry, "name") == name })
+		index := toolIndex(entries, name)
 		if index < 0 {
-			return nil, fmt.Errorf("updated description names the unknown tool %q", name)
+			return fmt.Errorf("updated description names the unknown tool %q", name)
 		}
 		description, _ := descriptions.Get(name)
 		entries[index].Set("description", description)
 	}
+	return nil
+}
+
+// updateMetadata sets the _meta of each tool that the additions give metadata to.
+func updateMetadata(entries []wire.Value, document wire.Value) error {
+	metas, _ := document.Get("meta")
+	for _, name := range metas.Keys() {
+		index := toolIndex(entries, name)
+		meta, _ := metas.Get(name)
+		if index < 0 {
+			return fmt.Errorf("tool metadata names the unknown tool %q", name)
+		}
+		if meta.Kind != wire.Object {
+			return fmt.Errorf("the metadata of tool %q is not an object", name)
+		}
+		entries[index] = withMetaFirst(entries[index], meta)
+	}
+	return nil
+}
+
+// withMetaFirst returns entry with _meta as its first member and its other members in
+// their order. The SDK writes the _meta of a tool first, so the recorded list keeps
+// matching what the server serves.
+func withMetaFirst(entry, meta wire.Value) wire.Value {
+	updated := wire.NewObject()
+	updated.Set("_meta", meta.Copy())
+	for _, key := range entry.Keys() {
+		if key != "_meta" {
+			member, _ := entry.Get(key)
+			updated.Set(key, member)
+		}
+	}
+	return updated
+}
+
+// addProperties appends the added properties of each tool to its input schema.
+func addProperties(entries []wire.Value, document wire.Value) error {
 	added, _ := document.Get("addedProperties")
 	for _, name := range added.Keys() {
-		index := slices.IndexFunc(entries, func(entry wire.Value) bool { return textField(entry, "name") == name })
+		index := toolIndex(entries, name)
 		if index < 0 {
-			return nil, fmt.Errorf("additive properties name the unknown tool %q", name)
+			return fmt.Errorf("additive properties name the unknown tool %q", name)
 		}
 		properties, _ := added.Get(name)
 		appendSchemaProperties(entries[index], properties)
 	}
-	tools, _ := document.Get("tools")
-	return append(entries, tools.Items...), nil
+	return nil
 }
 
 // appendSchemaProperties appends the members of properties to entry.inputSchema.properties

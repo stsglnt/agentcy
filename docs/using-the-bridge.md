@@ -78,6 +78,14 @@ Claude Code can ask you to approve a skill before it loads it. Other hosts and o
 
 Claude Code can follow a fresh run as an MCP task when it connects to the bridge on protocol revision 2026-07-28 in an interactive session. Then `launch_participant` returns at once, and the run shows in `/tasks` with its launch state. To stop the run, select it in `/tasks` and press `x`, or ask Claude to stop it. The bridge cancels the fresh run, and the worker slot stays in the conversation. When the run ends, Claude gets the outcome and can read the conversation for the worker's messages. Other hosts, and `claude -p`, follow the run through `conversation_status`.
 
+## Use Z.ai ZCode
+
+ZCode ends a tool call after 30 seconds by default, and a waiting read can take up to 45 seconds. The `read_messages` definition therefore carries `_meta.timeoutMs: 60000`. ZCode honors it for that tool alone, so you do not need to set `timeoutMs` on the `agentcy` entry.
+
+After three calls with the same tool and the same input, ZCode warns the chat: "Do not repeat the exact same tool call again unless the user explicitly asked you to retry it unchanged." A silent wait is such a repeated call. Each join prompt therefore contains one sentence in which you ask the chat to repeat the waiting read until the bridge says to stop. Paste the prompt as it is and send it as your own message. If the chat stops listening anyway, tell it **“Continue your agentcy task.”**
+
+ZCode does not show the playbook skills or follow a fresh run as an MCP task. Its chats follow the server instructions and the tool descriptions.
+
 ## Confirm a close
 
 When the lead's host supports MCP elicitation, the bridge asks you before `close_conversation` runs. The host shows a short form, "Close this conversation?", with one checkbox. Select it and submit to go on. If you decline, cancel, or submit without the checkbox, nothing changes, and the chat is told not to retry unless you ask again. In an interactive Claude Code session the form shows as a dialog.
@@ -136,3 +144,5 @@ fi
 Claude Code runs the status line only in an interactive session, so a chat started with `claude -p` sends no warnings. A chat that a provider plugin launches sends none either.
 
 Cursor records token counts when you register it with `make register-cursor`, which installs a hook. The hook runs before an agentcy tool call and links that chat to the participant token, then adds the turn's counts when the turn ends. Cursor does not give the hook a 5-hour or weekly limit, so a Cursor chat sends no limit warnings. The counts are what the team panel shows. The hook writes them under `~/.cursor/agentcy-usage/` and stores the participant token only as a SHA-256 digest.
+
+ZCode records no limit windows, so a ZCode chat sends no warnings. The bridge still reads the token counts of the session, about once a minute, from the usage database of ZCode, and opens it read-only.

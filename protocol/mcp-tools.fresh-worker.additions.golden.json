@@ -1,4 +1,9 @@
 {
+  "meta": {
+    "read_messages": {
+      "timeoutMs": 60000
+    }
+  },
   "addedProperties": {
     "post_message": {
       "supersedes": {
