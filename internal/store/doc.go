@@ -3,7 +3,7 @@
 // setup in its tokens/ledger.py, and holds no conversation logic.
 //
 // A Registry opens the stores of one data directory: Registry.Open returns the store of
-// a workspace key from the stores subdirectory, creates it at schema version 22 when
+// a workspace key from the stores subdirectory, creates it at schema version 23 when
 // the file is missing and migrates a version 19, 20 or 21 store forward, and Registry.OpenLedger returns the token ledger. The
 // daemon creates one Registry and passes it to every part that opens stores. Each store has two connection pools: Write runs a function in a
 // BEGIN IMMEDIATE transaction under the store's one write mutex, and Read runs a function

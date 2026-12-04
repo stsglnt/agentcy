@@ -21,10 +21,10 @@ const (
 FROM message JOIN participant ON message.author = participant.id LEFT OUTER JOIN participant AS recipient ON message.recipient = recipient.id LEFT OUTER JOIN message AS blocker_task ON message.kind = ? AND blocker_task.id = message.reply_to AND blocker_task.room = message.room AND blocker_task.kind = ? 
 WHERE `
 	unreadCondition = `message.room = ? AND message.id > ?`
-	othersCondition = ` AND (message.author != ? OR message.kind IN (?, ?))`
+	othersCondition = ` AND (message.author != ? OR message.kind IN (?, ?) OR message.id <= ?)`
 	// isolatedWorkerCatchUpFilter shows a non-leader worker in an isolated room its own
 	// messages and the ones that wake it; isolatedWorkerReadFilter only the latter.
-	isolatedWorkerCatchUpFilter = ` AND (message.author = ? OR ` + isolatedWake + `)`
+	isolatedWorkerCatchUpFilter = ` AND ((message.author = ? AND message.id <= ?) OR ` + isolatedWake + `)`
 	isolatedWorkerReadFilter    = ` AND ` + isolatedWake
 	readOrder                   = ` ORDER BY message.id
  LIMIT ? OFFSET ?`
@@ -46,12 +46,16 @@ func messageFilter(member *participant, after int64, catchUp bool, scope readSco
 	arguments := []any{member.Room, after}
 	if !catchUp {
 		condition += othersCondition
-		arguments = append(arguments, member.ID, eventKind, kindProposal)
+		arguments = append(arguments, member.ID, eventKind, kindProposal, member.CatchUpThrough)
 	}
 	if scope.isolated && !canManage(member.Role) {
-		if catchUp {
+		if catchUp || after < member.CatchUpThrough {
+			through := member.CatchUpThrough
+			if catchUp {
+				through = wire.MessageRange.Maximum
+			}
 			condition += isolatedWorkerCatchUpFilter
-			arguments = append(arguments, member.ID)
+			arguments = append(arguments, member.ID, through)
 		} else {
 			condition += isolatedWorkerReadFilter
 		}
@@ -217,6 +221,9 @@ func recordReadUsage(ctx context.Context, scope writeScope, member *participant,
 
 // read is a member read that records the usage of the page it returns in scope's store.
 func read(ctx context.Context, scope writeScope, member *participant, request *wire.Read) (wire.Value, error) {
+	if request.TaskID != nil {
+		return readAssignedTask(ctx, scope, member, *request.TaskID)
+	}
 	page, bodies, err := readPage(ctx, scope.tx, member, request.After)
 	if err != nil {
 		return wire.Value{}, err

@@ -184,6 +184,17 @@ func TestMemberExportTranscriptOnlyOnRequest(t *testing.T) {
 	if _, found := without[export.TranscriptPath]; found {
 		t.Error("the export has a transcript without include_transcript")
 	}
+	citation := "urn:agentcy:conversation:" + room.room + ":message:"
+	foundCitation := false
+	for path, content := range without {
+		foundCitation = foundCitation || strings.Contains(content, citation)
+		if strings.Contains(content, export.TranscriptPath) {
+			t.Errorf("%s links to the omitted transcript", path)
+		}
+	}
+	if !foundCitation {
+		t.Error("the export lost the message reference")
+	}
 	with, err := room.export(&room.lead, room.room, true)
 	if err != nil {
 		t.Fatal(err)

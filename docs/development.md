@@ -151,7 +151,7 @@ Versions before the Go core ran a Python core. The Go core gives the same respon
 
 - **Fresh runs.** The assignment worker inspects a running fresh run every 5 seconds, not every second. A state change shows up to 5 seconds later. A stop or a cancel stays immediate.
 - **SIGTERM.** The Go core stops cleanly: it stops accepting, ends waiting reads, gives running requests 5 seconds, removes the socket, and closes the stores.
-- **Store versions.** The Go core keeps its stores in `stores/` in the data directory, at schema version 22, and migrates a version 19, 20 or 21 store there forward when it opens it. It answers `Unsupported bridge database version` for a store at any other version and logs the fix to `core.log`. It never reads the files that earlier versions wrote in the data directory itself, so their conversations do not show up (see [Upgrade from a Python version](upgrade-from-python.md)).
+- **Store versions.** The Go core keeps its stores in `stores/` in the data directory, at schema version 23, and migrates a version 19 through 22 store there forward when it opens it. It answers `Unsupported bridge database version` for a store at any other version and logs the fix to `core.log`. It never reads the files that earlier versions wrote in the data directory itself, so their conversations do not show up (see [Upgrade from a Python version](upgrade-from-python.md)).
 - **`listen`.** The Go core adds the member action `listen`, one exchange for a waiting read and its status (see the [protocol](../protocol/README.md#go-core-only-listen)).
 
 ## Release binaries

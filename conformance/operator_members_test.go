@@ -150,8 +150,8 @@ func TestCuratedConcepts(t *testing.T) {
 	s.member("a reserved path is refused", "write_concept", reserved)
 	s.member("Alpha lists the concepts", "list_concepts", fields{"token": alpha})
 	s.operator("the human lists the concepts", "operator_concepts", fields{"conversation": conversation})
-	s.operator("the human verifies the concept", "operator_verify_concept", fields{"conversation": conversation, "path": "decisions/retry"})
-	s.operator("an unknown concept", "operator_verify_concept", fields{"conversation": conversation, "path": "decisions/missing"})
+	s.operator("the human verifies the concept", "operator_verify_concept", fields{"conversation": conversation, "path": "decisions/retry", "revision": 1})
+	s.operator("an unknown concept", "operator_verify_concept", fields{"conversation": conversation, "path": "decisions/missing", "revision": 1})
 	s.member("the lead lists a verified concept", "list_concepts", fields{"token": lead})
 	s.operator("export with the curated concept", "operator_export", fields{"conversation": conversation})
 }

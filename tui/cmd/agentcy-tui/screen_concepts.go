@@ -21,10 +21,11 @@ type conceptsState struct {
 	open         bool
 	conversation string
 	loaded       bool
-	items        []Concept
+	items        []ConceptSummary
 	selected     int
 	// detail shows the selected concept in full, scrolled down by scroll lines.
 	detail bool
+	shown  *Concept
 	scroll int
 	// confirming asks the user to confirm the verification of the selected concept.
 	confirming bool
@@ -36,7 +37,9 @@ type conceptsState struct {
 type (
 	conceptsMsg struct {
 		conversation string
+		path         string
 		list         ConceptList
+		concept      Concept
 		err          error
 	}
 	conceptVerifiedMsg struct {
@@ -54,7 +57,7 @@ func (m model) openConcepts() (tea.Model, tea.Cmd) {
 	}
 	m.concepts = conceptsState{open: true, conversation: m.chat.id}
 	m.chat.input.Blur()
-	return m, m.loadConcepts()
+	return m, m.loadConcepts("")
 }
 
 // closeConcepts dismisses the concepts window and returns keys to the chat.
@@ -64,22 +67,26 @@ func (m model) closeConcepts() (tea.Model, tea.Cmd) {
 }
 
 // loadConcepts lists the concepts of the window's chat in the background.
-func (m model) loadConcepts() tea.Cmd {
-	request := ConceptsRequest{Directory: m.directory, Conversation: m.concepts.conversation}
+func (m model) loadConcepts(path string) tea.Cmd {
+	request := ConceptsRequest{Directory: m.directory, Conversation: m.concepts.conversation, Path: path}
 	client := m.client
 	return func() tea.Msg {
+		if request.Path != "" {
+			concept, err := client.ConceptDetail(request)
+			return conceptsMsg{conversation: request.Conversation, path: request.Path, concept: concept, err: err}
+		}
 		list, err := client.Concepts(request)
 		return conceptsMsg{conversation: request.Conversation, list: list, err: err}
 	}
 }
 
 // verifyConcept records the human's review of one concept in the background.
-func (m model) verifyConcept(path string) tea.Cmd {
-	request := VerifyConceptRequest{Directory: m.directory, Conversation: m.concepts.conversation, Path: path}
+func (m model) verifyConcept(concept Concept) tea.Cmd {
+	request := VerifyConceptRequest{Directory: m.directory, Conversation: m.concepts.conversation, Path: concept.Path, Revision: concept.Revision}
 	client := m.client
 	return func() tea.Msg {
 		concept, err := client.VerifyConcept(request)
-		return conceptVerifiedMsg{conversation: request.Conversation, path: path, concept: concept, err: err}
+		return conceptVerifiedMsg{conversation: request.Conversation, path: request.Path, concept: concept, err: err}
 	}
 }
 
@@ -88,13 +95,24 @@ func (m model) onConcepts(msg conceptsMsg) model {
 	if !m.concepts.open || msg.conversation != m.concepts.conversation {
 		return m
 	}
+	if msg.path != "" {
+		if !m.concepts.detail || m.concepts.items[m.concepts.selected].Path != msg.path {
+			return m
+		}
+		if msg.err != nil {
+			m.concepts.detail = false
+			return m.fail(msg.err)
+		}
+		m.concepts.shown = &msg.concept
+		return m.succeed()
+	}
 	m.concepts.loaded = true
 	if msg.err != nil {
 		return m.fail(msg.err)
 	}
 	m.concepts.items = msg.list.Concepts
 	if len(m.concepts.items) == 0 {
-		m.concepts.confirming, m.concepts.detail = false, false
+		m.concepts.confirming, m.concepts.detail, m.concepts.shown = false, false, nil
 	}
 	m.concepts.selected = min(max(m.concepts.selected, 0), max(len(m.concepts.items)-1, 0))
 	return m.succeed()
@@ -102,16 +120,21 @@ func (m model) onConcepts(msg conceptsMsg) model {
 
 // onConceptVerified replaces the verified concept and confirms the verification.
 func (m model) onConceptVerified(msg conceptVerifiedMsg) model {
+	if !m.concepts.open || msg.conversation != m.concepts.conversation || msg.path != m.concepts.verifying {
+		return m
+	}
 	m.concepts.verifying = ""
 	if msg.err != nil {
 		return m.fail(msg.err)
 	}
-	if m.concepts.open && msg.conversation == m.concepts.conversation {
-		for index := range m.concepts.items {
-			if m.concepts.items[index].Path == msg.path {
-				m.concepts.items[index] = msg.concept
-			}
+	for index := range m.concepts.items {
+		if m.concepts.items[index].Path == msg.path {
+			m.concepts.items[index] = msg.concept.ConceptSummary
+			break
 		}
+	}
+	if m.concepts.shown != nil && m.concepts.shown.Path == msg.path {
+		m.concepts.shown = &msg.concept
 	}
 	return m.succeed().showSuccess("Concept verified: " + msg.path)
 }
@@ -121,34 +144,42 @@ func (m model) conceptsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	if m.concepts.confirming {
 		m.concepts.confirming = false
-		if key == "enter" && len(m.concepts.items) > 0 {
-			path := m.concepts.items[m.concepts.selected].Path
-			m.concepts.verifying = path
-			return m, m.verifyConcept(path)
+		if key == "enter" && m.concepts.shown != nil {
+			m.concepts.verifying = m.concepts.shown.Path
+			return m, m.verifyConcept(*m.concepts.shown)
 		}
 		return m, nil
 	}
 	switch key {
 	case "esc":
 		if m.concepts.detail {
-			m.concepts.detail = false
+			m.concepts.detail, m.concepts.shown = false, nil
 			return m, nil
 		}
 		return m.closeConcepts()
 	case "up", "k", "down", "j", "pgup", "pgdown":
 		m.moveConcepts(key)
 	case "enter":
-		if len(m.concepts.items) > 0 {
-			m.concepts.detail, m.concepts.scroll = true, 0
+		if !m.concepts.detail && len(m.concepts.items) > 0 {
+			return m.showConcept()
 		}
 	case "r":
-		return m, m.loadConcepts()
+		if m.concepts.detail {
+			return m.showConcept()
+		}
+		return m, m.loadConcepts("")
 	case "v":
-		if len(m.concepts.items) > 0 && m.concepts.verifying == "" {
+		if m.concepts.shown != nil && m.concepts.verifying == "" {
 			m.concepts.confirming = true
 		}
 	}
 	return m, nil
+}
+
+// showConcept reads the selected concept before the human can verify it.
+func (m model) showConcept() (model, tea.Cmd) {
+	m.concepts.detail, m.concepts.shown, m.concepts.scroll = true, nil, 0
+	return m, m.loadConcepts(m.concepts.items[m.concepts.selected].Path)
 }
 
 // moveConcepts moves the list selection, or scrolls the detail view, for a key.
@@ -184,7 +215,7 @@ func (m model) conceptsHelp() []hint {
 	case m.concepts.detail:
 		return []hint{{"↑↓", "scroll"}, {"v", "verify"}, {"r", "refresh"}, {"esc", "back"}}
 	}
-	return []hint{{"↑↓", "choose"}, {"⏎", "details"}, {"v", "verify"}, {"r", "refresh"}, {"esc", "close"}}
+	return []hint{{"↑↓", "choose"}, {"⏎", "details"}, {"r", "refresh"}, {"esc", "close"}}
 }
 
 // conceptsRows returns how many content rows the window shows above its footer.
@@ -215,7 +246,7 @@ func (m model) conceptsLines(width int) []string {
 		lines = append(lines, "", warnStyle.Render("Verifying "+cleanLine(m.concepts.verifying)+"."))
 	}
 	if m.concepts.confirming {
-		concept := m.concepts.items[m.concepts.selected]
+		concept := m.concepts.shown
 		lines = append(lines, "", warnStyle.Render("Verify and mark stable?"))
 		description := "Records your review of " + concept.Path + " now. A draft becomes stable; a deprecated concept stays deprecated. A later change of its text makes it unverified again."
 		for _, line := range wrapLines(description, width-4, "") {
@@ -274,10 +305,10 @@ func (m model) conceptRow(index int, newest bool, width int) string {
 
 // conceptDetailLines draws every field of the selected concept, wrapped to the window.
 func (m model) conceptDetailLines(width int) []string {
-	if len(m.concepts.items) == 0 {
-		return nil
+	if m.concepts.shown == nil {
+		return []string{dimStyle.Render("Loading concept.")}
 	}
-	concept := m.concepts.items[m.concepts.selected]
+	concept := *m.concepts.shown
 	inner := width - 4
 	var lines []string
 	add := func(style func(...string) string, text string, indent string) {
@@ -317,7 +348,11 @@ func (m model) conceptDetailLines(width int) []string {
 		lines = append(lines, dimStyle.Render("Not verified yet."))
 	}
 	for _, verification := range concept.Verifications {
-		add(textStyle.Render, cleanLine(verification.By)+" at "+conceptTime(verification.At), "")
+		text := cleanLine(verification.By) + " at " + conceptTime(verification.At)
+		if verification.Revision != concept.Revision {
+			text += " (previous revision)"
+		}
+		add(textStyle.Render, text, "")
 	}
 	return lines
 }

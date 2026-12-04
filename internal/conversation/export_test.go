@@ -136,4 +136,27 @@ func TestOperatorExportRefusesAReplyOverTheSocketLimit(t *testing.T) {
 	if !isRejection(err) || !strings.Contains(err.Error(), "operator reply limit") {
 		t.Fatalf("operator_export of a large conversation: err = %v, want the size rejection", err)
 	}
+	streamed, err := handler.Operator(context.Background(), &wire.OperatorExport{
+		ConversationHeader: wire.ConversationHeader{CheckoutHeader: wire.CheckoutHeader{Directory: checkout}, Conversation: room},
+		Stream:             true,
+	}, time.Unix(startUnix+2, 0))
+	if err != nil || len(streamed.Result.Compact()) <= wire.MaxResponseBytes {
+		t.Fatalf("streamed export did not return the full bundle: %v", err)
+	}
+}
+
+// TestExportUsesTheRecordedClose verifies that an ordinary lead note stays a note.
+func TestExportUsesTheRecordedClose(t *testing.T) {
+	room := newExportRoom(t, false)
+	mustMember(t, room.handler, &wire.Post{
+		Workspace: exportTestWorkspace, Token: room.lead, SubmissionID: "ordinary", Kind: "note", Body: "An ordinary update.",
+	}, startUnix+30)
+	mustMember(t, room.handler, &wire.Close{Workspace: exportTestWorkspace, Token: room.lead}, startUnix+86440)
+	files, err := room.export(&room.lead, room.room, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(files["conversation.md"], "An ordinary update.") || !strings.Contains(files["log.md"], time.Unix(startUnix+86440, 0).UTC().Format("2006-01-02")+"\n\n* **Closing**: Conversation closed.") {
+		t.Fatalf("unexpected exported outcome or close entry:\n%s\n%s", files["conversation.md"], files["log.md"])
+	}
 }

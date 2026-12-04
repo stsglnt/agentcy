@@ -44,6 +44,7 @@ type Operator interface {
 	Show(request ShowRequest) (ConversationView, error)
 	Tasks(request TasksRequest) (TaskList, error)
 	Concepts(request ConceptsRequest) (ConceptList, error)
+	ConceptDetail(request ConceptsRequest) (Concept, error)
 	VerifyConcept(request VerifyConceptRequest) (Concept, error)
 	Create(request CreateRequest) (CreatedConversation, error)
 	Invite(request InviteRequest) (JoinInvitation, error)
@@ -101,6 +102,7 @@ type TasksRequest struct {
 type ConceptsRequest struct {
 	Directory    string `json:"directory"`
 	Conversation string `json:"conversation"`
+	Path         string `json:"path,omitempty"`
 }
 
 // VerifyConceptRequest records the human review of one concept, which also makes it stable.
@@ -108,6 +110,7 @@ type VerifyConceptRequest struct {
 	Directory    string `json:"directory"`
 	Conversation string `json:"conversation"`
 	Path         string `json:"path"`
+	Revision     int64  `json:"revision"`
 }
 
 // CreateRequest creates a conversation in which every slot is an invitation.
@@ -325,34 +328,40 @@ type ConceptSource struct {
 
 // ConceptVerification records one human review of a concept.
 type ConceptVerification struct {
-	By string `json:"by"`
-	At int64  `json:"at"`
+	By       string `json:"by"`
+	At       int64  `json:"at"`
+	Revision int64  `json:"revision"`
 }
 
-// Concept is one curated note that an agent wrote to document the work. Every text field
-// is untrusted agent text.
+// ConceptSummary is the list row for a curated note. Its text is untrusted agent text.
+type ConceptSummary struct {
+	Path    string `json:"path"`
+	Type    string `json:"type"`
+	Title   string `json:"title"`
+	Status  string `json:"status"`
+	Trust   string `json:"trust"`
+	Updated int64  `json:"updated"`
+}
+
+// Concept is a curated note with its text, sources, and reviews.
 type Concept struct {
-	Path          string                `json:"path"`
-	Type          string                `json:"type"`
-	Title         string                `json:"title"`
+	ConceptSummary
 	Description   *string               `json:"description"`
 	Body          string                `json:"body"`
 	Tags          []string              `json:"tags"`
-	Status        string                `json:"status"`
 	SupersededBy  *string               `json:"superseded_by"`
 	Author        string                `json:"author"`
 	AuthorModel   *string               `json:"author_model"`
 	Generated     int64                 `json:"generated"`
-	Updated       int64                 `json:"updated"`
-	Trust         string                `json:"trust"`
+	Revision      int64                 `json:"revision"`
 	Sources       []ConceptSource       `json:"sources"`
 	Verifications []ConceptVerification `json:"verifications"`
 }
 
-// ConceptList holds the concepts of a conversation, sorted by path.
+// ConceptList holds the concept summaries of a conversation, sorted by path.
 type ConceptList struct {
-	Conversation string    `json:"conversation"`
-	Concepts     []Concept `json:"concepts"`
+	Conversation string           `json:"conversation"`
+	Concepts     []ConceptSummary `json:"concepts"`
 }
 
 // MemberUsage reports one member's token spend and remaining budget.
@@ -597,6 +606,20 @@ func (c *Client) Concepts(request ConceptsRequest) (ConceptList, error) {
 	var result ConceptList
 	err := c.call("operator_concepts", request, &result)
 	return result, err
+}
+
+// ConceptDetail reads the selected document by path.
+func (c *Client) ConceptDetail(request ConceptsRequest) (Concept, error) {
+	var result struct {
+		Concepts []Concept `json:"concepts"`
+	}
+	if err := c.call("operator_concepts", request, &result); err != nil {
+		return Concept{}, err
+	}
+	if len(result.Concepts) != 1 || result.Concepts[0].Path != request.Path {
+		return Concept{}, errors.New("Unknown concept")
+	}
+	return result.Concepts[0], nil
 }
 
 // VerifyConcept records the human review of one concept and returns the updated concept.

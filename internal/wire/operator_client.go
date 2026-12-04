@@ -180,7 +180,12 @@ func (client *OperatorClient) exchange(ctx context.Context, action, key string, 
 	if err := WriteLine(connection, line); err != nil {
 		return fmt.Errorf("sending the request failed: %w", err)
 	}
-	reply, err := ReadLine(connection, MaxResponseBytes)
+	var reply []byte
+	if export, ok := request.(ExportStreamRequest); action == "operator_export" && ok && export.Stream {
+		reply, err = readExportPayload(connection)
+	} else {
+		reply, err = ReadLine(connection, MaxResponseBytes)
+	}
 	if err != nil {
 		return fmt.Errorf("incomplete response from the core: %w", err)
 	}

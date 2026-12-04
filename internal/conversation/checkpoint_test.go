@@ -260,3 +260,63 @@ func TestCheckpointRejoinCodeIsSingleUse(t *testing.T) {
 		t.Errorf("second join err = %v, want the slot-taken refusal", err)
 	}
 }
+
+// TestCheckpointCatchUpIncludesOwnMessagesOnLaterPages verifies the live filter starts
+// at the join boundary, after messages sent by the previous session.
+func TestCheckpointCatchUpIncludesOwnMessagesOnLaterPages(t *testing.T) {
+	h := newCacheHarness(t, wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}}, "Worker")
+	h.postAs("Worker", wire.Post{Body: "State", Checkpoint: true})
+	for index := range pageSize {
+		h.postAs("Lead", wire.Post{Body: "Lead update " + string(rune('A'+index))})
+	}
+	old := h.postAs("Worker", wire.Post{Body: "Previous session note"})
+	joined := h.reinviteAndJoin("Worker")
+	new := h.postAs("Worker", wire.Post{Body: "Current session note"})
+	cursor, _ := field(joined, "cursor").IntOf()
+	result := h.member(&wire.Read{Workspace: h.workspace, Token: h.tokens["Worker"], After: cursor})
+	ids := messageIDs(result)
+	if !slices.Contains(ids, old) || slices.Contains(ids, new) {
+		t.Fatalf("catch-up returned %v, want %d and skip %d", ids, old, new)
+	}
+}
+
+// TestCheckpointSubmissionCannotChangeIntent verifies that a retry cannot promote a note.
+func TestCheckpointSubmissionCannotChangeIntent(t *testing.T) {
+	h := newCacheHarness(t, wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}}, "Worker")
+	post := &wire.Post{Workspace: h.workspace, Token: h.tokens["Worker"], SubmissionID: "original-note", Kind: "note", Body: "A normal note"}
+	h.member(post)
+	post.Checkpoint = true
+	_, err := h.handler.Member(h.ctx, post, time.Unix(h.now, 0))
+	if err == nil || err.Error() != submissionIDReused {
+		t.Fatalf("changed retry: %v", err)
+	}
+	status := h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens["Worker"]})
+	if _, found := checkpointOf(status, "Worker"); found {
+		t.Fatal("the retry installed a checkpoint")
+	}
+}
+
+// TestCheckpointJoinBoundsTheOffPageTaskPreview checks that a large backlog does not
+// expand the join reply to include the full task history.
+func TestCheckpointJoinBoundsTheOffPageTaskPreview(t *testing.T) {
+	h := newCacheHarness(t, wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}}, "Worker")
+	worker := "Worker"
+	var task int64
+	for index := range pageSize + 1 {
+		task = h.postAs("Lead", wire.Post{Kind: "task", Body: "Task " + string(rune('A'+index)), To: &worker, DueMinutes: int64Ptr(30)})
+	}
+	h.postAs("Worker", wire.Post{Body: "State", Checkpoint: true})
+	joined := h.reinviteAndJoin(worker)
+	if len(field(joined, "open_tasks").Items) != pageSize || !field(joined, "more_open_tasks").Truthy() {
+		t.Fatalf("missing bounded task preview: %s", joined.Compact())
+	}
+	request := &wire.Read{Workspace: h.workspace, Token: h.tokens[worker], TaskID: &task}
+	result := h.member(request)
+	if id, _ := field(result, "task", "id").IntOf(); id != task {
+		t.Fatalf("missing task %d: %s", task, result.Compact())
+	}
+	request.Token = h.tokens["Lead"]
+	if _, err := h.handler.Member(h.ctx, request, time.Unix(h.now, 0)); err == nil {
+		t.Fatal("a caller other than the current owner received the task")
+	}
+}

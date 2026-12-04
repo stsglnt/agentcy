@@ -75,7 +75,5 @@ func postLimitAlert(ctx context.Context, tx *sql.Tx, member *participant, body s
 	if err != nil || posted {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, insertFullMessage, member.Room, member.ID, body, now,
-		nil, nil, nil, nil, nil, false)
-	return err
+	return insertNote(ctx, tx, member.Room, member.ID, body, now)
 }

@@ -17,7 +17,7 @@ func operatorExamples(conversation string) map[string]fields {
 		"operator_tasks":             {"conversation": conversation},
 		"operator_export":            {"conversation": conversation},
 		"operator_concepts":          {"conversation": conversation},
-		"operator_verify_concept":    {"conversation": conversation, "path": "decisions/retry"},
+		"operator_verify_concept":    {"conversation": conversation, "path": "decisions/retry", "revision": 1},
 		"operator_create":            {"brief": "Keyed", "lead": "Lead", "invitees": []any{"W"}},
 		"operator_invite":            {"conversation": conversation, "name": "Extra"},
 		"operator_open_invite":       {"conversation": conversation},

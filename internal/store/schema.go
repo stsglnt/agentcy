@@ -9,7 +9,7 @@ import (
 
 // SchemaVersion is the current workspace store version. Version 19 stores live in
 // StoresDirectory, where no older store exists, so the migrations start at version 19.
-const SchemaVersion = 22
+const SchemaVersion = 23
 
 // The first schema in StoresDirectory, the first schema with context fill, the first
 // schema with checkpoints, and the first schema with concepts.
@@ -73,6 +73,10 @@ func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
 		if _, err := tx.ExecContext(ctx, version22Changes); err != nil {
 			return err
 		}
+	}
+	if current < SchemaVersion {
+		_, err := tx.ExecContext(ctx, version23Changes)
+		return err
 	}
 	return nil
 }
@@ -141,3 +145,21 @@ CREATE TABLE concept_verification (
 	FOREIGN KEY(concept) REFERENCES concept (id),
 	FOREIGN KEY(verifier) REFERENCES participant (id)
 );`
+
+// Version 23 stores close and recovery state explicitly and binds reviews to text revisions.
+// Revision zero preserves legacy review history without assigning ambiguous reviews to text.
+const version23Changes = `ALTER TABLE conversation ADD COLUMN closed_at INTEGER;
+ALTER TABLE conversation ADD COLUMN close_summary INTEGER REFERENCES message(id);
+ALTER TABLE participant ADD COLUMN catch_up_through INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE message ADD COLUMN is_checkpoint INTEGER;
+ALTER TABLE concept ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE concept_review (
+	concept INTEGER NOT NULL REFERENCES concept(id),
+	verifier INTEGER NOT NULL REFERENCES participant(id),
+	at INTEGER NOT NULL,
+	revision INTEGER NOT NULL,
+	PRIMARY KEY (concept, verifier, revision, at)
+);
+INSERT INTO concept_review (concept, verifier, at, revision)
+SELECT concept, verifier, at, 0 FROM concept_verification;
+DROP TABLE concept_verification;`

@@ -79,7 +79,7 @@ func TestExportWritesEveryFile(t *testing.T) {
 	if strings.Contains(stdout, "earlier export") {
 		t.Errorf("stdout mentions an earlier export: %q", stdout)
 	}
-	if want := `{"directory":"/work","conversation":"` + exportConversationID + `"}`; fake.bodies[0] != want {
+	if want := `{"directory":"/work","conversation":"` + exportConversationID + `","stream":true}`; fake.bodies[0] != want {
 		t.Errorf("request = %s", fake.bodies[0])
 	}
 	if entries, _ := os.ReadDir(out); len(entries) != 3 {
@@ -237,5 +237,24 @@ func TestParseExportArgumentsRejectsBadInput(t *testing.T) {
 		if _, err := parseExportArguments(arguments); err == nil {
 			t.Errorf("%v accepted", arguments)
 		}
+	}
+}
+
+// TestExportConflictKeepsTheOldBundle verifies that a late conflict leaves the index intact.
+func TestExportConflictKeepsTheOldBundle(t *testing.T) {
+	out := t.TempDir()
+	oldIndex := exportIndex(exportConversationID) + "Old contents\n"
+	if err := os.WriteFile(filepath.Join(out, "index.md"), []byte(oldIndex), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(out, "log.md"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, _ := runExportTest(t, &exportOperator{files: goodFiles()}, out); status != 1 {
+		t.Fatalf("status = %d, want failure", status)
+	}
+	index, err := os.ReadFile(filepath.Join(out, "index.md"))
+	if err != nil || string(index) != oldIndex {
+		t.Fatalf("index changed after the failed refresh: %q, %v", index, err)
 	}
 }

@@ -27,11 +27,13 @@ const injectedBody = "---\ntype: Injected\n---\n# Injected heading\n<a id=\"m1\"
 func fixtureConversation() Conversation {
 	day2 := int64(fixtureStart + 86400)
 	return Conversation{
-		ID:      "0123456789abcdef01234567",
-		Title:   "Review the retry behavior",
-		Brief:   "Review the retry behavior\nCite files and tests.",
-		State:   StateClosed,
-		Created: fixtureStart,
+		ID:             "0123456789abcdef01234567",
+		Title:          "Review the retry behavior",
+		Brief:          "Review the retry behavior\nCite files and tests.",
+		State:          StateClosed,
+		Created:        fixtureStart,
+		ClosedAt:       day2 + 30,
+		CloseSummaryID: 12,
 		Participants: []Participant{
 			{ID: 1, Label: "Lead", Role: RoleLead, Model: "claude-opus-5-5"},
 			{ID: 2, Label: "Worker A", Role: RoleWorker},
@@ -219,10 +221,10 @@ func TestCuratedConceptFrontmatter(t *testing.T) {
 }
 
 func TestTrustNeedsAVerificationAfterTheLastChange(t *testing.T) {
-	if Trust(100, nil) != TrustUnverified || Trust(100, []int64{99}) != TrustUnverified {
+	if Trust(false) != TrustUnverified {
 		t.Error("an older verification counts")
 	}
-	if Trust(100, []int64{100}) != TrustHumanReviewed || Trust(100, []int64{50, 200}) != TrustHumanReviewed {
+	if Trust(true) != TrustHumanReviewed {
 		t.Error("a current verification does not count")
 	}
 }

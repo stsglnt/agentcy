@@ -33,7 +33,7 @@ func (bundle *bundle) curatedConcept(concept Concept) string {
 		sources = append(sources, bundle.conceptSource(conceptSource))
 	}
 	block.sources(sources)
-	block.text("x-agentcy-trust", Trust(concept.Generated, concept.Verified))
+	block.text("x-agentcy-trust", Trust(len(concept.Verified) > 0))
 
 	body := strings.TrimRight(concept.Body, "\n") + "\n"
 	return block.String() + body + bundle.missingFootnotes(concept)
@@ -45,7 +45,7 @@ func (bundle *bundle) conceptSource(conceptSource ConceptSource) source {
 	if conceptSource.Message == 0 {
 		return source{id: conceptSource.ID, resource: fileResource(conceptSource.Resource), excerpt: conceptSource.Excerpt, commit: conceptSource.Commit}
 	}
-	entry := source{id: conceptSource.ID, resource: "/" + transcriptPath + "#" + sourceID(conceptSource.Message)}
+	entry := source{id: conceptSource.ID, resource: bundle.messageResource(conceptSource.Message)}
 	if message, found := bundle.messages[conceptSource.Message]; found {
 		entry.author = bundle.authorActor(message)
 		entry.lastModified = timestamp(message.Created)

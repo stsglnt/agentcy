@@ -129,7 +129,7 @@ func TestWriteConceptRejectsEachBrokenRule(t *testing.T) {
 }
 
 func TestOperatorVerifyConceptChecksThePath(t *testing.T) {
-	line := `{"version": 1, "key": "k", "action": "operator_verify_concept", "directory": "/work", "conversation": "0123456789abcdef01234567", "path": "Bad Path"}`
+	line := `{"version": 1, "key": "k", "action": "operator_verify_concept", "directory": "/work", "conversation": "0123456789abcdef01234567", "path": "Bad Path", "revision": 1}`
 	if _, err := DecodeIncoming([]byte(line)); err == nil {
 		t.Error("an invalid path decodes")
 	}

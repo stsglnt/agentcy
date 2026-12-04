@@ -100,11 +100,11 @@
       },
       {
         "path": "index.md",
-        "content": "---\nokf_version: \"0.3\"\ntitle: \"Export check\"\ndescription: \"Export check\"\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-exported-at: \"<now>\"\nx-agentcy-last-message: 2\n---\n\n# Conversation\n\n* [Export check](conversation.md) - Export check\n\n# Tasks\n\n* [Tasks](tasks/) - 2 tasks: 2 open.\n\n# References\n\n* [Log](log.md) - Dated history of the conversation, newest first.\n* [Transcript](references/transcript.md) - Every published message, oldest first.\n"
+        "content": "---\nokf_version: \"0.3\"\ntitle: \"Export check\"\ndescription: \"Export check\"\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-exported-at: \"<now>\"\nx-agentcy-last-message: 2\n---\n\n# Conversation\n\n* [Export check](conversation.md) - Export check\n\n# Tasks\n\n* [Tasks](tasks/) - 2 tasks: 2 open.\n\n# References\n\n* [Log](log.md) - Dated history of the conversation, newest first.\n"
       },
       {
         "path": "log.md",
-        "content": "# Conversation Log\n\n## <today>\n\n* **Assignment**: [Task for Beta](tasks/t-2.md) assigned to Beta by Lead ([m2](references/transcript.md#m2)).\n* **Assignment**: [Task for Alpha](tasks/t-1.md) assigned to Alpha by Lead ([m1](references/transcript.md#m1)).\n* **Creation**: Conversation created.\n"
+        "content": "# Conversation Log\n\n## <today>\n\n* **Assignment**: [Task for Beta](tasks/t-2.md) assigned to Beta by Lead (m2).\n* **Assignment**: [Task for Alpha](tasks/t-1.md) assigned to Alpha by Lead (m1).\n* **Creation**: Conversation created.\n"
       },
       {
         "path": "tasks/index.md",
@@ -112,11 +112,11 @@
       },
       {
         "path": "tasks/t-1.md",
-        "content": "---\ntype: \"Task\"\ntitle: \"Task for Alpha\"\ndescription: \"Open, owned by Alpha.\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m1\", \"resource\": \"/references/transcript.md#m1\", \"author\": \"agentcy:lead\", \"last_modified\": \"<now>\"}\nx-agentcy-state: \"open\"\nx-agentcy-owner: \"Alpha\"\nx-agentcy-due: \"<now+20m>\"\n---\n\n# Task\n\nAssigned by Lead to Alpha at <now>.[^m1]\n\n```text\nTask for Alpha\n```\n\n# State\n\nOpen. Owner: Alpha. Due <now+20m>.\n\n# Timeline\n\n* <now>, task by Lead to Alpha: Task for Alpha[^m1]\n\n[^m1]: task by Lead, <now>\n"
+        "content": "---\ntype: \"Task\"\ntitle: \"Task for Alpha\"\ndescription: \"Open, owned by Alpha.\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m1\", \"resource\": \"urn:agentcy:conversation:<room-1>:message:1\", \"author\": \"agentcy:lead\", \"last_modified\": \"<now>\"}\nx-agentcy-state: \"open\"\nx-agentcy-owner: \"Alpha\"\nx-agentcy-due: \"<now+20m>\"\n---\n\n# Task\n\nAssigned by Lead to Alpha at <now>.[^m1]\n\n```text\nTask for Alpha\n```\n\n# State\n\nOpen. Owner: Alpha. Due <now+20m>.\n\n# Timeline\n\n* <now>, task by Lead to Alpha: Task for Alpha[^m1]\n\n[^m1]: task by Lead, <now>\n"
       },
       {
         "path": "tasks/t-2.md",
-        "content": "---\ntype: \"Task\"\ntitle: \"Task for Beta\"\ndescription: \"Open, owned by Beta.\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m2\", \"resource\": \"/references/transcript.md#m2\", \"author\": \"agentcy:lead\", \"last_modified\": \"<now>\"}\nx-agentcy-state: \"open\"\nx-agentcy-owner: \"Beta\"\nx-agentcy-due: \"<now+20m>\"\n---\n\n# Task\n\nAssigned by Lead to Beta at <now>.[^m2]\n\n```text\nTask for Beta\n```\n\n# State\n\nOpen. Owner: Beta. Due <now+20m>.\n\n# Timeline\n\n* <now>, task by Lead to Beta: Task for Beta[^m2]\n\n[^m2]: task by Lead, <now>\n"
+        "content": "---\ntype: \"Task\"\ntitle: \"Task for Beta\"\ndescription: \"Open, owned by Beta.\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m2\", \"resource\": \"urn:agentcy:conversation:<room-1>:message:2\", \"author\": \"agentcy:lead\", \"last_modified\": \"<now>\"}\nx-agentcy-state: \"open\"\nx-agentcy-owner: \"Beta\"\nx-agentcy-due: \"<now+20m>\"\n---\n\n# Task\n\nAssigned by Lead to Beta at <now>.[^m2]\n\n```text\nTask for Beta\n```\n\n# State\n\nOpen. Owner: Beta. Due <now+20m>.\n\n# Timeline\n\n* <now>, task by Lead to Beta: Task for Beta[^m2]\n\n[^m2]: task by Lead, <now>\n"
       }
     ]
   }
@@ -184,15 +184,15 @@
     "files": [
       {
         "path": "conversation.md",
-        "content": "---\ntype: \"Conversation\"\ntitle: \"Export check\"\ndescription: \"Export check\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m3\", \"resource\": \"/references/transcript.md#m3\", \"author\": \"agentcy:lead\", \"last_modified\": \"<now>\"}\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-state: \"closed\"\n---\n\n# Brief\n\n```text\nExport check\n```\n\n# State\n\nClosed. Created <now>.\n\n# Roster\n\n| Member | Role | Model | Actor |\n| --- | --- | --- | --- |\n| Lead | lead |  | `agentcy:lead` |\n| Alpha | worker |  | `agentcy:alpha` |\n| Beta | worker |  | `agentcy:beta` |\n\n# Outcome\n\nClose summary by Lead at <now>.[^m3]\n\n```text\nDone.\n```\n\n# Tasks\n\n* [Task for Alpha](tasks/t-1.md) - Open, owned by Alpha.\n* [Task for Beta](tasks/t-2.md) - Open, owned by Beta.\n\n[^m3]: note by Lead, <now>\n"
+        "content": "---\ntype: \"Conversation\"\ntitle: \"Export check\"\ndescription: \"Export check\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m3\", \"resource\": \"urn:agentcy:conversation:<room-1>:message:3\", \"author\": \"agentcy:lead\", \"last_modified\": \"<now>\"}\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-state: \"closed\"\n---\n\n# Brief\n\n```text\nExport check\n```\n\n# State\n\nClosed. Created <now>.\n\n# Roster\n\n| Member | Role | Model | Actor |\n| --- | --- | --- | --- |\n| Lead | lead |  | `agentcy:lead` |\n| Alpha | worker |  | `agentcy:alpha` |\n| Beta | worker |  | `agentcy:beta` |\n\n# Outcome\n\nClose summary by Lead at <now>.[^m3]\n\n```text\nDone.\n```\n\n# Tasks\n\n* [Task for Alpha](tasks/t-1.md) - Open, owned by Alpha.\n* [Task for Beta](tasks/t-2.md) - Open, owned by Beta.\n\n[^m3]: note by Lead, <now>\n"
       },
       {
         "path": "index.md",
-        "content": "---\nokf_version: \"0.3\"\ntitle: \"Export check\"\ndescription: \"Export check\"\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-exported-at: \"<now>\"\nx-agentcy-last-message: 3\n---\n\n# Conversation\n\n* [Export check](conversation.md) - Export check\n\n# Tasks\n\n* [Tasks](tasks/) - 2 tasks: 2 open.\n\n# References\n\n* [Log](log.md) - Dated history of the conversation, newest first.\n* [Transcript](references/transcript.md) - Every published message, oldest first.\n"
+        "content": "---\nokf_version: \"0.3\"\ntitle: \"Export check\"\ndescription: \"Export check\"\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-exported-at: \"<now>\"\nx-agentcy-last-message: 3\n---\n\n# Conversation\n\n* [Export check](conversation.md) - Export check\n\n# Tasks\n\n* [Tasks](tasks/) - 2 tasks: 2 open.\n\n# References\n\n* [Log](log.md) - Dated history of the conversation, newest first.\n"
       },
       {
         "path": "log.md",
-        "content": "# Conversation Log\n\n## <today>\n\n* **Closing**: Conversation closed with a summary ([m3](references/transcript.md#m3)).\n* **Assignment**: [Task for Beta](tasks/t-2.md) assigned to Beta by Lead ([m2](references/transcript.md#m2)).\n* **Assignment**: [Task for Alpha](tasks/t-1.md) assigned to Alpha by Lead ([m1](references/transcript.md#m1)).\n* **Creation**: Conversation created.\n"
+        "content": "# Conversation Log\n\n## <today>\n\n* **Closing**: Conversation closed with a summary (m3).\n* **Assignment**: [Task for Beta](tasks/t-2.md) assigned to Beta by Lead (m2).\n* **Assignment**: [Task for Alpha](tasks/t-1.md) assigned to Alpha by Lead (m1).\n* **Creation**: Conversation created.\n"
       },
       {
         "path": "tasks/index.md",
@@ -200,11 +200,11 @@
       },
       {
         "path": "tasks/t-1.md",
-        "content": "---\ntype: \"Task\"\ntitle: \"Task for Alpha\"\ndescription: \"Open, owned by Alpha.\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m1\", \"resource\": \"/references/transcript.md#m1\", \"author\": \"agentcy:lead\", \"last_modified\": \"<now>\"}\nx-agentcy-state: \"open\"\nx-agentcy-owner: \"Alpha\"\nx-agentcy-due: \"<now+20m>\"\n---\n\n# Task\n\nAssigned by Lead to Alpha at <now>.[^m1]\n\n```text\nTask for Alpha\n```\n\n# State\n\nOpen. Owner: Alpha. Due <now+20m>.\n\n# Timeline\n\n* <now>, task by Lead to Alpha: Task for Alpha[^m1]\n\n[^m1]: task by Lead, <now>\n"
+        "content": "---\ntype: \"Task\"\ntitle: \"Task for Alpha\"\ndescription: \"Open, owned by Alpha.\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m1\", \"resource\": \"urn:agentcy:conversation:<room-1>:message:1\", \"author\": \"agentcy:lead\", \"last_modified\": \"<now>\"}\nx-agentcy-state: \"open\"\nx-agentcy-owner: \"Alpha\"\nx-agentcy-due: \"<now+20m>\"\n---\n\n# Task\n\nAssigned by Lead to Alpha at <now>.[^m1]\n\n```text\nTask for Alpha\n```\n\n# State\n\nOpen. Owner: Alpha. Due <now+20m>.\n\n# Timeline\n\n* <now>, task by Lead to Alpha: Task for Alpha[^m1]\n\n[^m1]: task by Lead, <now>\n"
       },
       {
         "path": "tasks/t-2.md",
-        "content": "---\ntype: \"Task\"\ntitle: \"Task for Beta\"\ndescription: \"Open, owned by Beta.\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m2\", \"resource\": \"/references/transcript.md#m2\", \"author\": \"agentcy:lead\", \"last_modified\": \"<now>\"}\nx-agentcy-state: \"open\"\nx-agentcy-owner: \"Beta\"\nx-agentcy-due: \"<now+20m>\"\n---\n\n# Task\n\nAssigned by Lead to Beta at <now>.[^m2]\n\n```text\nTask for Beta\n```\n\n# State\n\nOpen. Owner: Beta. Due <now+20m>.\n\n# Timeline\n\n* <now>, task by Lead to Beta: Task for Beta[^m2]\n\n[^m2]: task by Lead, <now>\n"
+        "content": "---\ntype: \"Task\"\ntitle: \"Task for Beta\"\ndescription: \"Open, owned by Beta.\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m2\", \"resource\": \"urn:agentcy:conversation:<room-1>:message:2\", \"author\": \"agentcy:lead\", \"last_modified\": \"<now>\"}\nx-agentcy-state: \"open\"\nx-agentcy-owner: \"Beta\"\nx-agentcy-due: \"<now+20m>\"\n---\n\n# Task\n\nAssigned by Lead to Beta at <now>.[^m2]\n\n```text\nTask for Beta\n```\n\n# State\n\nOpen. Owner: Beta. Due <now+20m>.\n\n# Timeline\n\n* <now>, task by Lead to Beta: Task for Beta[^m2]\n\n[^m2]: task by Lead, <now>\n"
       }
     ]
   }
