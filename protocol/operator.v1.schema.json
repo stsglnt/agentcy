@@ -1016,6 +1016,91 @@
       "title": "ListTasks",
       "type": "object"
     },
+    "ExportConversation": {
+      "additionalProperties": false,
+      "description": "Render one conversation as an Open Knowledge Format bundle of Markdown files.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "directory": {
+          "maxLength": 4096,
+          "pattern": "^/[^\\x00]*$",
+          "title": "Directory",
+          "type": "string"
+        },
+        "conversation": {
+          "pattern": "^[a-f0-9]{24}$",
+          "title": "Conversation",
+          "type": "string"
+        },
+        "action": {
+          "const": "operator_export",
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "key",
+        "directory",
+        "conversation",
+        "action"
+      ],
+      "title": "ExportConversation",
+      "type": "object"
+    },
+    "ExportedConversation": {
+      "additionalProperties": false,
+      "description": "The files of an Open Knowledge Format bundle, sorted by path.",
+      "properties": {
+        "conversation": {
+          "title": "Conversation",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/ExportedFile"
+          },
+          "title": "Files",
+          "type": "array"
+        }
+      },
+      "required": [
+        "conversation",
+        "files"
+      ],
+      "title": "ExportedConversation",
+      "type": "object"
+    },
+    "ExportedFile": {
+      "additionalProperties": false,
+      "description": "One file of an exported bundle. The path is relative, uses forward slashes, and never holds '..'.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "content": {
+          "title": "Content",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "content"
+      ],
+      "title": "ExportedFile",
+      "type": "object"
+    },
     "MemberBudgetUpdated": {
       "additionalProperties": false,
       "description": "Confirm the participant's updated model and/or starting token budget.",
@@ -2661,6 +2746,9 @@
     },
     {
       "$ref": "#/$defs/ListTasks"
+    },
+    {
+      "$ref": "#/$defs/ExportConversation"
     },
     {
       "$ref": "#/$defs/CreateConversation"

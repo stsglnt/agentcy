@@ -63,6 +63,7 @@ when the chat that created it had none.
 | `operator_list` | List up to 100 active conversations, newest first. Pass `archived: true` to list archived ones instead. A checkout without a store lists none. Pass `all: true` (Go core only) to list the conversations of every store, newest first, up to 100 in all. |
 | `operator_show` | Return the title, project folder, brief, member status, and one page of messages: forward after `after`, the latest page with `tail: true`, or an older page before `before`. |
 | `operator_tasks` | List every task in a conversation with its title, full description, current owner, state (`open`, `blocked`, `done`, or `deprecated`), pending handoff target if any, due time (`due`, Unix seconds) and `overdue` flag when the lead's timeline has passed, and chronological timeline of task events and replies. |
+| `operator_export` | Render one conversation of any state as an [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) v0.3 bundle. Returns `conversation` and `files`, a list of `{path, content}` sorted by path: `index.md`, `log.md`, `conversation.md`, `tasks/` and `findings/` when there are any, and `references/transcript.md`. Paths are relative and use `/`. Only published messages appear; held sealed proposals never do. An export whose reply would pass the 2 MiB reply limit is refused with an error. |
 | `operator_create` | Create a conversation. Every slot, the lead included, gets a join code and a ready join prompt. Set `open_invite: true` to also create a reusable room-level join code (and allow zero preset `invitees`). Pass optional `isolated: true` (Go core only) to create an isolated task conversation. |
 | `operator_invite` | Add a slot or reissue an unused code. Set `reinvite: true` to give a joined or retired member a new code: the member becomes active again with its name, history, and tasks, and its previous chat loses its token. Returns a ready join prompt. |
 | `operator_open_invite` | Enable, rotate (`enabled: true`), or disable (`enabled: false`) a reusable room-level join code that works for everyone who joins until closed, rotated, or revoked. |
@@ -152,7 +153,7 @@ Rules that the schema does not show, and that the cases cover:
 - Unknown fields are rejected. A repeated key keeps its last value.
 - `create` needs an invitee or `open_invite`, and `deadline_minutes` needs `sealed`.
 
-[operator.v1.cases.json](operator.v1.cases.json) holds the same kind of cases for the 17
+[operator.v1.cases.json](operator.v1.cases.json) holds the same kind of cases for the 19
 `operator_*` actions, and `internal/wire/operator_cases_test.go` and
 `internal/core/operatorkey_test.go` replay them against the Go validator and the core's key check. All cases use the key `fake-operator-key-0001` as the core's key. A
 case adds `error`, the string the core answers, when the core rejects the line. The order of the
@@ -228,7 +229,7 @@ command: change a case only when the rule it pins changes on purpose, and check 
 
 ### Go core only: isolated tasks and message compaction
 
-One member action (`claim_task`) and two optional fields on existing member actions exist only in
+Two member actions (`claim_task` and `export_conversation`) and two optional fields on existing member actions exist only in
 the Go core (`agentcy core`). All are additive so every case in [member.v1.cases.json](member.v1.cases.json)
 remains valid and older shims receive unchanged v1 responses.
 
@@ -249,8 +250,9 @@ remains valid and older shims receive unchanged v1 responses.
 | Action | Fields | Operation |
 | --- | --- | --- |
 | `claim_task` | `workspace` (64-hex), `token`, `submission_id`, optional `task_id` (int >= 1) | Claim the specified task or the earliest open pool task. The core records the `accept` reply and receipt together. Retry with the same `submission_id` and arguments to get the original receipt. |
+| `export_conversation` | `workspace` (64-hex), `conversation` (24-hex), optional `token`, optional `include_transcript` (bool, default `false`), optional `all` (bool, default `false`, set by the local stdio shim as for `read_closed`) | Return `{conversation, files: [{path, content}]}`, the Open Knowledge Format bundle of the conversation. With `token`, the caller must belong to `conversation`, in any state, and sees what its own reads show. Without `token`, the conversation must be closed, else the error is `Unknown closed conversation`. Rejects a reply over the socket reply limit. |
 
-The shim and the fresh worker serve the MCP tool for `claim_task`, and the new `isolated` and `supersedes` tool arguments, from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json) and [mcp-tools.fresh-worker.additions.golden.json](mcp-tools.fresh-worker.additions.golden.json), appended to the recorded tool lists of both eras. `go test ./internal/shim` checks their limits against the wire limits.
+The shim and the fresh worker serve the MCP tool for `claim_task` (the shim also serves `export_conversation`), and the new `isolated` and `supersedes` tool arguments, from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json) and [mcp-tools.fresh-worker.additions.golden.json](mcp-tools.fresh-worker.additions.golden.json), appended to the recorded tool lists of both eras. `go test ./internal/shim` checks their limits against the wire limits.
 
 The shim applies the `descriptions` updates in its additions file to both eras. The `create_conversation` description supports creation through the configured bridge, including stdio in a VM.
 

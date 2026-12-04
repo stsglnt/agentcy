@@ -26,6 +26,7 @@ func runCore(arguments []string) int {
 	}
 	logger := log.New(os.Stderr, "agentcy core: ", log.LstdFlags)
 	shared := conversation.NewShared(dataDir, logger)
+	shared.Version = version
 	worker := fresh.NewWorker(fresh.WorkerConfig{
 		Store:    conversation.NewAssignmentStore(shared),
 		Provider: &fresh.Client{DataDir: dataDir, Binary: ownExecutable()},

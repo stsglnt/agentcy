@@ -58,6 +58,8 @@ func (handler *Handler) member(ctx context.Context, request wire.Request, worksp
 		return handler.listClosed(ctx, typed)
 	case *wire.ReadClosed:
 		return handler.readClosed(ctx, typed)
+	case *wire.ExportConversation:
+		return handler.memberExport(ctx, workspace, typed, unix)
 	case *wire.Launch:
 		return handler.launch(ctx, workspace, typed, unix)
 	case *wire.McpTaskStatus:
@@ -129,6 +131,11 @@ func describeMemberRequest(request wire.Request) memberMeta {
 		return memberMeta{hint: typed.Workspace}
 	case *wire.ReadClosed:
 		return memberMeta{hint: typed.Workspace}
+	case *wire.ExportConversation:
+		if typed.Token == nil {
+			return memberMeta{hint: typed.Workspace}
+		}
+		return memberMeta{credential: participantToken, secret: *typed.Token, hint: typed.Workspace}
 	case *wire.Join:
 		return memberMeta{credential: invitationCode, secret: typed.Code, hint: typed.Workspace}
 	case *wire.McpTaskStatus:
@@ -317,13 +324,19 @@ func (handler *Handler) listClosed(ctx context.Context, request *wire.ListClosed
 	return core.Outcome{Result: result}, err
 }
 
+// closedWorkspace returns the store of a tokenless closed-history request: the caller's
+// own, or with all set the store that holds the conversation.
+func (handler *Handler) closedWorkspace(ctx context.Context, workspace, conversation string, all bool) string {
+	if all {
+		return handler.locate(ctx, conversationID, conversation, workspace)
+	}
+	return workspace
+}
+
 // readClosed reads a closed conversation without creating a store. With all set, it reads
 // the conversation from the store that holds it, whatever store the caller names.
 func (handler *Handler) readClosed(ctx context.Context, request *wire.ReadClosed) (core.Outcome, error) {
-	workspace := request.Workspace
-	if request.All {
-		workspace = handler.locate(ctx, conversationID, request.Conversation, workspace)
-	}
+	workspace := handler.closedWorkspace(ctx, request.Workspace, request.Conversation, request.All)
 	if !handler.stores.Exists(workspace) {
 		return core.Outcome{}, reject(unknownClosed)
 	}

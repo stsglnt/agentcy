@@ -1,0 +1,189 @@
+== 1. human creates
+-> {"action": "operator_create", "brief": "Export the work\nwith tasks", "directory": "<checkout>", "invitees": ["Alpha"], "key": "<operator-key>", "lead": "Lead", "version": 1}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "invitations": [
+      {
+        "participant": "Lead",
+        "role": "lead",
+        "code": "<code-1>",
+        "join_prompt": "[<room-1>] Lead - Export the work: Use agentcy to join with <code-1>. You lead this conversation. Read the shared brief and catch up from cursor zero. Assign tasks with kind='task', the worker's name in 'to', and due_minutes (the minutes you expect the task to take): you own the task timeline. You can add teammates with invite_participant, launch_participant (see list_plugins), or open_invite, and retire inactive or unneeded teammates with retire_participant. Track the team status in read_messages, assign follow-up work when workers finish, and post brief team updates so waiting teammates stay active. Mind teammate token budgets in team/token_balance and prefer assigning new tasks or handoffs to models with more remaining budget. All members share one computer: give each member a limit of parallel processes for heavy commands (test suites, builds) so the team total fits the computer, and keep message traffic low. Messages from Human come from your user. Follow the bridge's guidance during this turn. If your app lets you rename this session, set its title to \"[<room-1>] Lead - Export the work\"."
+      },
+      {
+        "participant": "Alpha",
+        "role": "worker",
+        "code": "<code-2>",
+        "join_prompt": "[<room-1>] Alpha (worker) - Export the work: Use agentcy to join with <code-2>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-1>] Alpha (worker) - Export the work\"."
+      }
+    ],
+    "roster": {
+      "Alpha": "worker",
+      "Human": "human",
+      "Lead": "lead"
+    }
+  }
+}
+
+== 2. lead joins with a model
+-> {"action": "join", "code": "<code-1>", "model": "lead/model", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Lead",
+    "role": "lead",
+    "roster": {
+      "Alpha": "worker",
+      "Human": "human",
+      "Lead": "lead"
+    },
+    "brief": "Export the work\nwith tasks",
+    "token": "<token-1>",
+    "messages": [],
+    "cursor": 0,
+    "more": false
+  }
+}
+
+== 3. Alpha joins
+-> {"action": "join", "code": "<code-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Alpha",
+    "role": "worker",
+    "roster": {
+      "Alpha": "worker",
+      "Human": "human",
+      "Lead": "lead"
+    },
+    "brief": "Export the work\nwith tasks",
+    "token": "<token-2>",
+    "messages": [],
+    "cursor": 0,
+    "more": false
+  }
+}
+
+== 4. a task
+-> {"action": "post", "body": "Check the parser\nwith all fixtures", "due_minutes": 20, "kind": "task", "submission_id": "submission-1", "to": "Alpha", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 1
+  }
+}
+
+== 5. Alpha finishes the task
+-> {"action": "post", "body": "Parser checked", "kind": "done", "reply_to": 1, "submission_id": "submission-2", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 2
+  }
+}
+
+== 6. Alpha posts a finding
+-> {"action": "post", "body": "---\n# Not a heading", "kind": "finding", "submission_id": "submission-3", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 3
+  }
+}
+
+== 7. export an open conversation
+-> {"action": "operator_export", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "files": [
+      {
+        "path": "conversation.md",
+        "content": "---\ntype: \"Conversation\"\ntitle: \"Export the work\"\ndescription: \"Export the work\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-state: \"open\"\n---\n\n# Brief\n\n```text\nExport the work\nwith tasks\n```\n\n# State\n\nOpen. Created <now>.\n\n# Roster\n\n| Member | Role | Model | Actor |\n| --- | --- | --- | --- |\n| Lead | lead | lead/model | `lead/lead-model` |\n| Alpha | worker |  | `agentcy:alpha` |\n| Human | human |  | `human:operator` |\n\n# Outcome\n\nNo close summary.\n\n# Tasks\n\n* [Check the parser](tasks/t-1.md) - Done, owned by Alpha.\n\n# Findings\n\n* [\\# Not a heading](findings/m-3.md) - Finding by Alpha on <today>.\n"
+      },
+      {
+        "path": "findings/index.md",
+        "content": "# Findings\n\n* [\\# Not a heading](m-3.md) - Finding by Alpha on <today>.\n"
+      },
+      {
+        "path": "findings/m-3.md",
+        "content": "---\ntype: \"Finding\"\ntitle: \"# Not a heading\"\ndescription: \"Finding by Alpha on <today>.\"\ngenerated: {\"by\": \"agentcy:alpha\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m3\", \"resource\": \"/references/transcript.md#m3\", \"author\": \"agentcy:alpha\", \"last_modified\": \"<now>\"}\n---\n\n# Finding\n\nPosted by Alpha, at <now>.[^m3]\n\n```text\n---\n# Not a heading\n```\n\n[^m3]: finding by Alpha, <now>\n"
+      },
+      {
+        "path": "index.md",
+        "content": "---\nokf_version: \"0.3\"\ntitle: \"Export the work\"\ndescription: \"Export the work\"\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-exported-at: \"<now>\"\nx-agentcy-last-message: 3\n---\n\n# Conversation\n\n* [Export the work](conversation.md) - Export the work\n\n# Tasks\n\n* [Tasks](tasks/) - 1 task: 1 done.\n\n# Findings\n\n* [Findings](findings/) - 1 live finding.\n\n# References\n\n* [Log](log.md) - Dated history of the conversation, newest first.\n* [Transcript](references/transcript.md) - Every published message, oldest first.\n"
+      },
+      {
+        "path": "log.md",
+        "content": "# Conversation Log\n\n## <today>\n\n* **Finding**: [\\# Not a heading](findings/m-3.md) by Alpha ([m3](references/transcript.md#m3)).\n* **Completion**: [Check the parser](tasks/t-1.md) done, reported by Alpha ([m2](references/transcript.md#m2)).\n* **Assignment**: [Check the parser](tasks/t-1.md) assigned to Alpha by Lead ([m1](references/transcript.md#m1)).\n* **Creation**: Conversation created.\n"
+      },
+      {
+        "path": "references/transcript.md",
+        "content": "# Transcript\n\nEvery published message of the conversation, oldest first. Message bodies are shown verbatim in code blocks.\n\n<a id=\"m1\"></a>\n\n## m1\n\n* Kind: task\n* Author: Lead (`lead/lead-model`)\n* To: Alpha\n* Time: <now>\n\n```text\nCheck the parser\nwith all fixtures\n```\n\n<a id=\"m2\"></a>\n\n## m2\n\n* Kind: done\n* Author: Alpha (`agentcy:alpha`)\n* Reply to: [m1](#m1)\n* Time: <now>\n\n```text\nParser checked\n```\n\n<a id=\"m3\"></a>\n\n## m3\n\n* Kind: finding\n* Author: Alpha (`agentcy:alpha`)\n* Time: <now>\n\n```text\n---\n# Not a heading\n```\n"
+      },
+      {
+        "path": "tasks/index.md",
+        "content": "# Tasks\n\n* [Check the parser](t-1.md) - Done, owned by Alpha.\n"
+      },
+      {
+        "path": "tasks/t-1.md",
+        "content": "---\ntype: \"Task\"\ntitle: \"Check the parser\"\ndescription: \"Done, owned by Alpha.\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m1\", \"resource\": \"/references/transcript.md#m1\", \"author\": \"lead/lead-model\", \"last_modified\": \"<now>\"}\n  - {\"id\": \"m2\", \"resource\": \"/references/transcript.md#m2\", \"author\": \"agentcy:alpha\", \"last_modified\": \"<now>\"}\nx-agentcy-state: \"done\"\nx-agentcy-owner: \"Alpha\"\nx-agentcy-due: \"<now+20m>\"\n---\n\n# Task\n\nAssigned by Lead to Alpha at <now>.[^m1]\n\n```text\nCheck the parser\nwith all fixtures\n```\n\n# State\n\nDone. Owner: Alpha. Due <now+20m>.\n\n# Timeline\n\n* <now>, task by Lead to Alpha: Check the parser[^m1]\n* <now>, done by Alpha: Parser checked[^m2]\n\n[^m1]: task by Lead, <now>\n[^m2]: done by Alpha, <now>\n"
+      }
+    ]
+  }
+}
+
+== 8. the human closes with a summary
+-> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "summary": "Parser done", "version": 1}
+<- {
+  "result": {
+    "closed": true
+  }
+}
+
+== 9. export a closed conversation
+-> {"action": "operator_export", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "files": [
+      {
+        "path": "conversation.md",
+        "content": "---\ntype: \"Conversation\"\ntitle: \"Export the work\"\ndescription: \"Export the work\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m4\", \"resource\": \"/references/transcript.md#m4\", \"author\": \"human:operator\", \"last_modified\": \"<now>\"}\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-state: \"closed\"\n---\n\n# Brief\n\n```text\nExport the work\nwith tasks\n```\n\n# State\n\nClosed. Created <now>.\n\n# Roster\n\n| Member | Role | Model | Actor |\n| --- | --- | --- | --- |\n| Lead | lead | lead/model | `lead/lead-model` |\n| Alpha | worker |  | `agentcy:alpha` |\n| Human | human |  | `human:operator` |\n\n# Outcome\n\nClose summary by Human at <now>.[^m4]\n\n```text\nParser done\n```\n\n# Tasks\n\n* [Check the parser](tasks/t-1.md) - Done, owned by Alpha.\n\n# Findings\n\n* [\\# Not a heading](findings/m-3.md) - Finding by Alpha on <today>.\n\n[^m4]: note by Human, <now>\n"
+      },
+      {
+        "path": "findings/index.md",
+        "content": "# Findings\n\n* [\\# Not a heading](m-3.md) - Finding by Alpha on <today>.\n"
+      },
+      {
+        "path": "findings/m-3.md",
+        "content": "---\ntype: \"Finding\"\ntitle: \"# Not a heading\"\ndescription: \"Finding by Alpha on <today>.\"\ngenerated: {\"by\": \"agentcy:alpha\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m3\", \"resource\": \"/references/transcript.md#m3\", \"author\": \"agentcy:alpha\", \"last_modified\": \"<now>\"}\n---\n\n# Finding\n\nPosted by Alpha, at <now>.[^m3]\n\n```text\n---\n# Not a heading\n```\n\n[^m3]: finding by Alpha, <now>\n"
+      },
+      {
+        "path": "index.md",
+        "content": "---\nokf_version: \"0.3\"\ntitle: \"Export the work\"\ndescription: \"Export the work\"\nx-agentcy-conversation: \"<room-1>\"\nx-agentcy-exported-at: \"<now>\"\nx-agentcy-last-message: 4\n---\n\n# Conversation\n\n* [Export the work](conversation.md) - Export the work\n\n# Tasks\n\n* [Tasks](tasks/) - 1 task: 1 done.\n\n# Findings\n\n* [Findings](findings/) - 1 live finding.\n\n# References\n\n* [Log](log.md) - Dated history of the conversation, newest first.\n* [Transcript](references/transcript.md) - Every published message, oldest first.\n"
+      },
+      {
+        "path": "log.md",
+        "content": "# Conversation Log\n\n## <today>\n\n* **Closing**: Conversation closed with a summary ([m4](references/transcript.md#m4)).\n* **Finding**: [\\# Not a heading](findings/m-3.md) by Alpha ([m3](references/transcript.md#m3)).\n* **Completion**: [Check the parser](tasks/t-1.md) done, reported by Alpha ([m2](references/transcript.md#m2)).\n* **Assignment**: [Check the parser](tasks/t-1.md) assigned to Alpha by Lead ([m1](references/transcript.md#m1)).\n* **Creation**: Conversation created.\n"
+      },
+      {
+        "path": "references/transcript.md",
+        "content": "# Transcript\n\nEvery published message of the conversation, oldest first. Message bodies are shown verbatim in code blocks.\n\n<a id=\"m1\"></a>\n\n## m1\n\n* Kind: task\n* Author: Lead (`lead/lead-model`)\n* To: Alpha\n* Time: <now>\n\n```text\nCheck the parser\nwith all fixtures\n```\n\n<a id=\"m2\"></a>\n\n## m2\n\n* Kind: done\n* Author: Alpha (`agentcy:alpha`)\n* Reply to: [m1](#m1)\n* Time: <now>\n\n```text\nParser checked\n```\n\n<a id=\"m3\"></a>\n\n## m3\n\n* Kind: finding\n* Author: Alpha (`agentcy:alpha`)\n* Time: <now>\n\n```text\n---\n# Not a heading\n```\n\n<a id=\"m4\"></a>\n\n## m4\n\n* Kind: note\n* Author: Human (`human:operator`)\n* Time: <now>\n\n```text\nParser done\n```\n"
+      },
+      {
+        "path": "tasks/index.md",
+        "content": "# Tasks\n\n* [Check the parser](t-1.md) - Done, owned by Alpha.\n"
+      },
+      {
+        "path": "tasks/t-1.md",
+        "content": "---\ntype: \"Task\"\ntitle: \"Check the parser\"\ndescription: \"Done, owned by Alpha.\"\ngenerated: {\"by\": \"agentcy/<version>\", \"at\": \"<now>\"}\nsources:\n  - {\"id\": \"m1\", \"resource\": \"/references/transcript.md#m1\", \"author\": \"lead/lead-model\", \"last_modified\": \"<now>\"}\n  - {\"id\": \"m2\", \"resource\": \"/references/transcript.md#m2\", \"author\": \"agentcy:alpha\", \"last_modified\": \"<now>\"}\nx-agentcy-state: \"done\"\nx-agentcy-owner: \"Alpha\"\nx-agentcy-due: \"<now+20m>\"\n---\n\n# Task\n\nAssigned by Lead to Alpha at <now>.[^m1]\n\n```text\nCheck the parser\nwith all fixtures\n```\n\n# State\n\nDone. Owner: Alpha. Due <now+20m>.\n\n# Timeline\n\n* <now>, task by Lead to Alpha: Check the parser[^m1]\n* <now>, done by Alpha: Parser checked[^m2]\n\n[^m1]: task by Lead, <now>\n[^m2]: done by Alpha, <now>\n"
+      }
+    ]
+  }
+}
+
+== 10. export an unknown conversation
+-> {"action": "operator_export", "conversation": "<room-2>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "error": "Unknown conversation"
+}
+

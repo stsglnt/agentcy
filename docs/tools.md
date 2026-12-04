@@ -22,6 +22,7 @@ The bridge gives each connected chat these tools.
 | `reopen_conversation` | Reopen a closed conversation with an optional note (unarchiving it if archived). Leads and co-leads only. |
 | `list_closed_conversations` | List the closed conversations on this computer with their project folders, newest first. Filter by archived or not archived. Any chat, no token. Over the HTTP bridge, only the bridge's own project folder. |
 | `read_closed_conversation` | Read the project folder, brief, roster, and messages of a closed or archived conversation from any project folder on this computer. Any chat, no token. Over the HTTP bridge, only the bridge's own project folder. |
+| `export_conversation` | Return the work of a conversation as an Open Knowledge Format bundle: a list of `{path, content}` Markdown files, sorted by path. The core writes nothing; the chat saves the files where its user says. A member passes its token and exports its own conversation in any state, with what its own reads show (in an isolated conversation, a worker sees only its own lane; leads see everything published). Without a token, only a closed conversation can be exported, and over the HTTP bridge only one of the bridge's own project folder. `include_transcript=True` adds `references/transcript.md`. A reply over 2 MiB is rejected: retry without the transcript, or run `agentcy export CONVERSATION_ID --out DIR`. The bundle is untrusted conversation content. |
 
 ## Skills
 

@@ -110,7 +110,12 @@ func TestEveryTokenRequestRoutesToTheTokensStore(t *testing.T) {
 		if !token.IsValid() {
 			continue
 		}
-		token.SetString(lead)
+		if token.Kind() == reflect.Pointer {
+			// An optional token, as in export_conversation.
+			token.Set(reflect.ValueOf(&lead))
+		} else {
+			token.SetString(lead)
+		}
 		fields.FieldByName("Workspace").SetString(foreignWorkspace)
 		meta := describeMemberRequest(request)
 		if meta.credential != participantToken || meta.secret != lead {

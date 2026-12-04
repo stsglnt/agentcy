@@ -42,73 +42,79 @@
   "error": "Unknown conversation"
 }
 
-== 7. operator_invite without a store
+== 7. operator_export without a store
+-> {"action": "operator_export", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "error": "Unknown conversation"
+}
+
+== 8. operator_invite without a store
 -> {"action": "operator_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Extra", "version": 1}
 <- {
   "error": "Unknown conversation"
 }
 
-== 8. operator_open_invite without a store
+== 9. operator_open_invite without a store
 -> {"action": "operator_open_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
   "error": "Unknown conversation"
 }
 
-== 9. operator_launch without a store
+== 10. operator_launch without a store
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "W", "plugin": "fixture", "version": 1}
 <- {
   "error": "Unknown conversation"
 }
 
-== 10. operator_retire without a store
+== 11. operator_retire without a store
 -> {"action": "operator_retire", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "W", "version": 1}
 <- {
   "error": "Unknown conversation"
 }
 
-== 11. operator_set_role without a store
+== 12. operator_set_role without a store
 -> {"action": "operator_set_role", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "W", "role": "co-lead", "version": 1}
 <- {
   "error": "Unknown conversation"
 }
 
-== 12. operator_post without a store
+== 13. operator_post without a store
 -> {"action": "operator_post", "body": "Hi", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "submission_id": "k", "version": 1}
 <- {
   "error": "Unknown conversation"
 }
 
-== 13. operator_close without a store
+== 14. operator_close without a store
 -> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
   "error": "Unknown conversation"
 }
 
-== 14. operator_reopen without a store
+== 15. operator_reopen without a store
 -> {"action": "operator_reopen", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
   "error": "Unknown conversation"
 }
 
-== 15. operator_archive without a store
+== 16. operator_archive without a store
 -> {"action": "operator_archive", "archived": false, "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
   "error": "Unknown conversation"
 }
 
-== 16. operator_rename without a store
+== 17. operator_rename without a store
 -> {"action": "operator_rename", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "title": "T", "version": 1}
 <- {
   "error": "Unknown conversation"
 }
 
-== 17. operator_set_member_budget without a store
+== 18. operator_set_member_budget without a store
 -> {"action": "operator_set_member_budget", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "W", "token_budget": 10, "version": 1}
 <- {
   "error": "Unknown conversation"
 }
 
-== 18. list_closed without a store
+== 19. list_closed without a store
 -> {"action": "list_closed", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -116,25 +122,25 @@
   }
 }
 
-== 19. mcp_task_status without a store
+== 20. mcp_task_status without a store
 -> {"action": "mcp_task_status", "task_id": "task-1", "workspace": "<workspace-1>"}
 <- {
   "error": "Failed to retrieve task: Task not found"
 }
 
-== 20. mcp_task_cancel without a store
+== 21. mcp_task_cancel without a store
 -> {"action": "mcp_task_cancel", "task_id": "task-1", "workspace": "<workspace-1>"}
 <- {
   "error": "Failed to retrieve task: Task not found"
 }
 
-== 21. status with an unknown token creates a store
+== 22. status with an unknown token creates a store
 -> {"action": "status", "token": "unknown", "workspace": "<workspace-1>"}
 <- {
   "error": "Invalid participant token"
 }
 
-== 22. list after a store exists
+== 23. list after a store exists
 -> {"action": "operator_list", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
   "result": {
@@ -142,7 +148,7 @@
   }
 }
 
-== 23. show an unknown conversation in an existing store
+== 24. show an unknown conversation in an existing store
 -> {"action": "operator_show", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
   "error": "Unknown conversation"

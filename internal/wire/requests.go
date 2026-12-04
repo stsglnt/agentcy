@@ -230,6 +230,19 @@ type ReadClosed struct {
 	All          bool
 }
 
+// ExportConversation renders a conversation as an Open Knowledge Format bundle. With a
+// Token, the caller is a member of the conversation and sees what its own reads show, in
+// any state of the conversation. Without a Token, the conversation must be closed, as for
+// ReadClosed, and All lets the core find it in any store. IncludeTranscript adds
+// references/transcript.md to the files.
+type ExportConversation struct {
+	Workspace         string
+	Token             *string
+	Conversation      string
+	IncludeTranscript bool
+	All               bool
+}
+
 // McpTaskStatus reads the fresh-run state behind an MCP task.
 type McpTaskStatus struct {
 	Workspace string
@@ -309,6 +322,9 @@ func (*ListClosed) Action() string { return "list_closed" }
 
 // Action returns "read_closed".
 func (*ReadClosed) Action() string { return "read_closed" }
+
+// Action returns "export_conversation".
+func (*ExportConversation) Action() string { return "export_conversation" }
 
 // Action returns "mcp_task_status".
 func (*McpTaskStatus) Action() string { return "mcp_task_status" }
