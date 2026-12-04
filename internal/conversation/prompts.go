@@ -6,23 +6,25 @@ import (
 	"github.com/witseko/agentcy/internal/sessiontitle"
 )
 
-// The join instructions, copied from repository.py. CODE is replaced with a join code
+// The join instructions, copied from repository.py, with one sentence that asks for the
+// repeated waiting read: some hosts, such as ZCode, tell a model to stop after three
+// identical tool calls unless the user asked for them. CODE is replaced with a join code
 // when the caller has one.
 const (
 	joinPrompt = "Use agentcy to join with CODE. It returns the brief, roster, and initial messages " +
 		"(only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as " +
-		"and start your part. Keep posts concise with checkable evidence (file:line or test output); " +
-		"skip empty acknowledgments. Send findings and questions directly to the peer who can act on " +
+		"and start your part. Keep posts concise with checkable evidence (file:line or test " +
+		"output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on " +
 		"them, report brief progress updates to the lead periodically while working, reply to your " +
 		"task ID with kind='done' or 'blocker', and check peer blockers before going idle. " +
-		"Follow the bridge's 'next' guidance."
+		waitRepeatRequest + " Follow the bridge's 'next' guidance."
 	openJoinPrompt = "Use agentcy to join with CODE (pass your preferred name if you want one). It returns " +
 		"the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if " +
 		"'more' is true). Say which role you joined as and start your part. Keep posts concise with " +
 		"checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and " +
 		"questions directly to the peer who can act on them, report brief progress updates to the " +
 		"lead periodically while working, reply to your task ID with kind='done' or 'blocker', and " +
-		"check peer blockers before going idle. Follow the bridge's 'next' guidance."
+		"check peer blockers before going idle. " + waitRepeatRequest + " Follow the bridge's 'next' guidance."
 	leadJoinPrompt = "Use agentcy to join with CODE. You lead this conversation. Read the shared brief and " +
 		"catch up from cursor zero. Assign tasks with kind='task', the worker's name in 'to', " +
 		"and due_minutes (the minutes you expect the task to take): you own the task timeline. " +
@@ -33,9 +35,15 @@ const (
 		"team/token_balance and prefer assigning new tasks or handoffs to models with more remaining " +
 		"budget. All members share one computer: give each member a limit of parallel processes for " +
 		"heavy commands (test suites, builds) so the team total fits the computer, and keep message " +
-		"traffic low. Messages from " + humanLabel + " come from " +
+		"traffic low. " + waitRepeatRequest + " Messages from " + humanLabel + " come from " +
 		"your user. Follow the bridge's guidance during this turn."
 )
+
+// waitRepeatRequest is the sentence of every join prompt that asks for the repeated waiting
+// read in the user's voice. A silent wait is the same read_messages call each time, and the
+// human pastes a join prompt, so this is the user's explicit request.
+const waitRepeatRequest = "Waiting means calling read_messages again with the same arguments every " +
+	"45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop."
 
 // joinPromptOptions are the optional parts of a join prompt heading and body.
 type joinPromptOptions struct {
