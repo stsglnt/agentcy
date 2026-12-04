@@ -134,3 +134,5 @@ fi
 ```
 
 Claude Code runs the status line only in an interactive session, so a chat started with `claude -p` sends no warnings. A chat that a provider plugin launches sends none either.
+
+Cursor records token counts when you register it with `make register-cursor`, which installs a hook. The hook runs before an agentcy tool call and links that chat to the participant token, then adds the turn's counts when the turn ends. Cursor does not give the hook a 5-hour or weekly limit, so a Cursor chat sends no limit warnings. The counts are what the team panel shows. The hook writes them under `~/.cursor/agentcy-usage/` and stores the participant token only as a SHA-256 digest.

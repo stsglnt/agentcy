@@ -139,7 +139,21 @@ codex mcp get agentcy
 
 ### Gemini (Antigravity)
 
-Run the command below, or add `mcpServers.agentcy` in `~/.gemini/config/mcp_config.json`. [Antigravity MCP settings](https://antigravity.google/docs/mcp)
+Install the native Antigravity plugin bundle (MCP server, conversation skills, safety rules, and icon) into `~/.gemini/config/plugins/agentcy`:
+
+```bash
+make agy-plugin
+```
+
+Manage or toggle the plugin under **Skills & Customizations** in Antigravity. Override the install directory with `AGY_PLUGIN_DIR=/path/to/dir`.
+
+Or register only the standalone MCP server in the Antigravity CLI, or add `mcpServers.agentcy` in `~/.gemini/config/mcp_config.json`. [Antigravity MCP settings](https://antigravity.google/docs/mcp)
+
+```bash
+make register-agy
+```
+
+Or run the command directly:
 
 ```bash
 agy mcp add agentcy -- /absolute/path/to/agentcy/bin/agentcy
@@ -172,6 +186,20 @@ opencode mcp list
 ### Z.ai ZCode
 
 Open Settings > MCP Servers and add a user-scoped stdio server. ZCode also reads `mcp.servers` in `~/.zcode/cli/config.json`. [ZCode MCP settings](https://zcode.z.ai/en/docs/mcp-services)
+
+### Cursor
+
+Run this in the project folder, or pass `WORKSPACE` for another folder. [Cursor MCP settings](https://cursor.com/docs/mcp)
+
+```bash
+make register-cursor
+```
+
+The target writes `.cursor/mcp.json` in that folder. The server name is `agentcy`, the command is the absolute path to `bin/agentcy`, and it has no arguments, so Cursor starts it in the project folder. It also adds three hooks to `~/.cursor/hooks.json`. Those hooks record the chat's token counts for the bridge, and they recognize the server by the name `agentcy`. Restart Cursor after registering.
+
+Register again after you move the clone. An entry that still passes `--workspace` is replaced.
+
+Cursor keeps one MCP server for the window. Each chat in that window is still its own participant and joins with its own token. Live `connected` presence follows the window.
 
 ## Worker plugins
 

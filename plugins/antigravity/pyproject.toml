@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agentcy-agy-worker"
+version = "0.1.0"
+description = "Antigravity fresh-run worker plugin for agentcy (MCP fresh-runs v1 contract)"
+license = "MIT"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "mcp>=2.3,<3",
+    "pydantic>=2.11,<3",
+    "google-antigravity>=0.1.7",
+]
+
+[project.scripts]
+agentcy-agy-worker = "agentcy_agy_worker.server:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.9.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentcy_agy_worker"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["S"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**/*.py" = ["S101"]

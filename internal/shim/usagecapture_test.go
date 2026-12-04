@@ -1,7 +1,9 @@
 package shim
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -172,6 +174,59 @@ func TestReportUsageTakesTheCaptureSessionName(t *testing.T) {
 	}
 	if last := harness.reports()[2]; last.Session == nil || *last.Session != "mine" {
 		t.Errorf("without capture the sent session name was not kept: %v", last.Session)
+	}
+}
+
+// A Cursor chat linked by the hook is reported, and a Claude session in the same
+// process still wins.
+func TestUsageCaptureReadsTheCursorChatLinkedToTheToken(t *testing.T) {
+	home := t.TempDir()
+	environ := []string{"HOME=" + home}
+	token := "abcdefghijklmnopqrstuv"
+	arguments, err := json.Marshal(map[string]string{"token": token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(map[string]any{
+		"conversation_id": captureSession,
+		"mcp_server_name": "agentcy",
+		"tool_input":      string(arguments),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostusage.HandleCursorHook(environ, bytes.NewReader(payload), hostusage.CursorHookBefore)
+	stop, err := json.Marshal(map[string]any{
+		"conversation_id":   captureSession,
+		"generation_id":     captureSession,
+		"input_tokens":      30,
+		"output_tokens":     4,
+		"cache_read_tokens": 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostusage.HandleCursorHook(environ, bytes.NewReader(stop), hostusage.CursorHookStop)
+
+	core := &fakeCore{}
+	capture := newUsageCapture(testWorkspace, core, environ, false)
+	capture.start = func(work func()) { work() }
+	capture.touch(nil, token)
+	if len(core.requests) != 1 {
+		t.Fatalf("the core received %d reports, want 1", len(core.requests))
+	}
+	report := core.requests[0].(*wire.ReportUsage)
+	if report.InputTokens != 20 || report.CacheReadTokens != 10 || report.OutputTokens != 4 || report.Session == nil || !strings.HasPrefix(*report.Session, "cursor-") {
+		t.Errorf("the Cursor report is wrong: %+v", report)
+	}
+
+	claude := newCaptureHarness(t)
+	claude.capture.environ = append(append([]string{}, claude.capture.environ...), "HOME="+home)
+	claude.respond("msg_a", 7)
+	claude.capture.touch(nil, token)
+	reports := claude.reports()
+	if len(reports) != 1 || reports[0].Session == nil || !strings.HasPrefix(*reports[0].Session, "claude-") {
+		t.Fatalf("a Cursor link replaced the Claude session: %+v", reports)
 	}
 }
 
