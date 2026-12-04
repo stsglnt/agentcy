@@ -48,6 +48,8 @@ func describeOperatorRequest(request wire.OperatorRequest) operatorMeta {
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, readOnly: true}
 	case *wire.OperatorTasks:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, readOnly: true}
+	case *wire.OperatorExport:
+		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, readOnly: true}
 	case *wire.OperatorInvite:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
 	case *wire.OperatorOpenInvite:
@@ -202,6 +204,8 @@ func (handler *Handler) applyOperatorRead(ctx context.Context, tx *sql.Tx, reque
 		return operatorShow(ctx, tx, handler.book, typed, now)
 	case *wire.OperatorTasks:
 		return operatorTasks(ctx, tx, typed, now)
+	case *wire.OperatorExport:
+		return handler.operatorExport(ctx, tx, typed, now)
 	}
 	return wire.Value{}, errUnknownOperation
 }

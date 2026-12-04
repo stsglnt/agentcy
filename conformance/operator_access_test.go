@@ -15,6 +15,7 @@ func operatorExamples(conversation string) map[string]fields {
 		"operator_list":              {},
 		"operator_show":              {"conversation": conversation},
 		"operator_tasks":             {"conversation": conversation},
+		"operator_export":            {"conversation": conversation},
 		"operator_create":            {"brief": "Keyed", "lead": "Lead", "invitees": []any{"W"}},
 		"operator_invite":            {"conversation": conversation, "name": "Extra"},
 		"operator_open_invite":       {"conversation": conversation},
@@ -31,9 +32,9 @@ func operatorExamples(conversation string) map[string]fields {
 	}
 }
 
-// operatorActions lists the 17 operator actions in a fixed order for the transcript.
+// operatorActions lists the 18 operator actions in a fixed order for the transcript.
 var operatorActions = []string{
-	"operator_plugins", "operator_list", "operator_show", "operator_tasks", "operator_create",
+	"operator_plugins", "operator_list", "operator_show", "operator_tasks", "operator_export", "operator_create",
 	"operator_invite", "operator_open_invite", "operator_launch", "operator_retire",
 	"operator_set_role", "operator_post", "operator_close", "operator_reopen", "operator_archive",
 	"operator_rename", "operator_search", "operator_set_member_budget",

@@ -189,475 +189,511 @@
   "error": "Operator key rejected"
 }
 
-== 27. operator_create without a key
+== 27. operator_export without a key
+-> {"action": "operator_export", "conversation": "<room-1>", "directory": "<checkout>", "version": 1}
+<- {
+  "error": "Operator key rejected"
+}
+
+== 28. operator_export with a wrong key
+-> {"action": "operator_export", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "version": 1}
+<- {
+  "error": "Operator key rejected"
+}
+
+== 29. operator_export with a wrong key
+-> {"action": "operator_export", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "version": 1}
+<- {
+  "error": "Operator key rejected"
+}
+
+== 30. operator_export with a wrong key
+-> {"action": "operator_export", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "version": 1}
+<- {
+  "error": "Operator key rejected"
+}
+
+== 31. operator_export with a wrong key
+-> {"action": "operator_export", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "version": 1}
+<- {
+  "error": "Operator key rejected"
+}
+
+== 32. operator_export with a wrong key
+-> {"action": "operator_export", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "version": 1}
+<- {
+  "error": "Operator key rejected"
+}
+
+== 33. operator_create without a key
 -> {"action": "operator_create", "brief": "Keyed", "directory": "<checkout>", "invitees": ["W"], "lead": "Lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 28. operator_create with a wrong key
+== 34. operator_create with a wrong key
 -> {"action": "operator_create", "brief": "Keyed", "directory": "<checkout>", "invitees": ["W"], "key": "wrong", "lead": "Lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 29. operator_create with a wrong key
+== 35. operator_create with a wrong key
 -> {"action": "operator_create", "brief": "Keyed", "directory": "<checkout>", "invitees": ["W"], "key": "<token-1>", "lead": "Lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 30. operator_create with a wrong key
+== 36. operator_create with a wrong key
 -> {"action": "operator_create", "brief": "Keyed", "directory": "<checkout>", "invitees": ["W"], "key": "<200 characters starting \"kkkkkkkkkkkk\">", "lead": "Lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 31. operator_create with a wrong key
+== 37. operator_create with a wrong key
 -> {"action": "operator_create", "brief": "Keyed", "directory": "<checkout>", "invitees": ["W"], "key": "", "lead": "Lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 32. operator_create with a wrong key
+== 38. operator_create with a wrong key
 -> {"action": "operator_create", "brief": "Keyed", "directory": "<checkout>", "invitees": ["W"], "key": "schlüssel", "lead": "Lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 33. operator_invite without a key
+== 39. operator_invite without a key
 -> {"action": "operator_invite", "conversation": "<room-1>", "directory": "<checkout>", "name": "Extra", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 34. operator_invite with a wrong key
+== 40. operator_invite with a wrong key
 -> {"action": "operator_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "name": "Extra", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 35. operator_invite with a wrong key
+== 41. operator_invite with a wrong key
 -> {"action": "operator_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "name": "Extra", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 36. operator_invite with a wrong key
+== 42. operator_invite with a wrong key
 -> {"action": "operator_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "name": "Extra", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 37. operator_invite with a wrong key
+== 43. operator_invite with a wrong key
 -> {"action": "operator_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "name": "Extra", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 38. operator_invite with a wrong key
+== 44. operator_invite with a wrong key
 -> {"action": "operator_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "name": "Extra", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 39. operator_open_invite without a key
+== 45. operator_open_invite without a key
 -> {"action": "operator_open_invite", "conversation": "<room-1>", "directory": "<checkout>", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 40. operator_open_invite with a wrong key
+== 46. operator_open_invite with a wrong key
 -> {"action": "operator_open_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 41. operator_open_invite with a wrong key
+== 47. operator_open_invite with a wrong key
 -> {"action": "operator_open_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 42. operator_open_invite with a wrong key
+== 48. operator_open_invite with a wrong key
 -> {"action": "operator_open_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 43. operator_open_invite with a wrong key
+== 49. operator_open_invite with a wrong key
 -> {"action": "operator_open_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 44. operator_open_invite with a wrong key
+== 50. operator_open_invite with a wrong key
 -> {"action": "operator_open_invite", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 45. operator_launch without a key
+== 51. operator_launch without a key
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "name": "W", "plugin": "fixture", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 46. operator_launch with a wrong key
+== 52. operator_launch with a wrong key
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "name": "W", "plugin": "fixture", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 47. operator_launch with a wrong key
+== 53. operator_launch with a wrong key
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "name": "W", "plugin": "fixture", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 48. operator_launch with a wrong key
+== 54. operator_launch with a wrong key
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "name": "W", "plugin": "fixture", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 49. operator_launch with a wrong key
+== 55. operator_launch with a wrong key
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "name": "W", "plugin": "fixture", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 50. operator_launch with a wrong key
+== 56. operator_launch with a wrong key
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "name": "W", "plugin": "fixture", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 51. operator_retire without a key
+== 57. operator_retire without a key
 -> {"action": "operator_retire", "conversation": "<room-1>", "directory": "<checkout>", "name": "W", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 52. operator_retire with a wrong key
+== 58. operator_retire with a wrong key
 -> {"action": "operator_retire", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "name": "W", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 53. operator_retire with a wrong key
+== 59. operator_retire with a wrong key
 -> {"action": "operator_retire", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "name": "W", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 54. operator_retire with a wrong key
+== 60. operator_retire with a wrong key
 -> {"action": "operator_retire", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "name": "W", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 55. operator_retire with a wrong key
+== 61. operator_retire with a wrong key
 -> {"action": "operator_retire", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "name": "W", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 56. operator_retire with a wrong key
+== 62. operator_retire with a wrong key
 -> {"action": "operator_retire", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "name": "W", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 57. operator_set_role without a key
+== 63. operator_set_role without a key
 -> {"action": "operator_set_role", "conversation": "<room-1>", "directory": "<checkout>", "name": "W", "role": "co-lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 58. operator_set_role with a wrong key
+== 64. operator_set_role with a wrong key
 -> {"action": "operator_set_role", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "name": "W", "role": "co-lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 59. operator_set_role with a wrong key
+== 65. operator_set_role with a wrong key
 -> {"action": "operator_set_role", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "name": "W", "role": "co-lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 60. operator_set_role with a wrong key
+== 66. operator_set_role with a wrong key
 -> {"action": "operator_set_role", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "name": "W", "role": "co-lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 61. operator_set_role with a wrong key
+== 67. operator_set_role with a wrong key
 -> {"action": "operator_set_role", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "name": "W", "role": "co-lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 62. operator_set_role with a wrong key
+== 68. operator_set_role with a wrong key
 -> {"action": "operator_set_role", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "name": "W", "role": "co-lead", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 63. operator_post without a key
+== 69. operator_post without a key
 -> {"action": "operator_post", "body": "Hi", "conversation": "<room-1>", "directory": "<checkout>", "submission_id": "k", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 64. operator_post with a wrong key
+== 70. operator_post with a wrong key
 -> {"action": "operator_post", "body": "Hi", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "submission_id": "k", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 65. operator_post with a wrong key
+== 71. operator_post with a wrong key
 -> {"action": "operator_post", "body": "Hi", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "submission_id": "k", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 66. operator_post with a wrong key
+== 72. operator_post with a wrong key
 -> {"action": "operator_post", "body": "Hi", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "submission_id": "k", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 67. operator_post with a wrong key
+== 73. operator_post with a wrong key
 -> {"action": "operator_post", "body": "Hi", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "submission_id": "k", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 68. operator_post with a wrong key
+== 74. operator_post with a wrong key
 -> {"action": "operator_post", "body": "Hi", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "submission_id": "k", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 69. operator_close without a key
+== 75. operator_close without a key
 -> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 70. operator_close with a wrong key
+== 76. operator_close with a wrong key
 -> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 71. operator_close with a wrong key
+== 77. operator_close with a wrong key
 -> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 72. operator_close with a wrong key
+== 78. operator_close with a wrong key
 -> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 73. operator_close with a wrong key
+== 79. operator_close with a wrong key
 -> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 74. operator_close with a wrong key
+== 80. operator_close with a wrong key
 -> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 75. operator_reopen without a key
+== 81. operator_reopen without a key
 -> {"action": "operator_reopen", "conversation": "<room-1>", "directory": "<checkout>", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 76. operator_reopen with a wrong key
+== 82. operator_reopen with a wrong key
 -> {"action": "operator_reopen", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 77. operator_reopen with a wrong key
+== 83. operator_reopen with a wrong key
 -> {"action": "operator_reopen", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 78. operator_reopen with a wrong key
+== 84. operator_reopen with a wrong key
 -> {"action": "operator_reopen", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 79. operator_reopen with a wrong key
+== 85. operator_reopen with a wrong key
 -> {"action": "operator_reopen", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 80. operator_reopen with a wrong key
+== 86. operator_reopen with a wrong key
 -> {"action": "operator_reopen", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 81. operator_archive without a key
+== 87. operator_archive without a key
 -> {"action": "operator_archive", "archived": false, "conversation": "<room-1>", "directory": "<checkout>", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 82. operator_archive with a wrong key
+== 88. operator_archive with a wrong key
 -> {"action": "operator_archive", "archived": false, "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 83. operator_archive with a wrong key
+== 89. operator_archive with a wrong key
 -> {"action": "operator_archive", "archived": false, "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 84. operator_archive with a wrong key
+== 90. operator_archive with a wrong key
 -> {"action": "operator_archive", "archived": false, "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 85. operator_archive with a wrong key
+== 91. operator_archive with a wrong key
 -> {"action": "operator_archive", "archived": false, "conversation": "<room-1>", "directory": "<checkout>", "key": "", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 86. operator_archive with a wrong key
+== 92. operator_archive with a wrong key
 -> {"action": "operator_archive", "archived": false, "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 87. operator_rename without a key
+== 93. operator_rename without a key
 -> {"action": "operator_rename", "conversation": "<room-1>", "directory": "<checkout>", "title": "T", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 88. operator_rename with a wrong key
+== 94. operator_rename with a wrong key
 -> {"action": "operator_rename", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "title": "T", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 89. operator_rename with a wrong key
+== 95. operator_rename with a wrong key
 -> {"action": "operator_rename", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "title": "T", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 90. operator_rename with a wrong key
+== 96. operator_rename with a wrong key
 -> {"action": "operator_rename", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "title": "T", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 91. operator_rename with a wrong key
+== 97. operator_rename with a wrong key
 -> {"action": "operator_rename", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "title": "T", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 92. operator_rename with a wrong key
+== 98. operator_rename with a wrong key
 -> {"action": "operator_rename", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "title": "T", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 93. operator_search without a key
+== 99. operator_search without a key
 -> {"action": "operator_search", "directory": "<checkout>", "query": "keyed", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 94. operator_search with a wrong key
+== 100. operator_search with a wrong key
 -> {"action": "operator_search", "directory": "<checkout>", "key": "wrong", "query": "keyed", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 95. operator_search with a wrong key
+== 101. operator_search with a wrong key
 -> {"action": "operator_search", "directory": "<checkout>", "key": "<token-1>", "query": "keyed", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 96. operator_search with a wrong key
+== 102. operator_search with a wrong key
 -> {"action": "operator_search", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "query": "keyed", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 97. operator_search with a wrong key
+== 103. operator_search with a wrong key
 -> {"action": "operator_search", "directory": "<checkout>", "key": "", "query": "keyed", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 98. operator_search with a wrong key
+== 104. operator_search with a wrong key
 -> {"action": "operator_search", "directory": "<checkout>", "key": "schlüssel", "query": "keyed", "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 99. operator_set_member_budget without a key
+== 105. operator_set_member_budget without a key
 -> {"action": "operator_set_member_budget", "conversation": "<room-1>", "directory": "<checkout>", "name": "W", "token_budget": 10, "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 100. operator_set_member_budget with a wrong key
+== 106. operator_set_member_budget with a wrong key
 -> {"action": "operator_set_member_budget", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "name": "W", "token_budget": 10, "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 101. operator_set_member_budget with a wrong key
+== 107. operator_set_member_budget with a wrong key
 -> {"action": "operator_set_member_budget", "conversation": "<room-1>", "directory": "<checkout>", "key": "<token-1>", "name": "W", "token_budget": 10, "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 102. operator_set_member_budget with a wrong key
+== 108. operator_set_member_budget with a wrong key
 -> {"action": "operator_set_member_budget", "conversation": "<room-1>", "directory": "<checkout>", "key": "<200 characters starting \"kkkkkkkkkkkk\">", "name": "W", "token_budget": 10, "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 103. operator_set_member_budget with a wrong key
+== 109. operator_set_member_budget with a wrong key
 -> {"action": "operator_set_member_budget", "conversation": "<room-1>", "directory": "<checkout>", "key": "", "name": "W", "token_budget": 10, "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 104. operator_set_member_budget with a wrong key
+== 110. operator_set_member_budget with a wrong key
 -> {"action": "operator_set_member_budget", "conversation": "<room-1>", "directory": "<checkout>", "key": "schlüssel", "name": "W", "token_budget": 10, "version": 1}
 <- {
   "error": "Operator key rejected"
 }
 
-== 105. list shows one conversation with one joined slot
+== 111. list shows one conversation with one joined slot
 -> {"action": "operator_list", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
   "result": {

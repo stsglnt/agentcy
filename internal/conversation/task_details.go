@@ -53,6 +53,7 @@ func (row timelineRow) payload() wire.Value {
 type taskTimelines struct {
 	origins       map[int64]timelineRow
 	events        map[int64][]wire.Value
+	eventIDs      map[int64][]int64
 	lastCreated   map[int64]int64
 	handoffToTask map[int64]int64
 	handoffTarget map[int64]string
@@ -98,24 +99,45 @@ func (state *task) stateLabel() string {
 // listTaskDetails returns every task of a conversation, newest first, with its owner,
 // state, due time and event history (list_task_details in tasks.py).
 func listTaskDetails(ctx context.Context, tx *sql.Tx, room string, now int64) (wire.Value, error) {
-	recovery, err := roomRecoverySets(ctx, tx, room)
+	timelines, board, err := collectTasks(ctx, tx, room)
 	if err != nil {
 		return wire.Value{}, err
+	}
+	return taskDetailList(timelines, board, now), nil
+}
+
+// collectTasks reads the task messages of a room and their replies, resolves each to its
+// root task and replays the task events into a board.
+func collectTasks(ctx context.Context, tx *sql.Tx, room string) (*taskTimelines, *taskBoard, error) {
+	return collectVisibleTasks(ctx, tx, room, nil)
+}
+
+// collectVisibleTasks is collectTasks over the messages in visible only, so a task whose
+// message is hidden, and an event that a hidden message adds to a task, do not appear.
+// A nil visible keeps every message.
+func collectVisibleTasks(ctx context.Context, tx *sql.Tx, room string, visible map[int64]bool) (*taskTimelines, *taskBoard, error) {
+	recovery, err := roomRecoverySets(ctx, tx, room)
+	if err != nil {
+		return nil, nil, err
 	}
 	rows, err := tx.QueryContext(ctx, selectTaskTimeline, room, room, kindTask, room, kindTask, room, kindHandoff, room, kindTask)
 	if err != nil {
-		return wire.Value{}, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	timelines := &taskTimelines{
-		origins: map[int64]timelineRow{}, events: map[int64][]wire.Value{}, lastCreated: map[int64]int64{},
-		handoffToTask: map[int64]int64{}, handoffTarget: map[int64]string{}, labels: map[int64]string{},
+		origins: map[int64]timelineRow{}, events: map[int64][]wire.Value{}, eventIDs: map[int64][]int64{},
+		lastCreated: map[int64]int64{}, handoffToTask: map[int64]int64{}, handoffTarget: map[int64]string{},
+		labels: map[int64]string{},
 	}
 	board := newTaskBoard(recovery)
 	for rows.Next() {
 		row, err := scanTimelineRow(rows)
 		if err != nil {
-			return wire.Value{}, err
+			return nil, nil, err
+		}
+		if visible != nil && !visible[row.event.id] {
+			continue
 		}
 		timelines.labels[row.event.author] = row.authorLabel
 		if row.event.recipient.Valid && row.to.Valid {
@@ -126,15 +148,13 @@ func listTaskDetails(ctx context.Context, tx *sql.Tx, room string, now int64) (w
 			continue
 		}
 		timelines.events[taskID] = append(timelines.events[taskID], row.payload())
+		timelines.eventIDs[taskID] = append(timelines.eventIDs[taskID], row.event.id)
 		timelines.lastCreated[taskID] = row.event.created
 		if isTaskEventKind(row.event.kind) {
 			board.apply(row.event)
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return wire.Value{}, err
-	}
-	return taskDetailList(timelines, board, now), nil
+	return timelines, board, rows.Err()
 }
 
 // scanTimelineRow reads one row of selectTaskTimeline.
