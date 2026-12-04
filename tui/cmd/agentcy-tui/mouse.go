@@ -4,13 +4,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// divider names a column divider that the user can drag.
+// divider names what the user drags: a column divider or the transcript scrollbar.
 type divider int
 
 const (
 	noDivider divider = iota
 	leftDivider
 	rightDivider
+	scrollbarDivider
 )
 
 // wheelLines is how far one wheel step scrolls the transcript.
@@ -119,6 +120,10 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 		}
 		if m.screen == screenChat && m.chat.tab == tabTasks {
 			return m.clickTasks(row, bodyHeight)
+		}
+		if barRow, found := m.scrollbarRowAt(mouse.X, row); found {
+			m.dragging = scrollbarDivider
+			return m.scrollTranscriptToBarRow(barRow)
 		}
 		if m.screen == screenChat && row >= bodyHeight-3 && !m.chat.closing && m.chat.retiring == "" {
 			return m.setChatFocus(focusInput)
@@ -256,6 +261,54 @@ func (m model) onDrag(mouse tea.Mouse) model {
 	m.resizeInputs()
 	m.clampChatScroll()
 	return m
+}
+
+// scrollbarRowAt returns the transcript row of a body row when screen column x is on the
+// transcript scrollbar. The scrollbar is the last center column and shows only while the
+// transcript is taller than its view.
+func (m model) scrollbarRowAt(x int, row int) (int, bool) {
+	if m.screen != screenChat || m.chat.tab != tabChat || m.chat.id == "" {
+		return 0, false
+	}
+	list, center, _ := m.columnWidths()
+	centerStart := 0
+	if list > 0 {
+		centerStart = list + 1
+	}
+	if x != centerStart+center-1 || m.maxTranscriptScroll() == 0 || center < 2 {
+		return 0, false
+	}
+	barRow := row - m.chatHeaderHeight(center)
+	if barRow < 0 || barRow >= m.transcriptHeight(center) {
+		return 0, false
+	}
+	return barRow, true
+}
+
+// scrollTranscriptToBarRow scrolls the transcript so the scrollbar thumb centers on a bar
+// row. Rows past either end of the bar clamp to the top or the tail.
+func (m model) scrollTranscriptToBarRow(barRow int) (model, tea.Cmd) {
+	_, center, _ := m.columnWidths()
+	height := m.transcriptHeight(center)
+	total := len(m.transcriptLines(center))
+	hiddenRows := total - height
+	if hiddenRows <= 0 {
+		return m, nil
+	}
+	thumbSize := max(height*height/total, 1)
+	track := height - thumbSize
+	if track <= 0 {
+		return m, nil
+	}
+	thumbTop := min(max(barRow-thumbSize/2, 0), track)
+	topLine := (thumbTop*hiddenRows + track/2) / track
+	return m.scrollTranscriptBy(hiddenRows - topLine - m.chat.scroll)
+}
+
+// dragScrollbar moves the transcript while the scrollbar is held at screen row y.
+func (m model) dragScrollbar(y int) (model, tea.Cmd) {
+	_, center, _ := m.columnWidths()
+	return m.scrollTranscriptToBarRow(y - 1 - m.chatHeaderHeight(center))
 }
 
 // clampSide keeps a side column width in range and leaves the center its minimum width.
