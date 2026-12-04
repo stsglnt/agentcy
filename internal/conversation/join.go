@@ -15,19 +15,31 @@ FROM message JOIN participant ON message.author = participant.id LEFT OUTER JOIN
 WHERE `
 
 // joinedMember is the new member that initialMessages records the first read for.
+// checkpoint is the message ID of the slot's checkpoint, 0 when it has none.
 type joinedMember struct {
-	room      string
-	id        int64
-	role      int64
-	workspace string
-	brief     string
+	room       string
+	id         int64
+	role       int64
+	workspace  string
+	brief      string
+	checkpoint int64
 }
 
 // initialMessages loads the first page of existing messages on join and records the
-// estimated input tokens of the brief and that page once. It sets messages, cursor and
-// more on result, in that order.
+// estimated input tokens of the brief and that page once. A slot that joins from its
+// checkpoint gets checkpoint and open_tasks first, and a page that starts after the
+// checkpoint and still shows its own messages, which the new chat has not seen;
+// open_tasks holds the slot's open tasks that are not on that page. It sets messages,
+// cursor and more on result, in that order.
 func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member joinedMember, result wire.Value, now int64) error {
-	scope, err := loadReadScope(ctx, tx, member.room, 0)
+	rejoin, err := loadRejoinContext(ctx, tx, member)
+	if err != nil {
+		return err
+	}
+	if rejoin == nil {
+		member.checkpoint = 0
+	}
+	scope, err := loadReadScope(ctx, tx, member.room, member.checkpoint)
 	if err != nil {
 		return err
 	}
@@ -37,17 +49,16 @@ func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member jo
 		return err
 	}
 	messages, bodies := messagePage(rows)
-	readTokens := tokens.EstimateRead(bodies, member.brief)
-	if readTokens > 0 {
-		snapshot, err := tokens.AddEstimated(ctx, tx, member.room, member.id, readTokens, 0, now)
-		if err != nil {
+	if rejoin != nil {
+		if err := rejoin.loadOpenTasks(ctx, tx, member, rows[:len(messages)], now); err != nil {
 			return err
 		}
-		if err := book.sync(ctx, member.workspace, snapshot); err != nil {
-			return err
-		}
+		bodies = append(bodies, rejoin.set(result)...)
 	}
-	cursor := int64(0)
+	if err := recordJoinUsage(ctx, tx, book, member, bodies, now); err != nil {
+		return err
+	}
+	cursor := member.checkpoint
 	if len(messages) > 0 {
 		cursor = rows[len(messages)-1].ID
 	}
@@ -60,11 +71,26 @@ func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member jo
 	return nil
 }
 
+// recordJoinUsage records the estimated input tokens of the brief and the bodies that a
+// join delivers.
+func recordJoinUsage(ctx context.Context, tx *sql.Tx, book *usageBook, member joinedMember, bodies []string, now int64) error {
+	readTokens := tokens.EstimateRead(bodies, member.brief)
+	if readTokens <= 0 {
+		return nil
+	}
+	snapshot, err := tokens.AddEstimated(ctx, tx, member.room, member.id, readTokens, 0, now)
+	if err != nil {
+		return err
+	}
+	return book.sync(ctx, member.workspace, snapshot)
+}
+
 // initialMessagesQuery builds the join-time message query honoring isolated visibility
-// and supersedes compaction.
+// and supersedes compaction. It reads from the member's checkpoint, or from cursor zero,
+// and shows the member's own messages either way.
 func initialMessagesQuery(member joinedMember, scope readScope) (string, []any) {
 	reader := participant{Room: member.room, ID: member.id, Role: member.role}
-	filter, arguments := unreadFilter(&reader, 0, scope)
+	filter, arguments := messageFilter(&reader, member.checkpoint, true, scope)
 	return selectInitialMessagesPrefix + filter + readOrder, append(arguments, pageSize+1, 0)
 }
 
@@ -203,7 +229,7 @@ func resolveOpenName(existing []string, requested *string) (string, error) {
 	}
 }
 
-const selectInvitedSlot = `SELECT participant.id, participant.room, participant.label, participant.role, participant.invite_hash, participant.expires, participant.token_hash, participant.seen, participant.retired, participant.model, participant.token_budget, conversation.brief, conversation.round, conversation.round_deadline 
+const selectInvitedSlot = `SELECT participant.id, participant.room, participant.label, participant.role, participant.invite_hash, participant.expires, participant.token_hash, participant.seen, participant.retired, participant.model, participant.token_budget, participant.checkpoint, conversation.brief, conversation.round, conversation.round_deadline 
 FROM participant JOIN conversation ON conversation.id = participant.room 
 WHERE participant.invite_hash = ? AND conversation.open = ?`
 
@@ -216,6 +242,7 @@ type invitedSlot struct {
 	expires       sql.NullInt64
 	tokenHash     sql.NullString
 	retired       bool
+	checkpoint    sql.NullInt64
 	brief         string
 	round         sql.NullString
 	roundDeadline sql.NullInt64
@@ -228,7 +255,7 @@ func findInvitedSlot(ctx context.Context, tx *sql.Tx, codeDigest string) (*invit
 	var seen, budget sql.NullInt64
 	err := tx.QueryRowContext(ctx, selectInvitedSlot, codeDigest, 1).Scan(
 		&slot.id, &slot.room, &slot.label, &slot.role, &inviteHash, &slot.expires,
-		&slot.tokenHash, &seen, &slot.retired, &model, &budget, &slot.brief, &slot.round,
+		&slot.tokenHash, &seen, &slot.retired, &model, &budget, &slot.checkpoint, &slot.brief, &slot.round,
 		&slot.roundDeadline)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -282,7 +309,7 @@ func join(ctx context.Context, tx *sql.Tx, book *usageBook, request *wire.Join, 
 	if err != nil {
 		return wire.Value{}, err
 	}
-	member := joinedMember{room: slot.room, id: slot.id, role: slot.role, workspace: request.Workspace, brief: slot.brief}
+	member := joinedMember{room: slot.room, id: slot.id, role: slot.role, workspace: request.Workspace, brief: slot.brief, checkpoint: slot.checkpoint.Int64}
 	if err := initialMessages(ctx, tx, book, member, result, now); err != nil {
 		return wire.Value{}, err
 	}

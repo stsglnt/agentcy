@@ -165,3 +165,30 @@ func TestReportUsageAdditiveFields(t *testing.T) {
 		}
 	}
 }
+
+// report_usage accepts the context fill and window as bounded counts, and a request
+// without them encodes as before.
+func TestReportUsageContextFields(t *testing.T) {
+	prefix := `{"workspace":"` + testIsolatedWorkspace + `","action":"report_usage","token":"tok","input_tokens":1,"output_tokens":2`
+	request, err := DecodeRequest([]byte(prefix + `,"context_tokens":120000,"context_window":1000000000}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	usage := request.(*ReportUsage)
+	if usage.ContextTokens != 120000 || usage.ContextWindow != MaxTokenCount {
+		t.Fatalf("unexpected request: %+v", usage)
+	}
+	request, err = DecodeRequest([]byte(prefix + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if encoded := Encode(request).Compact(); strings.Contains(encoded, "context_") {
+		t.Fatalf("old request should encode without the context fields, got %s", encoded)
+	}
+	for _, bad := range []string{`,"context_tokens":-1`, `,"context_tokens":1000000001`, `,"context_window":-5`,
+		`,"context_window":1000000001`, `,"context_tokens":"5"`, `,"context_tokens":1.5`} {
+		if _, err := DecodeRequest([]byte(prefix + bad + `}`)); err == nil {
+			t.Errorf("expected %s to be rejected", bad)
+		}
+	}
+}

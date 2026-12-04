@@ -1123,7 +1123,7 @@ func (m model) runCommand(text string) (tea.Model, tea.Cmd) {
 		return m, m.invite(argument)
 	case command == "/reinvite" && argument != "":
 		m.chat.input.Reset()
-		return m, m.reinvite(argument)
+		return m.inform(m.reinviteNotice(argument)), m.reinvite(argument)
 	case command == "/launch" && argument != "":
 		cut := strings.LastIndex(argument, " ")
 		if cut < 0 {
@@ -1329,6 +1329,20 @@ func (m model) reinvite(name string) tea.Cmd {
 	})
 }
 
+// reinviteNotice tells the human what the member's new chat will start from: its checkpoint,
+// or the full history when the member has not posted one.
+func (m model) reinviteNotice(name string) string {
+	text := "Reinviting " + cleanLine(name) + "."
+	member, found := m.chat.view.Status.Members[name]
+	if !found {
+		return text
+	}
+	if member.Checkpoint != nil {
+		return fmt.Sprintf("%s The new chat continues from checkpoint #%d.", text, *member.Checkpoint)
+	}
+	return text + " It has no checkpoint, so the new chat will read the full history. Ask the member for one first."
+}
+
 // sendInvite runs one invitation request and reports its result as an invitedMsg.
 func (m model) sendInvite(request InviteRequest) tea.Cmd {
 	client := m.client
@@ -1463,7 +1477,7 @@ func (m model) reissueSelected() (tea.Model, tea.Cmd) {
 		return m.inform("Select a member in the team panel first."), nil
 	}
 	if m.chat.view.Status.Members[name].State != "invited" {
-		return m.inform("Reinviting " + cleanLine(name) + "."), m.reinvite(name)
+		return m.inform(m.reinviteNotice(name)), m.reinvite(name)
 	}
 	return m.inform("Getting a new code for " + cleanLine(name) + "."), m.invite(name)
 }
@@ -2105,8 +2119,32 @@ func memberProviderModel(name string, member MemberStatus) string {
 	return inferProviderModelFromName(name)
 }
 
+// rotateHintPercent is the context fill at which the core tells a member to post a checkpoint
+// and the team panel hints at rotating the member.
+const rotateHintPercent = 75
+
+// canRotate reports whether the `r` key can replace the member: the chat is open and the member
+// is a live agent, not invited, retired, or the human.
+func canRotate(member MemberStatus, chatOpen bool) bool {
+	return chatOpen && member.Role != "human" && member.State != "invited" && member.State != "retired"
+}
+
 // memberUsageText returns a member's budget or token-spend detail and the style to draw it in.
-func memberUsageText(usage *MemberUsage) (string, lipgloss.Style) {
+// It ends with the member's context window fill (`ctx 62%`) when the core reported one, and
+// with the rotation hint (`r: rotate`) from rotateHintPercent on when rotatable is true.
+func memberUsageText(usage *MemberUsage, rotatable bool) (string, lipgloss.Style) {
+	text, style := memberSpendText(usage)
+	if usage.ContextPercent != nil {
+		text += detailSeparator + fmt.Sprintf("ctx %d%%", *usage.ContextPercent)
+		if rotatable && *usage.ContextPercent >= rotateHintPercent {
+			text += detailSeparator + "r: rotate"
+		}
+	}
+	return text, style
+}
+
+// memberSpendText returns a member's budget or token-spend detail and the style to draw it in.
+func memberSpendText(usage *MemberUsage) (string, lipgloss.Style) {
 	if usage.UsedPercent != nil && usage.RemainingTokens != nil {
 		bar := usageBar(*usage.UsedPercent)
 		text := fmt.Sprintf("%s %.0f%% · %s left", bar, *usage.UsedPercent, formatTokens(*usage.RemainingTokens))
@@ -2128,11 +2166,11 @@ func memberUsageText(usage *MemberUsage) (string, lipgloss.Style) {
 
 // memberUsageLines formats a member's budget or token spend for the team panel, wrapped to
 // width columns. It returns no lines for a member without usage.
-func memberUsageLines(usage *MemberUsage, width int) []string {
+func memberUsageLines(usage *MemberUsage, width int, rotatable bool) []string {
 	if usage == nil {
 		return nil
 	}
-	text, style := memberUsageText(usage)
+	text, style := memberUsageText(usage, rotatable)
 	lines := wrapDetail(text, width)
 	for index, line := range lines {
 		lines[index] = style.Render(line)
@@ -2214,7 +2252,7 @@ func (m model) memberBlock(name string, member MemberStatus, selected string, wi
 	for _, part := range wrapDetail(detail, width-memberDetailIndent) {
 		block = append(block, "  "+dimStyle.Render(part))
 	}
-	for _, usageLine := range memberUsageLines(member.Usage, width-memberDetailIndent) {
+	for _, usageLine := range memberUsageLines(member.Usage, width-memberDetailIndent, canRotate(member, chatOpen)) {
 		block = append(block, "  "+usageLine)
 	}
 	if chatOpen && member.State == "invited" && member.LaunchState == "" {
@@ -2402,7 +2440,7 @@ func (m model) teamLayout() ([]teamRow, int) {
 			if memberProviderModel(name, member) != "" {
 				size++
 			}
-			size += len(memberUsageLines(member.Usage, m.teamCols-memberDetailIndent))
+			size += len(memberUsageLines(member.Usage, m.teamCols-memberDetailIndent, canRotate(member, chatOpen)))
 			row := teamRow{name: name, top: top, size: size, copyRow: -1}
 			if chatOpen && member.State == "invited" && member.LaunchState == "" {
 				row.copyRow = top + size

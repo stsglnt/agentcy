@@ -40,11 +40,34 @@ var (
 	overdueWorkerHelp  = "Report progress on each overdue task to the lead, or reply to the task with kind='blocker'."
 	leadCheckinHelp    = "Check in on quiet teammates or post a brief team update so waiting peers stay active."
 	pingReceivedPrefix = "Ping received; your connection is active."
-	compactUsageFields = []string{"model", "conversation_tokens", "used_percent", "remaining_percent", "status"}
+	compactUsageFields = []string{"model", "conversation_tokens", "used_percent", "remaining_percent", "status", "context_percent"}
 	// contextFields are left out of a waiting read: the chat holds them from create, join
 	// or a one-time read.
 	contextFields = []string{"brief", "role", "roster"}
 )
+
+// The context fill bands that add a note to 'next', in percent. These notes are not from
+// the Python shim.
+const (
+	contextHalfBand = 50
+	contextFullBand = 75
+)
+
+// The context fill notes: the caller's own at each band, and a lead's note on a member
+// at the full band.
+const (
+	contextHalfNote   = " Your context is %d%% full. Give file reading, searches and test runs to subagents and keep only their conclusions."
+	contextFullNote   = " Your context is %d%% full. Post or replace your checkpoint note now (kind='note' with checkpoint=true), then compact your chat or hand off your open task."
+	memberContextNote = " %s is at %d%% context: ask for a checkpoint, then ask your user to reinvite it or reassign its task."
+)
+
+// checkpointJoinNote is the 'next' of a join that carries the slot's checkpoint. A join
+// has no other 'next'. It is not from the Python shim.
+const checkpointJoinNote = "You continue this slot from its checkpoint. Read older history only if a task needs it."
+
+// checkpointMoreNote follows checkpointJoinNote when more messages follow the checkpoint
+// than the first page holds. It is not from the Python shim.
+const checkpointMoreNote = " More messages follow your checkpoint than one page holds: read on after the cursor with wait_seconds=0 until more is false, and check conversation_status for your open tasks before you act."
 
 // waitContext is everything that guidance reads about one read.
 type waitContext struct {
@@ -163,6 +186,63 @@ func tokenBalanceNote(status progress.Status) string {
 		return ""
 	}
 	return " " + pythonText(recommendation)
+}
+
+// contextBand returns the band of a context fill: contextFullBand, contextHalfBand, or 0
+// below both.
+func contextBand(percent int64) int64 {
+	switch {
+	case percent >= contextFullBand:
+		return contextFullBand
+	case percent >= contextHalfBand:
+		return contextHalfBand
+	}
+	return 0
+}
+
+// contextNote returns the context fill notes for the caller of a waiting read: its own
+// fill when it entered a higher band, and for a lead each member that entered the full
+// band. Each note comes once per band until the fill drops below the lowest band.
+func contextNote(status progress.Status, caller listener) string {
+	me, _ := status.Member(status.Participant)
+	note := ""
+	// An unknown fill counts as empty, so its band is forgotten.
+	percent := int64(0)
+	if me.ContextPercent != nil {
+		percent = *me.ContextPercent
+	}
+	if caller.state.enteredContextBand(caller.digest, percent) {
+		format := contextHalfNote
+		if percent >= contextFullBand {
+			format = contextFullNote
+		}
+		note = fmt.Sprintf(format, percent)
+	}
+	if me.Role == progress.RoleWorker {
+		return note
+	}
+	return note + memberContextNotes(status.Members, me.Name, caller)
+}
+
+// memberContextNotes names, for a lead, each other agent member whose context entered the
+// full band since the lead's last note on it. A member without a known fill, such as a
+// reinvited one, counts as empty.
+func memberContextNotes(members []progress.Member, me string, caller listener) string {
+	notes := ""
+	for _, member := range members {
+		if member.Name == me || member.Role == progress.RoleHuman || progress.IsRetired(member) {
+			continue
+		}
+		percent := int64(0)
+		if member.ContextPercent != nil {
+			percent = *member.ContextPercent
+		}
+		entered := caller.state.enteredContextBand(caller.digest+"/"+member.Name, percent)
+		if entered && percent >= contextFullBand {
+			notes += fmt.Sprintf(memberContextNote, member.Name, percent)
+		}
+	}
+	return notes
 }
 
 // freeTeammatesNote mentions finished peers who hold no open tasks.

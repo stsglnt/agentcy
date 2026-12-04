@@ -89,6 +89,10 @@ func TestUsageCaptureReportsTheHostSession(t *testing.T) {
 	if report.InputTokens != 3 || report.OutputTokens != 7 || report.CacheReadTokens != 100 || report.CacheCreationTokens != 20 {
 		t.Errorf("the report has other counts: %+v", report)
 	}
+	// The context fill is the input of the latest response; a Claude transcript states no window.
+	if report.ContextTokens != 123 || report.ContextWindow != 0 {
+		t.Errorf("the report has another context fill: %+v", report)
+	}
 	if report.Session == nil || !strings.HasPrefix(*report.Session, "claude-") || strings.Contains(*report.Session, captureSession[:8]) {
 		t.Errorf("the report has no digest session name: %v", report.Session)
 	}

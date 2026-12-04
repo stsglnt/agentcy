@@ -708,6 +708,11 @@
           "default": null,
           "title": "Due Minutes"
         },
+        "checkpoint": {
+          "default": false,
+          "title": "Checkpoint",
+          "type": "boolean"
+        },
         "workspace": {
           "maxLength": 64,
           "minLength": 64,
@@ -968,6 +973,20 @@
           ],
           "default": null,
           "title": "Session"
+        },
+        "context_tokens": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Context Tokens",
+          "type": "integer"
+        },
+        "context_window": {
+          "default": 0,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Context Window",
+          "type": "integer"
         }
       },
       "required": [

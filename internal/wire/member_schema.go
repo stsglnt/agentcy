@@ -66,6 +66,7 @@ func (request *Post) schema() requestSchema {
 		&optionalIntField{"reply_to", &request.ReplyTo, MessageRange},
 		&optionalIntField{"due_minutes", &request.DueMinutes, DueRange},
 		&omittedNullIntField{optionalIntField{"supersedes", &request.Supersedes, MessageRange}},
+		&boolField{key: "checkpoint", target: &request.Checkpoint, omitFalse: true},
 	}, memberFields(&request.Workspace, &request.Token, request.Action())...)}
 }
 
@@ -164,6 +165,8 @@ func (request *ReportUsage) schema() requestSchema {
 		&intField{key: "cache_read_tokens", target: &request.CacheReadTokens, limits: CountRange, omitZero: true},
 		&intField{key: "cache_creation_tokens", target: &request.CacheCreationTokens, limits: CountRange, omitZero: true},
 		&omittedNullTextField{optionalTextField{key: "session", target: &request.Session, rule: checkSession}},
+		&intField{key: "context_tokens", target: &request.ContextTokens, limits: CountRange, omitZero: true},
+		&intField{key: "context_window", target: &request.ContextWindow, limits: CountRange, omitZero: true},
 	)}
 }
 

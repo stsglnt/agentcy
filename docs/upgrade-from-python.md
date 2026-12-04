@@ -1,6 +1,6 @@
 # Upgrade from a Python version
 
-Versions before the Go core installed agentcy as `.venv/bin/agentcy`. The Go core opens stores at schema version 18 and migrates a version 15, 16 or 17 store forward itself. The Python core migrates a store each time it opens it, so only a store that an older version opened last needs a migration. The current version has no Python code. Commit `17eb9ce` is the last commit with the Python core, so the migration runs there. Follow these steps once, in this order:
+Versions before the Go core installed agentcy as `.venv/bin/agentcy`. The Go core opens stores at schema version 20 and migrates a version 15, 16, 17, 18 or 19 store forward itself. The Python core migrates a store each time it opens it, so only a store that an older version opened last needs a migration. The current version has no Python code. Commit `17eb9ce` is the last commit with the Python core, so the migration runs there. Follow these steps once, in this order:
 
 1. Fetch the new version and check out commit `17eb9ce`:
 

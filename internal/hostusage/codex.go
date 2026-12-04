@@ -17,12 +17,15 @@ type codexReader struct {
 	pattern string
 }
 
-// codexLine is the part of a rollout line that carries the running token total.
+// codexLine is the part of a rollout line that carries the token usage.
 type codexLine struct {
 	Payload struct {
 		Type string `json:"type"`
 		Info *struct {
 			Total *codexTotal `json:"total_token_usage"`
+			Last  *codexTotal `json:"last_token_usage"`
+			// ModelContextWindow is the window size in tokens.
+			ModelContextWindow int64 `json:"model_context_window"`
 		} `json:"info"`
 	} `json:"payload"`
 }
@@ -33,6 +36,14 @@ type codexTotal struct {
 	Cached     int64 `json:"cached_input_tokens"`
 	CacheWrite int64 `json:"cache_write_input_tokens"`
 	Output     int64 `json:"output_tokens"`
+}
+
+// codexSnapshot is the usage state that one token_count line reports.
+type codexSnapshot struct {
+	Total codexTotal
+	// ContextTokens is the input of the latest request, cached input included.
+	ContextTokens int64
+	ContextWindow int64
 }
 
 // detectCodex returns a reader when the tool call meta names a Codex session.
@@ -52,41 +63,47 @@ func (reader *codexReader) SessionKey() string {
 }
 
 // Read returns the last running total of the rollout file, with the cached counts taken
-// out of the input count.
+// out of the input count. The context size is the input of the latest request.
 func (reader *codexReader) Read() (Counters, error) {
 	path, err := findSessionFile(reader.pattern)
 	if err != nil {
 		return Counters{}, err
 	}
-	var last codexTotal
+	var last codexSnapshot
 	err = eachLine(path, func(line []byte) {
-		if total, found := codexTotalOf(line); found {
-			last = total
+		if snapshot, found := codexSnapshotOf(line); found {
+			last = snapshot
 		}
 	})
 	if err != nil {
 		return Counters{}, err
 	}
 	return Counters{
-		Input:         last.Input - last.Cached - last.CacheWrite,
-		Output:        last.Output,
-		CacheRead:     last.Cached,
-		CacheCreation: last.CacheWrite,
+		Input:         last.Total.Input - last.Total.Cached - last.Total.CacheWrite,
+		Output:        last.Total.Output,
+		CacheRead:     last.Total.Cached,
+		CacheCreation: last.Total.CacheWrite,
+		ContextTokens: last.ContextTokens,
+		ContextWindow: last.ContextWindow,
 	}.clamped(), nil
 }
 
-// codexTotalOf returns the running total of a token_count line.
-func codexTotalOf(line []byte) (codexTotal, bool) {
+// codexSnapshotOf returns the usage state of a token_count line.
+func codexSnapshotOf(line []byte) (codexSnapshot, bool) {
 	if !bytes.Contains(line, []byte(`"token_count"`)) {
-		return codexTotal{}, false
+		return codexSnapshot{}, false
 	}
 	var parsed codexLine
 	if err := json.Unmarshal(line, &parsed); err != nil {
-		return codexTotal{}, false
+		return codexSnapshot{}, false
 	}
 	info := parsed.Payload.Info
 	if parsed.Payload.Type != "token_count" || info == nil || info.Total == nil {
-		return codexTotal{}, false
+		return codexSnapshot{}, false
 	}
-	return *info.Total, true
+	snapshot := codexSnapshot{Total: *info.Total, ContextWindow: info.ModelContextWindow}
+	if info.Last != nil {
+		snapshot.ContextTokens = info.Last.Input
+	}
+	return snapshot, true
 }

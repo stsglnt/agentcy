@@ -8,14 +8,17 @@ import (
 )
 
 // SchemaVersion is the current workspace store version.
-const SchemaVersion = 18
+const SchemaVersion = 20
 
-// The embedded Python schema, the first isolated conversation schema, and the first
-// schema that records broadcast audiences.
+// The embedded Python schema, the first isolated conversation schema, the first schema
+// that records broadcast audiences, the first schema with per-session usage, and the
+// first schema with context fill.
 const (
-	pythonSchemaVersion   = 15
-	isolatedSchemaVersion = 16
-	audienceSchemaVersion = 17
+	pythonSchemaVersion       = 15
+	isolatedSchemaVersion     = 16
+	audienceSchemaVersion     = 17
+	sessionUsageSchemaVersion = 18
+	contextSchemaVersion      = 19
 )
 
 // LedgerSchemaVersion is the only token ledger version this package opens.
@@ -106,7 +109,17 @@ func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, version18Changes)
+	if current < sessionUsageSchemaVersion {
+		if _, err := tx.ExecContext(ctx, version18Changes); err != nil {
+			return err
+		}
+	}
+	if current < contextSchemaVersion {
+		if _, err := tx.ExecContext(ctx, version19Changes); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, version20Changes)
 	return err
 }
 
@@ -155,3 +168,16 @@ SELECT participant_usage.slot,
 	participant_usage.room, reported_input, reported_output, 0, 0, participant_usage.source, participant_usage.updated
 FROM participant_usage
 WHERE reported_input IS NOT NULL AND reported_output IS NOT NULL;`
+
+// Version 19 keeps each participant's context window fill: the tokens in its context at
+// the latest report, the window size it reported (NULL when unknown), and the time of
+// that report. The latest report wins, so a compaction lowers the fill. A reinvite clears
+// all three, since the new session starts empty.
+const version19Changes = `ALTER TABLE participant ADD COLUMN context_tokens INTEGER;
+ALTER TABLE participant ADD COLUMN context_window INTEGER;
+ALTER TABLE participant ADD COLUMN context_updated INTEGER;`
+
+// Version 20 keeps each participant's checkpoint: the ID of its latest note posted with
+// checkpoint=true, NULL when it has none. A reinvite and a relaunch keep it, so the next
+// chat of the slot can continue from it.
+const version20Changes = `ALTER TABLE participant ADD COLUMN checkpoint INTEGER;`

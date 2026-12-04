@@ -81,9 +81,9 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 	return result
 }
 
-// version18Fixture is the sqlite_master dump of a new version 18 workspace store: the
+// currentFixture is the sqlite_master dump of a new version 20 workspace store: the
 // Python version 15 schema followed by the workspace migrations.
-const version18Fixture = "workspace_v18_master.jsonl"
+const currentFixture = "workspace_v20_master.jsonl"
 
 // fixtureRows reads a checked-in sqlite_master dump: one the Python core wrote at commit
 // 17eb9ce, or one of an earlier or current Go workspace schema.
@@ -137,9 +137,9 @@ func TestVersion15SchemaMatchesPythonSchema(t *testing.T) {
 	compareRows(t, masterRows(t, database), fixtureRows(t, "python_master.jsonl"))
 }
 
-// TestNewStoreMatchesVersion18Schema compares a new store with the checked-in version 18
+// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 20
 // dump.
-func TestNewStoreMatchesVersion18Schema(t *testing.T) {
+func TestNewStoreMatchesCurrentSchema(t *testing.T) {
 	directory := newDataDir(t)
 	store, err := newRegistry(t, directory).Open(context.Background(), testKey)
 	if err != nil {
@@ -149,7 +149,7 @@ func TestNewStoreMatchesVersion18Schema(t *testing.T) {
 		t.Errorf("Path = %s", store.Path())
 	}
 	database := openRaw(t, store.Path())
-	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
 	}
@@ -309,7 +309,7 @@ func TestConcurrentFirstOpenCreatesOnce(t *testing.T) {
 		defer stores[index].close()
 	}
 	database := openRaw(t, path)
-	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d", version)
 	}
@@ -560,10 +560,10 @@ func columnValues(t *testing.T, database *sql.DB, query string) []any {
 	return values
 }
 
-// TestVersion15StoreMigratesToVersion18 opens a version 15 store with data and checks
-// that it gets the version 18 schema and keeps its rows, with the new columns at their
-// defaults.
-func TestVersion15StoreMigratesToVersion18(t *testing.T) {
+// TestVersion15StoreMigratesToCurrentVersion opens a version 15 store with data and
+// checks that it gets the current schema and keeps its rows, with the new columns at
+// their defaults.
+func TestVersion15StoreMigratesToCurrentVersion(t *testing.T) {
 	directory := newDataDir(t)
 	path := filepath.Join(directory, testKey+".sqlite3")
 	writeVersion15Store(t, path)
@@ -573,7 +573,7 @@ func TestVersion15StoreMigratesToVersion18(t *testing.T) {
 	}
 
 	database := openRaw(t, path)
-	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
 	}
@@ -604,7 +604,7 @@ func TestVersion15SideTablesMoveIntoColumns(t *testing.T) {
 	}
 
 	database := openRaw(t, path)
-	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
 	if got := columnValues(t, database, "SELECT isolated FROM conversation ORDER BY id"); !reflect.DeepEqual(got, []any{int64(1), int64(0)}) {
 		t.Errorf("isolated = %v, want [1 0]", got)
 	}
@@ -633,7 +633,7 @@ func TestVersion16StoreKeepsPoolAndLifecycleAudiences(t *testing.T) {
 	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
 		t.Fatal(err)
 	}
-	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
 	if got := columnValues(t, database, "SELECT isolated_broadcast FROM message ORDER BY id"); !reflect.DeepEqual(got, []any{int64(1), int64(0), int64(1), int64(0)}) {
 		t.Errorf("audiences = %v, want [1 0 1 0]", got)
 	}
@@ -663,7 +663,7 @@ func TestVersion17StoreMovesExactUsageIntoSessions(t *testing.T) {
 	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
 		t.Fatal(err)
 	}
-	compareRows(t, masterRows(t, database), fixtureRows(t, version18Fixture))
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
 	if version := userVersion(t, database); version != SchemaVersion {
 		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
 	}
@@ -693,5 +693,55 @@ func TestVersion17StoreMovesExactUsageIntoSessions(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("session_usage = %v, want %v", got, want)
+	}
+}
+
+// TestVersion18StoreAddsContextColumns checks that the migration from version 18 adds the
+// three context columns to participant, empty for existing rows, and keeps the rows.
+func TestVersion18StoreAddsContextColumns(t *testing.T) {
+	directory := newDataDir(t)
+	path := filepath.Join(directory, testKey+".sqlite3")
+	writeVersion15Store(t, path, version16Columns, version17Changes, version18Changes)
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, "workspace_v18_master.jsonl"))
+	if _, err := database.Exec("PRAGMA user_version=18"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
+	if version := userVersion(t, database); version != SchemaVersion {
+		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
+	}
+	for _, column := range []string{"context_tokens", "context_window", "context_updated"} {
+		// column is one of three constant names.
+		got := columnValues(t, database, "SELECT "+column+" FROM participant ORDER BY id")
+		if len(got) == 0 || !reflect.DeepEqual(got, make([]any, len(got))) {
+			t.Errorf("%s = %v, want all NULL", column, got)
+		}
+	}
+}
+
+// TestVersion19StoreAddsCheckpointColumn checks that the migration to version 20 adds the
+// checkpoint column to participant, empty for existing rows, and keeps the rows.
+func TestVersion19StoreAddsCheckpointColumn(t *testing.T) {
+	directory := newDataDir(t)
+	path := filepath.Join(directory, testKey+".sqlite3")
+	writeVersion15Store(t, path, version16Columns, version17Changes, version18Changes, version19Changes)
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, "workspace_v19_master.jsonl"))
+	if _, err := database.Exec("PRAGMA user_version=19"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
+	if version := userVersion(t, database); version != SchemaVersion {
+		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
+	}
+	if got := columnValues(t, database, "SELECT checkpoint FROM participant ORDER BY id"); !reflect.DeepEqual(got, []any{nil, nil}) {
+		t.Errorf("checkpoint = %v, want [<nil> <nil>]", got)
 	}
 }

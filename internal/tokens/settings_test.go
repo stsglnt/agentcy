@@ -75,6 +75,28 @@ func TestValidSettingsResolveModelsCaseInsensitively(t *testing.T) {
 	}
 }
 
+// TestContextWindowFallsBackToTheDefault checks the window used for a member that
+// reports none: the tokens.json value, else 200,000.
+func TestContextWindowFallsBackToTheDefault(t *testing.T) {
+	if got := ContextWindowOf(nil); got != 200_000 {
+		t.Errorf("without tokens.json = %d, want 200000", got)
+	}
+	unset, err := ParseSettings([]byte(`{"warn_percent": 50}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ContextWindowOf(unset); got != DefaultContextWindow {
+		t.Errorf("without context_window = %d, want %d", got, DefaultContextWindow)
+	}
+	set, err := ParseSettings([]byte(`{"context_window": 1000000}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ContextWindowOf(set); got != 1_000_000 {
+		t.Errorf("with context_window = %d, want 1000000", got)
+	}
+}
+
 // TestBudgetForUsesUnicodeCaseFolding matches Python's str.casefold, under which the
 // Kelvin sign and the long s fold to ASCII letters.
 func TestBudgetForUsesUnicodeCaseFolding(t *testing.T) {
@@ -233,6 +255,12 @@ var settingsCases = []struct {
 	{`{"imbalance_gap_percent": 4}`, false},
 	{`{"imbalance_gap_percent": 90}`, true},
 	{`{"imbalance_gap_percent": 1e1}`, false},
+	{`{"context_window": 1000}`, true},
+	{`{"context_window": 1000000000}`, true},
+	{`{"context_window": 999}`, false},
+	{`{"context_window": 1000000001}`, false},
+	{`{"context_window": null}`, false},
+	{`{"context_window": 200000.5}`, false},
 	{`{"models": null}`, false},
 	{`{"models": []}`, false},
 	{`{"models": {"m": null}}`, false},

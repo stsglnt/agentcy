@@ -18,7 +18,7 @@ Use this skill after you and your user discussed the project, the work, and the 
 ## 2. Design the team
 
 1. Make one lead and 1 to 16 workers. A conversation holds up to 17 participants.
-2. Give each member a part that does not overlap with other parts. Give the lead a substantive part plus coordination.
+2. Give each member a part that does not overlap with other parts. The lead splits the work into tasks first and takes a part only where no member fits.
 3. Give each member a short role name. A name has 1 to 64 characters, is unique without regard to case, and is not `Human`.
 4. Pick how each worker joins:
    - **Plugin:** a fresh read-only run from a configured plugin. Use it for tracing, review, and lookup. It cannot edit files.

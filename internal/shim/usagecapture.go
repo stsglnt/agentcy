@@ -125,6 +125,7 @@ func (capture *usageCapture) report(reader hostusage.Reader, token string, membe
 		Workspace: capture.workspace, Token: token, Session: &session,
 		InputTokens: counters.Input, OutputTokens: counters.Output,
 		CacheReadTokens: counters.CacheRead, CacheCreationTokens: counters.CacheCreation,
+		ContextTokens: counters.ContextTokens, ContextWindow: counters.ContextWindow,
 	}
 	if _, err := capture.core.Exchange(ctx, request); err != nil {
 		// The same counters are read again by the next capture.

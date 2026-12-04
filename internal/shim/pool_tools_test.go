@@ -49,11 +49,12 @@ func TestMainShimPoolTaskAndIsolatedArgumentsForwardCleanly(t *testing.T) {
 	}
 }
 
-// report_usage forwards the cache counts and the session, and still accepts the old arguments.
+// report_usage forwards the cache counts, the session and the context fill, and still
+// accepts the old arguments.
 func TestReportUsageForwardsCacheCountsAndSession(t *testing.T) {
 	core := &fakeCore{answers: map[string]string{"report_usage": `{"participant":"W"}`}}
 	client := connectRaw(t, newTestServer(t, core), true, `{}`)
-	res, rpcErr := client.call("tools/call", `{"name":"report_usage","arguments":{"token":"tok","input_tokens":1,"output_tokens":2,"cache_read_tokens":30,"cache_creation_tokens":4,"session":"s-1"}}`)
+	res, rpcErr := client.call("tools/call", `{"name":"report_usage","arguments":{"token":"tok","input_tokens":1,"output_tokens":2,"cache_read_tokens":30,"cache_creation_tokens":4,"session":"s-1","context_tokens":90000,"context_window":200000}}`)
 	if rpcErr != nil {
 		t.Fatal(rpcErr)
 	}
@@ -61,7 +62,8 @@ func TestReportUsageForwardsCacheCountsAndSession(t *testing.T) {
 		t.Fatalf("report_usage failed: %s", res)
 	}
 	full := core.requests[0].(*wire.ReportUsage)
-	if full.CacheReadTokens != 30 || full.CacheCreationTokens != 4 || full.Session == nil || *full.Session != "s-1" {
+	if full.CacheReadTokens != 30 || full.CacheCreationTokens != 4 || full.Session == nil || *full.Session != "s-1" ||
+		full.ContextTokens != 90000 || full.ContextWindow != 200000 {
 		t.Fatalf("unexpected ReportUsage: %+v", full)
 	}
 	res, _ = client.call("tools/call", `{"name":"report_usage","arguments":{"token":"tok","input_tokens":1,"output_tokens":2}}`)
@@ -69,7 +71,7 @@ func TestReportUsageForwardsCacheCountsAndSession(t *testing.T) {
 		t.Fatalf("old-style report_usage failed: %s", res)
 	}
 	old := core.requests[1].(*wire.ReportUsage)
-	if old.CacheReadTokens != 0 || old.CacheCreationTokens != 0 || old.Session != nil {
+	if old.CacheReadTokens != 0 || old.CacheCreationTokens != 0 || old.Session != nil || old.ContextTokens != 0 || old.ContextWindow != 0 {
 		t.Fatalf("unexpected old-style ReportUsage: %+v", old)
 	}
 }
@@ -165,6 +167,19 @@ func TestAdditionsGoldenLimitsMatchWire(t *testing.T) {
 			if !ok || got != limit.want {
 				t.Errorf("%s %s is %d, wire allows %d", limit.tool, limit.path, got, limit.want)
 			}
+		}
+	}
+}
+
+// The report_usage arguments that the additions file adds have the limits that wire enforces.
+func TestAddedUsagePropertiesMatchWire(t *testing.T) {
+	added := resultMember(t, string(protocol.MCPToolsAdditions), "addedProperties")
+	usage, _ := added.Get("report_usage")
+	for _, name := range []string{"cache_read_tokens", "cache_creation_tokens", "context_tokens", "context_window"} {
+		minimum, minimumOK := schemaMember(usage, name+".minimum").IntOf()
+		maximum, maximumOK := schemaMember(usage, name+".maximum").IntOf()
+		if !minimumOK || !maximumOK || minimum != wire.CountRange.Minimum || maximum != wire.CountRange.Maximum {
+			t.Errorf("report_usage %s allows %d to %d, wire allows %d to %d", name, minimum, maximum, wire.CountRange.Minimum, wire.CountRange.Maximum)
 		}
 	}
 }

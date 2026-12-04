@@ -1,7 +1,7 @@
 {
   "descriptions": {
-    "create_conversation": "Start as lead. Invite workers by name or use {name, role: 'co-lead'}.\n\nGive the team one brief. Assign complementary tasks and take a part yourself.\nYou own the timeline: give each task due_minutes when you assign it.\nFor an existing chat, give it its ready prompt from join_prompts.\nSet open_invite=True to also create a reusable room-level join code that works for\neveryone who joins (invitees may be omitted when open_invite=True).\nFor slots you fill with launch_participant, the plugin delivers the invitations.\nUse sealed=True for independent proposals. The deadline defaults to 10 minutes.\nOptionally pass your_model and your_token_budget to enable token budget tracking.\n",
-    "report_usage": "Report your exact cumulative token counts for your current session.\n\ninput_tokens is uncached input. cache_read_tokens and cache_creation_tokens are optional (default 0).\nReports add up per session and a lower report never reduces the total.\nCounts above 1,000,000,000 are rejected.\nOptionally pass session, an opaque name for your current session (1 to 128 characters), to keep the totals of separate sessions apart. Without it, each join counts as one session.\nOptionally supply your model name if it was not declared at join time.\n"
+    "create_conversation": "Start as lead. Invite workers by name or use {name, role: 'co-lead'}.\n\nGive the team one brief. Split the work into complementary tasks first and take a part\nyourself only where no member fits.\nYou own the timeline: give each task due_minutes when you assign it.\nFor an existing chat, give it its ready prompt from join_prompts.\nSet open_invite=True to also create a reusable room-level join code that works for\neveryone who joins (invitees may be omitted when open_invite=True).\nFor slots you fill with launch_participant, the plugin delivers the invitations.\nUse sealed=True for independent proposals. The deadline defaults to 10 minutes.\nOptionally pass your_model and your_token_budget to enable token budget tracking.\n",
+    "report_usage": "Report your exact cumulative token counts for your current session.\n\ninput_tokens is uncached input. cache_read_tokens and cache_creation_tokens are optional (default 0).\nReports add up per session and a lower report never reduces the total.\nCounts above 1,000,000,000 are rejected.\nOptionally pass session, an opaque name for your current session (1 to 128 characters), to keep the totals of separate sessions apart. Without it, each join counts as one session.\nOptionally supply your model name if it was not declared at join time.\nOptionally pass context_tokens, the tokens in your context window at your latest response, and context_window, the window size, so the team sees how full your context is.\n"
   },
   "addedProperties": {
     "create_conversation": {
@@ -27,6 +27,12 @@
         "default": null,
         "description": "Optional ID of a note, question, or finding you authored with the same recipient. Only these message kinds can replace one another. Catch-up and isolated reads omit messages with valid replacements.",
         "title": "Supersedes"
+      },
+      "checkpoint": {
+        "default": false,
+        "description": "Set true on a kind='note' without 'to' to make it your checkpoint: your state, decisions, open items and file references. A note that supersedes your checkpoint replaces it, with or without this flag. Your latest checkpoint survives a reinvite, and your next chat starts from it instead of the whole transcript.",
+        "title": "Checkpoint",
+        "type": "boolean"
       }
     },
     "report_usage": {
@@ -59,6 +65,22 @@
         "default": null,
         "description": "Optional opaque name of your current session. Omit it to use one session per join.",
         "title": "Session"
+      },
+      "context_tokens": {
+        "default": 0,
+        "description": "Optional tokens in your context window at your latest response (the latest value, not a sum).",
+        "maximum": 1000000000,
+        "minimum": 0,
+        "title": "Context Tokens",
+        "type": "integer"
+      },
+      "context_window": {
+        "default": 0,
+        "description": "Optional size of your context window in tokens. Omit it to use the bridge's default window.",
+        "maximum": 1000000000,
+        "minimum": 0,
+        "title": "Context Window",
+        "type": "integer"
       }
     }
   },

@@ -233,6 +233,15 @@ func TestConversationGuidanceAllowsVMCreation(t *testing.T) {
 	}
 }
 
+func TestServerInstructionsHoldTheContextRule(t *testing.T) {
+	text := instructions()
+	for _, want := range []string{"Protect your context window", "subagents", "checkpoint", "checkpoint=true", "'supersedes'", "be verbatim"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("server instructions lack %q", want)
+		}
+	}
+}
+
 func TestGoldenToolListsMatchTheTranscripts(t *testing.T) {
 	for golden, transcript := range map[string]string{
 		string(protocol.MCPTools):       "../../protocol/mcp-transcripts/tools-list.2026-07-28.json",

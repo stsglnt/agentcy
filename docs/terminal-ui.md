@@ -56,7 +56,7 @@ The top bar shows the TUI version (`tui vX.Y.Z`) and workspace directory on the 
 
 A join code works once and expires after one hour. The UI keeps codes in memory only. After a restart of the UI, select the member in the team panel and press `c` or `r` to get a new code.
 
-To bring back a retired member, or to replace a member whose chat stopped, select the member and press `r`, or type `/reinvite Name`. The member gets a new code and keeps its name, messages, and open tasks. Its previous chat loses access.
+To bring back a retired member, or to replace a member whose chat stopped, select the member and press `r`, or type `/reinvite Name`. The member gets a new code and keeps its name, messages, and open tasks. Its previous chat loses access. The status line then tells you what the new chat starts from: `The new chat continues from checkpoint #12.` when the member has posted a checkpoint, or `It has no checkpoint, so the new chat will read the full history. Ask the member for one first.` when it has not.
 
 To check whether a member is still connected or wake it out of a waiting read without sending a chat message, select the member in the team panel and press `p`, right-click the member and choose **Ping member**, or type `/ping Name`. The team panel shows `listening` while a member holds an active waiting read and `connected` while its shim session stream is open.
 
@@ -64,7 +64,7 @@ To start a new plugin run for a worker slot whose previous run ended, type `/rel
 
 ## Token usage
 
-Each member line in the team panel shows its token spend, for example `1.2M tok · 1.0M cached · est 3.1k`: the reported total, the cached part (cache reads plus cache creation), and the bridge estimate. The cached segment appears only when the member reported cached tokens. The `CHAT TOKENS` footer shows the whole chat total and, when any member reported cached tokens, ends its detail line with `· 4.1M cached`. Token budgets count input and output tokens only.
+Each member line in the team panel shows its token spend, for example `1.2M tok · 1.0M cached · est 3.1k`: the reported total, the cached part (cache reads plus cache creation), and the bridge estimate. The cached segment appears only when the member reported cached tokens. The line ends with `ctx 62%`, the share of the member's context window in use, when the host reports it. From 75% the line adds, for a live member of an open chat, `· r: rotate` (`ctx 80% · r: rotate`), the same fill at which the core asks the member to post a checkpoint: select the member and press `r` to replace it. Use it to see which member is close to a full context window and needs a handoff or a replacement. The `CHAT TOKENS` footer shows the whole chat total and, when any member reported cached tokens, ends its detail line with `· 4.1M cached`. Token budgets count input and output tokens only.
 
 ## Rename a chat
 

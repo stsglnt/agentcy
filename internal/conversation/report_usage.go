@@ -9,7 +9,8 @@ import (
 )
 
 // recordReportedUsage validates the member and records its exact cumulative token usage
-// inside a write transaction (buffering the ledger sync for post-commit).
+// inside a write transaction (buffering the ledger sync for post-commit). A report that
+// carries context_tokens also replaces the member's context fill.
 func recordReportedUsage(ctx context.Context, tx *sql.Tx, book *usageBook, member *participant, request *wire.ReportUsage, now int64) error {
 	if member.Retired {
 		return reject(retiredError)
@@ -24,6 +25,11 @@ func recordReportedUsage(ctx context.Context, tx *sql.Tx, book *usageBook, membe
 	}, now)
 	if err != nil {
 		return err
+	}
+	if request.ContextTokens > 0 {
+		if err := tokens.RecordContext(ctx, tx, member.ID, request.ContextTokens, request.ContextWindow, now); err != nil {
+			return err
+		}
 	}
 	return book.sync(ctx, request.Workspace, snapshot)
 }

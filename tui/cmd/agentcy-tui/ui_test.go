@@ -3150,3 +3150,90 @@ func TestMemberUsageWithCachedTokensWrapsAndTeamRowsFollow(t *testing.T) {
 		t.Fatalf("expected a team row of %d lines, got %+v", len(block), rows)
 	}
 }
+
+func TestMemberUsageTextShowsContextPercentOnlyWhenKnown(t *testing.T) {
+	actual := int64(304400)
+	usage := &MemberUsage{ActualTokens: &actual, EstimatedTokens: 304400}
+	if text, _ := memberUsageText(usage, true); strings.Contains(text, "ctx") {
+		t.Fatalf("expected no context segment without a percent, got %q", text)
+	}
+	percent := int64(62)
+	usage.ContextPercent = &percent
+	if text, _ := memberUsageText(usage, true); text != "304.4k tok · est 304.4k · ctx 62%" {
+		t.Fatalf("unexpected usage text %q", text)
+	}
+}
+
+func TestMemberUsageTextHintsRotationFromSeventyFivePercent(t *testing.T) {
+	usage := &MemberUsage{EstimatedTokens: 1000}
+	for percent, want := range map[int64]bool{74: false, 75: true, 80: true} {
+		usage.ContextPercent = &percent
+		text, _ := memberUsageText(usage, true)
+		if strings.Contains(text, "r: rotate") != want || !strings.Contains(text, fmt.Sprintf("ctx %d%%", percent)) {
+			t.Fatalf("usage text at %d%% = %q, want rotate hint %v", percent, text, want)
+		}
+	}
+	usage.ContextPercent = nil
+	if text, _ := memberUsageText(usage, true); strings.Contains(text, "rotate") {
+		t.Fatalf("unexpected rotate hint without a percent: %q", text)
+	}
+}
+
+func TestReinviteNoticeNamesCheckpointOrFullHistory(t *testing.T) {
+	fake := &fakeOperator{}
+	m := chatModel(t, fake)
+	if got := m.reinviteNotice("Lead"); !strings.Contains(got, "no checkpoint") ||
+		!strings.Contains(got, "full history") || !strings.Contains(got, "Ask the member for one first") {
+		t.Fatalf("notice without checkpoint = %q", got)
+	}
+	checkpoint := int64(12)
+	lead := m.chat.view.Status.Members["Lead"]
+	lead.Checkpoint = &checkpoint
+	m.chat.view.Status.Members["Lead"] = lead
+	if got := m.reinviteNotice("Lead"); got != "Reinviting Lead. The new chat continues from checkpoint #12." {
+		t.Fatalf("notice with checkpoint = %q", got)
+	}
+	if got := m.reinviteNotice("Ghost"); got != "Reinviting Ghost." {
+		t.Fatalf("notice for unknown member = %q", got)
+	}
+	m.chat.input.Reset()
+	m = typeText(t, m, "/reinvite Lead")
+	m, _ = press(t, m, "enter")
+	if !strings.Contains(m.status, "checkpoint #12") {
+		t.Fatalf("command status = %q", m.status)
+	}
+	m.chat.selected = 0
+	for index, name := range m.slotNames() {
+		if name == "Lead" {
+			m.chat.selected = index
+		}
+	}
+	next, _ := m.reissueSelected()
+	if !strings.Contains(next.(model).status, "checkpoint #12") {
+		t.Fatalf("key status = %q", next.(model).status)
+	}
+}
+
+func TestRotateHintOnlyForLiveMembersInOpenChats(t *testing.T) {
+	percent := int64(80)
+	usage := &MemberUsage{EstimatedTokens: 1000, ContextPercent: &percent}
+	cases := []struct {
+		name     string
+		member   MemberStatus
+		chatOpen bool
+		want     bool
+	}{
+		{"joined in open chat", MemberStatus{Role: "worker", State: "joined"}, true, true},
+		{"replied in open chat", MemberStatus{Role: "lead", State: "replied"}, true, true},
+		{"retired", MemberStatus{Role: "worker", State: "retired"}, true, false},
+		{"invited", MemberStatus{Role: "worker", State: "invited"}, true, false},
+		{"human", MemberStatus{Role: "human", State: "human"}, true, false},
+		{"closed chat", MemberStatus{Role: "worker", State: "joined"}, false, false},
+	}
+	for _, tc := range cases {
+		text, _ := memberUsageText(usage, canRotate(tc.member, tc.chatOpen))
+		if strings.Contains(text, "r: rotate") != tc.want || !strings.Contains(text, "ctx 80%") {
+			t.Fatalf("%s: usage text %q, want rotate hint %v and the ctx figure", tc.name, text, tc.want)
+		}
+	}
+}

@@ -23,7 +23,9 @@ type claudeLine struct {
 	SessionID string `json:"sessionId"`
 	// RequestSessionID is set on a line that a fork copied from its parent session.
 	RequestSessionID string `json:"requestSessionId"`
-	Message          struct {
+	// IsSidechain is true on a line of a subagent turn.
+	IsSidechain bool `json:"isSidechain"`
+	Message     struct {
 		ID    string `json:"id"`
 		Usage *struct {
 			Input         int64 `json:"input_tokens"`
@@ -32,6 +34,14 @@ type claudeLine struct {
 			CacheCreation int64 `json:"cache_creation_input_tokens"`
 		} `json:"usage"`
 	} `json:"message"`
+}
+
+// claudeResponse is one own assistant line with usage.
+type claudeResponse struct {
+	MessageID string
+	Usage     Counters
+	// Sidechain is true for a subagent turn, which has its own context window.
+	Sidechain bool
 }
 
 // detectClaude returns a reader when environ names a Claude Code session.
@@ -51,16 +61,24 @@ func (reader *claudeReader) SessionKey() string {
 }
 
 // Read sums the usage of the session's own model responses. One response spans several
-// lines with the same message ID, so the last line of each ID counts once.
+// lines with the same message ID, so the last line of each ID counts once. The context
+// size is the input side of the last own response outside a subagent turn.
 func (reader *claudeReader) Read() (Counters, error) {
 	path, err := findSessionFile(reader.pattern)
 	if err != nil {
 		return Counters{}, err
 	}
 	perMessage := map[string]Counters{}
+	var contextTokens int64
 	err = eachLine(path, func(line []byte) {
-		if messageID, usage, found := reader.ownUsage(line); found {
-			perMessage[messageID] = usage
+		response, found := reader.ownUsage(line)
+		if !found {
+			return
+		}
+		perMessage[response.MessageID] = response.Usage
+		if !response.Sidechain {
+			usage := response.Usage
+			contextTokens = usage.Input + usage.CacheRead + usage.CacheCreation
 		}
 	})
 	if err != nil {
@@ -73,31 +91,36 @@ func (reader *claudeReader) Read() (Counters, error) {
 		total.CacheRead += usage.CacheRead
 		total.CacheCreation += usage.CacheCreation
 	}
+	total.ContextTokens = contextTokens
 	return total.clamped(), nil
 }
 
-// ownUsage returns the message ID and usage of a line that this session produced. It
+// ownUsage returns the response of a line that this session produced. It
 // skips history that a resume or a fork copied from another session, which that session
 // already counted.
-func (reader *claudeReader) ownUsage(line []byte) (string, Counters, bool) {
+func (reader *claudeReader) ownUsage(line []byte) (claudeResponse, bool) {
 	if !bytes.Contains(line, []byte(`"usage"`)) {
-		return "", Counters{}, false
+		return claudeResponse{}, false
 	}
 	var parsed claudeLine
 	if err := json.Unmarshal(line, &parsed); err != nil {
-		return "", Counters{}, false
+		return claudeResponse{}, false
 	}
 	usage := parsed.Message.Usage
 	if parsed.Type != "assistant" || usage == nil || parsed.Message.ID == "" {
-		return "", Counters{}, false
+		return claudeResponse{}, false
 	}
 	copied := parsed.SessionID != reader.sessionID ||
 		(parsed.RequestSessionID != "" && parsed.RequestSessionID != reader.sessionID)
 	if copied {
-		return "", Counters{}, false
+		return claudeResponse{}, false
 	}
-	return parsed.Message.ID, Counters{
-		Input: usage.Input, Output: usage.Output,
-		CacheRead: usage.CacheRead, CacheCreation: usage.CacheCreation,
+	return claudeResponse{
+		MessageID: parsed.Message.ID,
+		Usage: Counters{
+			Input: usage.Input, Output: usage.Output,
+			CacheRead: usage.CacheRead, CacheCreation: usage.CacheCreation,
+		},
+		Sidechain: parsed.IsSidechain,
 	}, true
 }

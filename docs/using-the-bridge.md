@@ -82,6 +82,15 @@ Post tasks even if their owners have yet to join. A task owner replies to the or
 
 **Chats on different machines?** A chat in a VM can create a conversation through its own stdio bridge. To share that conversation, connect the other chats to the same Agentcy core and workspace. See [Remote chats](install.md#remote-chats).
 
+## Rotating a member
+
+A member that works for a long time fills its context window. Rotate it to a fresh chat.
+
+1. The member posts a checkpoint: a `note` with `checkpoint=true`. The lead can ask for one.
+2. You press `r` on the member in the terminal UI, or run `/reinvite Name`.
+3. Paste the new join prompt into a new chat.
+4. The new chat joins the same slot. It starts from the checkpoint and the messages after it, not from the start of the history.
+
 ## Get independent proposals
 
 Tell the lead to start a sealed conversation when you want independent proposals before workers compare their findings. Have the workers join before they send proposals. Each uses `post_message` with `kind="proposal"` and waits for release. The proposals become visible when every joined worker submits, the deadline passes, or a lead calls `release_proposals`. The default deadline is 10 minutes.

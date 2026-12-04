@@ -655,7 +655,7 @@ func (m model) teamMemberMenuItems(name string, member MemberStatus) []contextIt
 		items = append(items, contextItem{
 			id: "member:reinvite", label: "Reinvite (new code, old chat loses access)", key: "r",
 			action: func(m model) (tea.Model, tea.Cmd) {
-				return m.inform("Reinviting " + displayName + "."), m.reinvite(name)
+				return m.inform(m.reinviteNotice(name)), m.reinvite(name)
 			},
 		})
 	}
