@@ -19,3 +19,9 @@ Versions before the Go core installed agentcy as `.venv/bin/agentcy`. The curren
    ```
 
    The option `--workspace` is gone. An entry that still passes it fails to start, so register it again without the option.
+
+3. Register ZCode with the target that replaces the old entry, also one that still passes `--workspace`. Then open a new ZCode session:
+
+   ```bash
+   make register-zcode
+   ```
