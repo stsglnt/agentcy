@@ -225,8 +225,9 @@ func (s *scenario) exchange(label, shownRequest string, payload []byte, closeWri
 }
 
 // checkGolden compares the transcript with testdata/<TestName>.golden, or writes it with -update.
+// A failed or skipped test leaves its golden alone: a skipped test has recorded no steps.
 func (s *scenario) checkGolden() {
-	if s.t.Failed() {
+	if s.t.Failed() || s.t.Skipped() {
 		return
 	}
 	path := filepath.Join("testdata", s.t.Name()+".golden")
