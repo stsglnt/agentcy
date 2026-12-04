@@ -40,7 +40,7 @@ type usageCapture struct {
 type capturedMember struct {
 	startedAt time.Time
 	session   string
-	reported  hostusage.Counters
+	reported  hostusage.Reading
 }
 
 // newUsageCapture returns the capture of a stdio shim, or nil over HTTP, where the shim
@@ -104,9 +104,9 @@ func (capture *usageCapture) touch(request *mcp.CallToolRequest, token string) {
 	capture.start(func() { capture.report(reader, token, member) })
 }
 
-// report reads the host session and sends its counters when they are new.
+// report reads the host session and sends its counters and windows when they are new.
 func (capture *usageCapture) report(reader hostusage.Reader, token string, member *capturedMember) {
-	counters, err := reader.Read()
+	reading, err := reader.Read()
 	if errors.Is(err, hostusage.ErrNoSessionFile) {
 		// The host writes the file with its first response, so a new session has none.
 		return
@@ -116,31 +116,46 @@ func (capture *usageCapture) report(reader hostusage.Reader, token string, membe
 		return
 	}
 	session := reader.SessionKey()
-	if counters.IsZero() || !capture.isNew(member, session, counters) {
+	if reading.Counters.IsZero() || !capture.isNew(member, session, reading) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), usageReportTimeout)
 	defer cancel()
+	counters := reading.Counters
 	request := &wire.ReportUsage{
 		Workspace: capture.workspace, Token: token, Session: &session,
 		InputTokens: counters.Input, OutputTokens: counters.Output,
 		CacheReadTokens: counters.CacheRead, CacheCreationTokens: counters.CacheCreation,
 	}
+	request.FiveHourUsedPercent, request.FiveHourResetsAt = windowFields(reading.Limits.FiveHour)
+	request.WeeklyUsedPercent, request.WeeklyResetsAt = windowFields(reading.Limits.Weekly)
 	if _, err := capture.core.Exchange(ctx, request); err != nil {
-		// The same counters are read again by the next capture.
+		// The same reading is taken again by the next capture.
 		log.Printf("agentcy: usage capture could not report: %s", clientErrorText(err))
 		return
 	}
 	capture.mutex.Lock()
-	member.session, member.reported = session, counters
+	member.session, member.reported = session, reading
 	capture.mutex.Unlock()
 }
 
-// isNew reports whether counters differ from the last report of the member's session.
-func (capture *usageCapture) isNew(member *capturedMember, session string, counters hostusage.Counters) bool {
+// isNew reports whether a reading differs from the last report of the member's session.
+func (capture *usageCapture) isNew(member *capturedMember, session string, reading hostusage.Reading) bool {
 	capture.mutex.Lock()
 	defer capture.mutex.Unlock()
-	return member.session != session || member.reported != counters
+	return member.session != session || member.reported != reading
+}
+
+// windowFields returns the report fields of a window: its percent used and its reset
+// time, nil when the window or the reset time is unknown.
+func windowFields(window hostusage.Window) (usedPercent, resetsAt *int64) {
+	if !window.Known {
+		return nil, nil
+	}
+	if window.ResetsAt != 0 {
+		resetsAt = &window.ResetsAt
+	}
+	return &window.UsedPercent, resetsAt
 }
 
 // memberToken returns the member token that a successful tool call returned or was
