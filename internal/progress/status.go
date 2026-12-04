@@ -43,6 +43,9 @@ type Member struct {
 	OpenTasks      []Task
 	// IdleSeconds is nil when the status omits it.
 	IdleSeconds *int64
+	// ContextPercent is how full the member's context window is (usage.context_percent),
+	// nil when the status omits it.
+	ContextPercent *int64
 }
 
 // Status is the part of a status result that progress and guidance read. Members keep
@@ -111,6 +114,12 @@ func memberFromValue(name string, entry wire.Value) Member {
 	if idle, found := entry.Get("idle_seconds"); found {
 		if seconds, ok := idle.IntOf(); ok {
 			member.IdleSeconds = &seconds
+		}
+	}
+	usage, _ := entry.Get("usage")
+	if percent, found := usage.Get("context_percent"); found {
+		if number, ok := percent.IntOf(); ok {
+			member.ContextPercent = &number
 		}
 	}
 	tasks, _ := entry.Get("open_tasks")

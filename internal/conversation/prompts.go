@@ -17,6 +17,11 @@ const (
 		"output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on " +
 		"them, report brief progress updates to the lead periodically while working, reply to your " +
 		"task ID with kind='done' or 'blocker', and check peer blockers before going idle. " +
+		"Protect your context window: give file reading, searches, builds and test runs to your " +
+		"host's subagents when it has them and keep only their conclusions. Keep one checkpoint " +
+		"note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. " +
+		"When you instruct a subagent, be verbatim: pass the task text and the brief text it needs " +
+		"word for word, do not paraphrase. " +
 		waitRepeatRequest + " Follow the bridge's 'next' guidance."
 	openJoinPrompt = "Use agentcy to join with CODE (pass your preferred name if you want one). It returns " +
 		"the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if " +
@@ -24,12 +29,24 @@ const (
 		"checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and " +
 		"questions directly to the peer who can act on them, report brief progress updates to the " +
 		"lead periodically while working, reply to your task ID with kind='done' or 'blocker', and " +
-		"check peer blockers before going idle. " + waitRepeatRequest + " Follow the bridge's 'next' guidance."
+		"check peer blockers before going idle. Protect your context window: give file reading, " +
+		"searches, builds and test runs to your host's subagents when it has them and keep only " +
+		"their conclusions. Keep one checkpoint note (state, decisions, open items, file " +
+		"references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. " +
+		"When you instruct a subagent, be verbatim: pass the task " +
+		"text and the brief text it needs word for word, do not paraphrase. " +
+		waitRepeatRequest + " Follow the bridge's 'next' guidance."
 	leadJoinPrompt = "Use agentcy to join with CODE. You lead this conversation. Read the shared brief and " +
 		"catch up from cursor zero. Assign tasks with kind='task', the worker's name in 'to', " +
 		"and due_minutes (the minutes you expect the task to take): you own the task timeline. " +
 		"You can add teammates with invite_participant, launch_participant (see list_plugins), or " +
 		"open_invite, and retire inactive or unneeded teammates with retire_participant. " +
+		"Split the work into tasks first and take a part yourself only where no member fits. " +
+		"Protect your context window: give file reading, searches, builds and test runs to your " +
+		"host's subagents when it has them and keep only their conclusions. Keep one checkpoint " +
+		"note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. " +
+		"When you instruct a subagent, be verbatim: pass the task text and the brief text it needs " +
+		"word for word, do not paraphrase. " +
 		"Track the team status in read_messages, assign follow-up work when workers finish, and post " +
 		"brief team updates so waiting teammates stay active. Mind teammate token budgets in " +
 		"team/token_balance and prefer assigning new tasks or handoffs to models with more remaining " +

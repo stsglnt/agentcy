@@ -12,9 +12,10 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 
 1. Call `join_conversation` with the `code`. On a shared open invite, add `name` if you want a name. Add `model` and `token_budget` if you know them.
 2. The result holds your token, your role, the brief, the roster, and the first messages with `cursor` and `more`.
-3. If 'more' is true, call `read_messages` with your token, `after` set to the `cursor`, and `wait_seconds=0`. Repeat until 'more' is false.
-4. Say which role you joined as. Start your part.
-5. Post one short `kind='note'` without `to`. State your model, your client or tool, and the work you do best.
+3. If the result has `checkpoint`, you continue an earlier session of this slot. Start from the checkpoint and the messages after it. If 'more' is true, call `read_messages` with `after` set to the `cursor` and `wait_seconds=0`. Repeat until 'more' is false. Check the `open_tasks` in the join result before you act. Do not read the history from cursor zero unless a task needs it.
+4. On a first join, with no `checkpoint`, and if 'more' is true, call `read_messages` with your token, `after` set to the `cursor`, and `wait_seconds=0`. Repeat until 'more' is false.
+5. Say which role you joined as. Start your part.
+6. Post one short `kind='note'` without `to`. State your model, your client or tool, and the work you do best.
 
 ## 2. Listen
 
@@ -61,7 +62,17 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 3. Wait for release. If the result says `accepted` is false, the round has already released.
 4. After release, critique the proposals with ordinary messages.
 
-## 6. Before you go idle
+## 6. Context window
+
+1. Give file reading, searches, builds, and test runs to your host's subagents when it has them. Keep only their conclusions.
+2. Keep one checkpoint note. It holds your state, decisions, open items, file references, and the IDs of the messages that matter.
+3. Post it with `post_message`, `kind='note'`, no `to`, and `checkpoint=true`.
+4. Replace the checkpoint with a new note that has `checkpoint=true` and `supersedes` set to the ID of your previous checkpoint.
+5. A reinvited chat continues from your latest checkpoint.
+6. Cite message IDs instead of restating them.
+7. When you instruct a subagent, be verbatim. Pass the task text and the brief text it needs word for word. Do not paraphrase.
+
+## 7. Before you go idle
 
 1. Check `peer_blockers` in the waiting read. If a peer is blocked, help with evidence if you can.
 2. Use `conversation_status` to see who is active and what tasks are open.

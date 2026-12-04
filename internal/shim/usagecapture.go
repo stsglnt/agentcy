@@ -131,6 +131,7 @@ func (capture *usageCapture) report(reader hostusage.Reader, token string, membe
 		Workspace: capture.workspace, Token: token, Session: &session,
 		InputTokens: counters.Input, OutputTokens: counters.Output,
 		CacheReadTokens: counters.CacheRead, CacheCreationTokens: counters.CacheCreation,
+		ContextTokens: counters.ContextTokens, ContextWindow: counters.ContextWindow,
 	}
 	request.FiveHourUsedPercent, request.FiveHourResetsAt = windowFields(reading.Limits.FiveHour)
 	request.WeeklyUsedPercent, request.WeeklyResetsAt = windowFields(reading.Limits.Weekly)

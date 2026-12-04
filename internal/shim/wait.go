@@ -29,11 +29,15 @@ type listenState struct {
 	// oldCore is set once the core rejected a listen request: it predates listen, so this
 	// process sends a read and a status instead for the rest of its life.
 	oldCore bool
+	// contextBands is the highest context band already noted in guidance, keyed by the
+	// caller's digest for its own fill and by the digest, "/" and a member name for the
+	// fill of a lead's member.
+	contextBands map[string]int64
 }
 
 // newListenState returns an empty state; withTeams enables the team snapshot memory.
 func newListenState(withTeams bool) *listenState {
-	state := &listenState{silentWaits: map[string]int{}}
+	state := &listenState{silentWaits: map[string]int{}, contextBands: map[string]int64{}}
 	if withTeams {
 		state.lastTeams = map[string]string{}
 	}
@@ -87,6 +91,31 @@ func (state *listenState) teamUnchanged(digest, fingerprint string, hasMessages 
 	}
 	state.lastTeams[digest] = fingerprint
 	return false
+}
+
+// maxTrackedContextBands caps contextBands, which holds a key per lead member too.
+const maxTrackedContextBands = maxTrackedListeners * wire.MaxSlots
+
+// enteredContextBand records the context band of percent under key and reports whether
+// it is higher than the band noted before. A fill below the lowest band forgets the key,
+// so the notes come again after a compaction.
+func (state *listenState) enteredContextBand(key string, percent int64) bool {
+	band := contextBand(percent)
+	state.mutex.Lock()
+	defer state.mutex.Unlock()
+	if band == 0 {
+		delete(state.contextBands, key)
+		return false
+	}
+	noted, exists := state.contextBands[key]
+	if band <= noted {
+		return false
+	}
+	if !exists && len(state.contextBands) >= maxTrackedContextBands {
+		clear(state.contextBands)
+	}
+	state.contextBands[key] = band
+	return true
 }
 
 // listener is one caller's entry in the listen state, keyed by its token digest.
@@ -221,7 +250,9 @@ func finishWait(page wire.Value, status progress.Status, statusValue wire.Value,
 	for _, field := range contextFields {
 		page.Delete(field)
 	}
-	if status.Open && !retired {
+	active := status.Open && !retired
+	if active {
+		attachOwnContext(page, caller)
 		if caller.Role != progress.RoleWorker {
 			attachTeamFields(page, status, statusValue, hasMessages, callerListener)
 		} else {
@@ -241,7 +272,7 @@ func finishWait(page wire.Value, status progress.Status, statusValue wire.Value,
 	if hasMessages {
 		actionHint = incomingActionHint(messages, conversation.StringOf(), me, caller.Role)
 	}
-	page.Set("next", wire.TextValue(guidance(waitContext{
+	next := guidance(waitContext{
 		status:          status,
 		me:              me,
 		hasMessages:     hasMessages,
@@ -249,8 +280,19 @@ func finishWait(page wire.Value, status progress.Status, statusValue wire.Value,
 		silentWaits:     count,
 		blockerReceived: blockerReceived,
 		actionHint:      actionHint,
-	})))
+	})
+	if active {
+		next += contextNote(status, callerListener)
+	}
+	page.Set("next", wire.TextValue(next))
 	return page
+}
+
+// attachOwnContext gives a page the caller's own context fill when the status has it.
+func attachOwnContext(page wire.Value, caller progress.Member) {
+	if caller.ContextPercent != nil {
+		page.Set("context_percent", wire.IntValue(*caller.ContextPercent))
+	}
 }
 
 // updateSilentWait resets or increments the caller's quiet-wait count and attaches

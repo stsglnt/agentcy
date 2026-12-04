@@ -17,13 +17,16 @@ type codexReader struct {
 	pattern string
 }
 
-// codexLine is the part of a token_count line that carries the running token total and
-// the account's rate-limit windows.
+// codexLine is the part of a token_count line that carries the running token total, the
+// context size, and the account's rate-limit windows.
 type codexLine struct {
 	Payload struct {
 		Type string `json:"type"`
 		Info *struct {
 			Total *codexTotal `json:"total_token_usage"`
+			Last  *codexTotal `json:"last_token_usage"`
+			// ModelContextWindow is the window size in tokens.
+			ModelContextWindow int64 `json:"model_context_window"`
 		} `json:"info"`
 		RateLimits *struct {
 			Primary   *codexWindow `json:"primary"`
@@ -47,6 +50,14 @@ type codexTotal struct {
 	Output     int64 `json:"output_tokens"`
 }
 
+// codexSnapshot is the usage state that one token_count line reports.
+type codexSnapshot struct {
+	Total codexTotal
+	// ContextTokens is the input of the latest request, cached input included.
+	ContextTokens int64
+	ContextWindow int64
+}
+
 // detectCodex returns a reader when the tool call meta names a Codex session.
 func detectCodex(environ []string, meta map[string]any) (Reader, bool) {
 	sessionID, _ := meta[codexSessionMeta].(string)
@@ -64,13 +75,14 @@ func (reader *codexReader) SessionKey() string {
 }
 
 // Read returns the last running total of the rollout file, with the cached counts taken
-// out of the input count, and the last rate-limit windows.
+// out of the input count, the context size of the latest request, and the last
+// rate-limit windows.
 func (reader *codexReader) Read() (Reading, error) {
 	path, err := findSessionFile(reader.pattern)
 	if err != nil {
 		return Reading{}, err
 	}
-	var last codexTotal
+	var last codexSnapshot
 	var limits Limits
 	err = eachLine(path, func(line []byte) {
 		parsed, found := parseTokenCount(line)
@@ -78,7 +90,10 @@ func (reader *codexReader) Read() (Reading, error) {
 			return
 		}
 		if info := parsed.Payload.Info; info != nil && info.Total != nil {
-			last = *info.Total
+			last = codexSnapshot{Total: *info.Total, ContextWindow: info.ModelContextWindow}
+			if info.Last != nil {
+				last.ContextTokens = info.Last.Input
+			}
 		}
 		if rateLimits := parsed.Payload.RateLimits; rateLimits != nil {
 			limits = codexLimits(rateLimits.Primary, rateLimits.Secondary)
@@ -88,10 +103,12 @@ func (reader *codexReader) Read() (Reading, error) {
 		return Reading{}, err
 	}
 	counters := Counters{
-		Input:         last.Input - last.Cached - last.CacheWrite,
-		Output:        last.Output,
-		CacheRead:     last.Cached,
-		CacheCreation: last.CacheWrite,
+		Input:         last.Total.Input - last.Total.Cached - last.Total.CacheWrite,
+		Output:        last.Total.Output,
+		CacheRead:     last.Total.Cached,
+		CacheCreation: last.Total.CacheWrite,
+		ContextTokens: last.ContextTokens,
+		ContextWindow: last.ContextWindow,
 	}
 	return Reading{Counters: counters.clamped(), Limits: limits}, nil
 }

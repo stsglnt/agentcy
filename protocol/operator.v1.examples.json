@@ -184,7 +184,24 @@
       "status": {
         "open": true,
         "members": {
-          "Lead": {"role": "lead", "state": "replied", "idle_seconds": 4, "messages": 1},
+          "Lead": {
+            "role": "lead",
+            "state": "replied",
+            "idle_seconds": 4,
+            "messages": 1,
+            "usage": {
+              "model": "claude-opus-4-6",
+              "conversation_tokens": 1200,
+              "input_tokens": 800,
+              "output_tokens": 400,
+              "model_tokens_used": 1200,
+              "estimated_tokens": 1100,
+              "actual_tokens": 1200,
+              "source": "reported",
+              "context_percent": 62
+            },
+            "checkpoint": 1
+          },
           "Reviewer": {
             "role": "worker",
             "state": "invited",

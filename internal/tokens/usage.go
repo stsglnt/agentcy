@@ -24,7 +24,9 @@ type SlotSnapshot struct {
 // EstimatedTokens is the bridge estimate and ActualTokens the exact reported or plugin
 // total, nil while the estimate is the effective count. InputTokens is uncached input;
 // ConversationTokens adds output and both cache counts. HasExact is true once any exact
-// usage arrived, even when the larger estimate is the effective count.
+// usage arrived, even when the larger estimate is the effective count. ContextTokens is
+// the context fill at the latest report, nil when none was reported, and ContextWindow
+// the reported window size, 0 when unknown.
 type SlotUsage struct {
 	Slot                int64
 	Model               *string
@@ -39,6 +41,8 @@ type SlotUsage struct {
 	Source              string
 	HasUsage            bool
 	HasExact            bool
+	ContextTokens       *int64
+	ContextWindow       int64
 }
 
 // ExactUsage is cumulative usage of one provider session, reported by a participant or a
@@ -245,7 +249,8 @@ const selectRoomUsage = `
 SELECT participant.id, participant.model, participant.token_budget, assignment.plugin,
 	participant_usage.estimated_input, participant_usage.estimated_output,
 	participant_usage.source, reported.input_tokens, reported.output_tokens,
-	reported.cache_read_tokens, reported.cache_creation_tokens, reported.source
+	reported.cache_read_tokens, reported.cache_creation_tokens, reported.source,
+	participant.context_tokens, participant.context_window
 FROM participant
 LEFT OUTER JOIN participant_usage ON participant_usage.slot = participant.id
 LEFT OUTER JOIN assignment ON assignment.slot = participant.id` + slotSessionTotals + `
@@ -274,14 +279,18 @@ func RoomUsage(ctx context.Context, tx *sql.Tx, room string) ([]SlotUsage, error
 func scanSlotUsage(rows *sql.Rows) (SlotUsage, error) {
 	var slot SlotUsage
 	var model, plugin, source sql.NullString
-	var budget, estimatedInput, estimatedOutput sql.NullInt64
+	var budget, estimatedInput, estimatedOutput, contextTokens, contextWindow sql.NullInt64
 	var counts usageCounts
 	err := rows.Scan(&slot.Slot, &model, &budget, &plugin, &estimatedInput, &estimatedOutput, &source,
 		&counts.reportedInput, &counts.reportedOutput, &counts.reportedCacheRead,
-		&counts.reportedCacheCreate, &counts.reportedSource)
+		&counts.reportedCacheCreate, &counts.reportedSource, &contextTokens, &contextWindow)
 	if err != nil {
 		return slot, err
 	}
+	if contextTokens.Valid {
+		slot.ContextTokens = &contextTokens.Int64
+	}
+	slot.ContextWindow = contextWindow.Int64
 	// Python: row["model"] or row["plugin"].
 	if model.Valid && model.String != "" {
 		slot.Model = &model.String

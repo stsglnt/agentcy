@@ -1,0 +1,6 @@
+{"type":"assistant","sessionId":"aaaaaaaa-1111-2222-3333-444444444444","message":{"id":"m1","usage":{"input_tokens":1,"cache_creation_input_tokens":10,"cache_read_input_tokens":100,"output_tokens":1}}}
+{"type":"assistant","sessionId":"aaaaaaaa-1111-2222-3333-444444444444","message":{"id":"m2","usage":{"input_tokens":2,"cache_creation_input_tokens":20,"cache_read_input_tokens":200,"output_tokens":1}}}
+{"type":"assistant","sessionId":"aaaaaaaa-1111-2222-3333-444444444444","message":{"id":"m3","usage":{"input_tokens":3,"cache_creation_input_tokens":0,"cache_read_input_tokens":40,"output_tokens":1}}}
+{"type":"assistant","sessionId":"aaaaaaaa-1111-2222-3333-444444444444","isSidechain":true,"message":{"id":"s1","usage":{"input_tokens":9,"cache_creation_input_tokens":900,"cache_read_input_tokens":9000,"output_tokens":1}}}
+{"type":"assistant","sessionId":"aaaaaaaa-1111-2222-3333-444444444444","requestSessionId":"dddddddd-1111-2222-3333-444444444444","message":{"id":"f1","usage":{"input_tokens":7,"cache_creation_input_tokens":700,"cache_read_input_tokens":7000,"output_tokens":1}}}
+{"type":"assistant","sessionId":"dddddddd-1111-2222-3333-444444444444","message":{"id":"r1","usage":{"input_tokens":8,"cache_creation_input_tokens":800,"cache_read_input_tokens":8000,"output_tokens":1}}}

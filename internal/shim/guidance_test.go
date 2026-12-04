@@ -210,3 +210,88 @@ func TestTaskHintUsesConversationIDFromPage(t *testing.T) {
 		t.Errorf("next = %q", got)
 	}
 }
+
+// contextUsage is the usage entry of a status member with a context fill, or "" for a
+// negative fill, which leaves usage out.
+func contextUsage(fill int) string {
+	if fill < 0 {
+		return ""
+	}
+	return `, "usage": {"conversation_tokens": 1, "context_percent": ` + wire.IntValue(int64(fill)).Compact() + `}`
+}
+
+// contextStatus is an open status of the caller in which Lead and W report the given
+// context fills.
+func contextStatus(caller string, leadFill, workerFill int) string {
+	return `{"open": true, "participant": "` + caller + `", "members": {` +
+		`"Lead": {"role": "lead", "state": "replied"` + contextUsage(leadFill) + `},` +
+		`"W": {"role": "worker", "state": "replied"` + contextUsage(workerFill) + `}}}`
+}
+
+// A member's own context note comes once when its fill enters the 50 and the 75 band,
+// stays quiet inside a band and after a drop to a lower band, and comes again after the
+// fill fell below 50 or became unknown.
+func TestOwnContextNoteComesOncePerBand(t *testing.T) {
+	half := " Your context is 55% full. Give file reading, searches and test runs to subagents and keep only their conclusions."
+	full := " Your context is 80% full. Post or replace your checkpoint note now (kind='note' with checkpoint=true), then compact your chat or hand off your open task."
+	steps := []struct {
+		fill       int
+		wantSuffix string
+	}{
+		{40, ""}, {55, half}, {60, ""}, {80, full}, {90, ""}, {60, ""}, {80, ""}, {30, ""}, {55, half},
+		{-1, ""}, {55, half},
+	}
+	state := newListenState(false)
+	for index, step := range steps {
+		page := finish(t, state, `{"messages": []}`, contextStatus("W", -1, step.fill), 0, 0)
+		next := nextOf(page)
+		noted := strings.Contains(next, "Your context is")
+		if step.wantSuffix == "" && noted || step.wantSuffix != "" && !strings.HasSuffix(next, step.wantSuffix) {
+			t.Errorf("step %d (%d%%): next = %q", index, step.fill, next)
+		}
+		if percent, found := page.Get("context_percent"); step.fill >= 0 && percent.Compact() != wire.IntValue(int64(step.fill)).Compact() || step.fill < 0 && found {
+			t.Errorf("step %d: context_percent = %s", index, percent.Compact())
+		}
+	}
+	if page := finish(t, state, `{"messages": []}`, contextStatus("W", -1, -1), 0, 0); page.Has("context_percent") {
+		t.Errorf("unknown fill shows context_percent: %s", page.Compact())
+	}
+}
+
+// A lead's guidance names a member once when its fill enters the 75 band, never at 50,
+// and again after the member's fill fell below 50 or became unknown (a reinvite clears
+// it). The team snapshot carries the fill.
+func TestLeadContextNoteNamesAFullMemberOncePerBand(t *testing.T) {
+	note := " W is at 78% context: ask for a checkpoint, then ask your user to reinvite it or reassign its task."
+	steps := []struct {
+		fill int
+		want bool
+	}{
+		{55, false}, {78, true}, {78, false}, {20, false}, {78, true}, {-1, false}, {78, true},
+	}
+	state := newListenState(true)
+	for index, step := range steps {
+		page := finish(t, state, `{"messages": []}`, contextStatus("Lead", -1, step.fill), 0, 0)
+		next := nextOf(page)
+		if strings.Contains(next, "context") != step.want || step.want && !strings.HasSuffix(next, note) {
+			t.Errorf("step %d (%d%%): next = %q", index, step.fill, next)
+		}
+		team, _ := page.Get("team")
+		if step.fill >= 0 && !page.Has("team_unchanged") && field(team, "W", "usage", "context_percent").Compact() != wire.IntValue(int64(step.fill)).Compact() {
+			t.Errorf("step %d: team = %s", index, team.Compact())
+		}
+	}
+	// The lead's own note and the member note are separate.
+	page := finish(t, newListenState(true), `{"messages": []}`, contextStatus("Lead", 76, 90), 0, 0)
+	if next := nextOf(page); !strings.Contains(next, " Your context is 76% full. Post or replace") || !strings.HasSuffix(next, " W is at 90% context: ask for a checkpoint, then ask your user to reinvite it or reassign its task.") {
+		t.Errorf("lead with both notes: %q", next)
+	}
+}
+
+// field reads a nested value of a result.
+func field(value wire.Value, keys ...string) wire.Value {
+	for _, key := range keys {
+		value, _ = value.Get(key)
+	}
+	return value
+}

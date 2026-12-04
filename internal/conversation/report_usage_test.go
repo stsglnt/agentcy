@@ -89,3 +89,58 @@ func TestReportUsageStoresASuppliedSessionUnderTheAgentPrefix(t *testing.T) {
 		t.Fatalf("rows = %v", rows)
 	}
 }
+
+// contextPercent reads members.<name>.usage.context_percent from a status, and false when
+// it is absent.
+func contextPercent(status wire.Value, name string) (int64, bool) {
+	percent, found := field(status, "members", name, "usage").Get("context_percent")
+	if !found {
+		return 0, false
+	}
+	return percent.IntOf()
+}
+
+// A report with context_tokens sets the member's context fill, the latest report wins,
+// and a report without it keeps the stored fill. Every member status, the operator's
+// status included, shows it as usage.context_percent.
+func TestReportUsageStoresTheLatestContextFill(t *testing.T) {
+	h := newCacheHarness(t, wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}}, "Worker")
+	token := h.tokens["Worker"]
+	status := h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens["Lead"]})
+	if _, found := contextPercent(status, "Worker"); found {
+		t.Fatalf("context_percent before any report: %s", status.Compact())
+	}
+	reported := h.member(&wire.ReportUsage{Workspace: h.workspace, Token: token, InputTokens: 10, OutputTokens: 5, ContextTokens: 120_000})
+	if percent, _ := field(reported, "usage").Get("context_percent"); percent.Compact() != "60" {
+		t.Fatalf("report_usage result: %s", reported.Compact())
+	}
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: token, InputTokens: 20, OutputTokens: 9, ContextTokens: 40_000, ContextWindow: 400_000})
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: token, InputTokens: 30, OutputTokens: 9})
+	for _, viewer := range []string{"Lead", "Worker"} {
+		status := h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens[viewer]})
+		if percent, found := contextPercent(status, "Worker"); !found || percent != 10 {
+			t.Errorf("%s sees context_percent %d (found %v), want 10", viewer, percent, found)
+		}
+	}
+	show := h.operator(h.handler, &wire.OperatorShow{ConversationHeader: h.conversationHeader(), Tail: true})
+	if percent, found := contextPercent(field(show, "status"), "Worker"); !found || percent != 10 {
+		t.Errorf("operator_show context_percent %d (found %v), want 10", percent, found)
+	}
+}
+
+// A reinvite clears the context fill, since the new session starts empty.
+func TestReinviteClearsTheContextFill(t *testing.T) {
+	h := newCacheHarness(t, wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}}, "Worker")
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: h.tokens["Worker"], InputTokens: 10, OutputTokens: 5, ContextTokens: 180_000, ContextWindow: 200_000})
+	invited := h.member(&wire.Invite{Workspace: h.workspace, Token: h.tokens["Lead"], Name: "Worker", Reinvite: true})
+	status := h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens["Lead"]})
+	if percent, found := contextPercent(status, "Worker"); found {
+		t.Fatalf("context_percent %d survived the reinvite", percent)
+	}
+	joined := h.member(&wire.Join{Workspace: h.workspace, Code: text(invited, "code")})
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: text(joined, "token"), InputTokens: 1, OutputTokens: 1, ContextTokens: 20_000})
+	status = h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens["Lead"]})
+	if percent, _ := contextPercent(status, "Worker"); percent != 10 {
+		t.Fatalf("context_percent after rejoin = %d, want 10", percent)
+	}
+}

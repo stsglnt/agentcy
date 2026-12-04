@@ -203,8 +203,9 @@ func storeInvitation(ctx context.Context, scope writeScope, actor *participant, 
 		arguments = append(arguments, *wanted.tokenBudget)
 	}
 	if reinvite {
-		query += ", token_hash=?, seen=?, retired=?"
-		arguments = append(arguments, nil, nil, 0)
+		// The new session starts with an empty context, so the old fill is cleared too.
+		query += ", token_hash=?, seen=?, retired=?, context_tokens=?, context_window=?, context_updated=?"
+		arguments = append(arguments, nil, nil, 0, nil, nil, nil)
 	}
 	query += " WHERE participant.id = ?"
 	if _, err := scope.tx.ExecContext(ctx, query, append(arguments, slot.id)...); err != nil {

@@ -13,6 +13,9 @@ import (
 const (
 	DefaultWarnPercent         = 75
 	DefaultImbalanceGapPercent = 20
+	// DefaultContextWindow is the context window size, in tokens, assumed for a member
+	// whose host does not report one.
+	DefaultContextWindow = 200_000
 	// MaxSettingsBytes caps the size of tokens.json.
 	MaxSettingsBytes = 65_536
 	// maxTokenBudget is the largest initial token budget a setting may give.
@@ -51,6 +54,17 @@ type Settings struct {
 	DefaultInitialTokens *int64
 	WarnPercent          int64
 	ImbalanceGapPercent  int64
+	// ContextWindow is the window size used when a member reports no window.
+	ContextWindow int64
+}
+
+// ContextWindowOf returns the window size that settings give a member that reports no
+// window, DefaultContextWindow when settings is nil or sets none.
+func ContextWindowOf(settings *Settings) int64 {
+	if settings == nil || settings.ContextWindow <= 0 {
+		return DefaultContextWindow
+	}
+	return settings.ContextWindow
 }
 
 // cloneBudget returns an independent copy of budget so callers cannot mutate cached
@@ -139,6 +153,8 @@ var (
 	percentRange     = integerRange{1, 99}
 	gapRange         = integerRange{5, 90}
 	windowRange      = integerRange{1, 720}
+	// contextWindowRange bounds context_window, which agentcy adds to the Python fields.
+	contextWindowRange = integerRange{1_000, maxTokenBudget}
 )
 
 // ParseSettings validates the content of tokens.json like the pydantic model: an object
@@ -146,10 +162,10 @@ var (
 // pattern. Every problem returns ErrSettingsInvalid, so no input is echoed.
 func ParseSettings(data []byte) (*Settings, error) {
 	document, err := wire.Parse(data)
-	if err != nil || !document.OnlyKnownFields("models", "default_initial_tokens", "warn_percent", "imbalance_gap_percent") {
+	if err != nil || !document.OnlyKnownFields("models", "default_initial_tokens", "warn_percent", "imbalance_gap_percent", "context_window") {
 		return nil, ErrSettingsInvalid
 	}
-	settings := &Settings{WarnPercent: DefaultWarnPercent, ImbalanceGapPercent: DefaultImbalanceGapPercent}
+	settings := &Settings{WarnPercent: DefaultWarnPercent, ImbalanceGapPercent: DefaultImbalanceGapPercent, ContextWindow: DefaultContextWindow}
 	valid := true
 	if value, found := document.Get("default_initial_tokens"); found {
 		settings.DefaultInitialTokens, valid = optionalInteger(value, tokenBudgetRange)
@@ -159,6 +175,9 @@ func ParseSettings(data []byte) (*Settings, error) {
 	}
 	if value, found := document.Get("imbalance_gap_percent"); found && valid {
 		settings.ImbalanceGapPercent, valid = strictInteger(value, gapRange)
+	}
+	if value, found := document.Get("context_window"); found && valid {
+		settings.ContextWindow, valid = strictInteger(value, contextWindowRange)
 	}
 	if value, found := document.Get("models"); found && valid {
 		settings.Models, valid = parseModels(value)

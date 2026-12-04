@@ -1,0 +1,154 @@
+package conversation
+
+import (
+	"context"
+	"database/sql"
+
+	"github.com/witseko/agentcy/internal/wire"
+)
+
+// A checkpoint is a note without 'to' that a member posts with checkpoint=true. The core
+// keeps the latest one per slot, across a reinvite and a relaunch, so that the next chat
+// of the slot starts from it instead of reading the transcript from cursor zero.
+
+// checkpointKindError rejects checkpoint=true on any other message.
+const checkpointKindError = "Only a kind='note' without 'to' can be a checkpoint"
+
+// validateCheckpoint rejects checkpoint=true on a message that is not a note without 'to'.
+func validateCheckpoint(submission submissionRequest) error {
+	if !submission.checkpoint {
+		return nil
+	}
+	if submission.kind != "note" || submission.to != nil {
+		return reject(checkpointKindError)
+	}
+	return nil
+}
+
+// updateCheckpoint moves a slot's checkpoint forward only, so a late retry of an older
+// checkpoint post cannot replace a newer one.
+const updateCheckpoint = `UPDATE participant SET checkpoint = ? WHERE id = ? AND (checkpoint IS NULL OR checkpoint < ?)`
+
+// checkpointReplacementError rejects a question or finding that supersedes a checkpoint.
+const checkpointReplacementError = "Only a kind='note' can replace your checkpoint"
+
+const selectCheckpoint = `SELECT participant.checkpoint FROM participant WHERE participant.id = ?`
+
+// checkCheckpointReplacement rejects a post that supersedes the author's checkpoint
+// unless it is a note, so the checkpoint stays a note without 'to'. supersedes already
+// keeps the recipient, so a replacement of a checkpoint has no 'to'.
+func checkCheckpointReplacement(ctx context.Context, tx *sql.Tx, author int64, submission submissionRequest) error {
+	if submission.supersedes == nil || submission.kind == "note" {
+		return nil
+	}
+	checkpoint, err := firstInteger(ctx, tx, selectCheckpoint, author)
+	if err != nil {
+		return err
+	}
+	if checkpoint.Valid && checkpoint.Int64 == *submission.supersedes {
+		return reject(checkpointReplacementError)
+	}
+	return nil
+}
+
+// replaceCheckpoint moves a slot's checkpoint to a note that supersedes it.
+const replaceCheckpoint = `UPDATE participant SET checkpoint = ? WHERE id = ? AND checkpoint = ?`
+
+// recordReplacement makes the message of a post result the author's checkpoint when it
+// supersedes the current one.
+func recordReplacement(ctx context.Context, tx *sql.Tx, author, superseded int64, result wire.Value) error {
+	messageID, _ := result.Get("message_id")
+	number, ok := messageID.IntOf()
+	if !ok {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, replaceCheckpoint, number, author, superseded)
+	return err
+}
+
+// recordCheckpoint makes the message of a post result the author's checkpoint.
+func recordCheckpoint(ctx context.Context, tx *sql.Tx, author int64, result wire.Value) error {
+	messageID, _ := result.Get("message_id")
+	number, ok := messageID.IntOf()
+	if !ok {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, updateCheckpoint, number, author, number)
+	return err
+}
+
+// messagesByIDCondition selects messages of a room by ID. The caller appends one
+// placeholder per ID and the closing parenthesis.
+const messagesByIDCondition = `message.room = ? AND message.id IN (`
+
+// messagesByID loads the messages of room with the given IDs, in ID order.
+func messagesByID(ctx context.Context, tx *sql.Tx, room string, ids []int64) ([]messageRow, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	arguments := []any{room}
+	for _, id := range ids {
+		arguments = append(arguments, id)
+	}
+	query := selectInitialMessagesPrefix + messagesByIDCondition + placeholders(len(ids)) + ") ORDER BY message.id"
+	return queryMessageRows(ctx, tx, query, false, arguments...)
+}
+
+// rejoinContext is what a slot that joins from its checkpoint gets besides its first
+// page: the checkpoint note and the messages of its open tasks that the page does not
+// hold.
+type rejoinContext struct {
+	checkpoint messageRow
+	openTasks  []messageRow
+}
+
+// loadRejoinContext loads the checkpoint of a joining slot. It returns nil when the slot
+// has no checkpoint or its message no longer exists.
+func loadRejoinContext(ctx context.Context, tx *sql.Tx, member joinedMember) (*rejoinContext, error) {
+	if member.checkpoint == 0 {
+		return nil, nil
+	}
+	rows, err := messagesByID(ctx, tx, member.room, []int64{member.checkpoint})
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return &rejoinContext{checkpoint: rows[0]}, nil
+}
+
+// loadOpenTasks loads the messages of the slot's open tasks that are not on its first
+// page, so the new chat knows every task it still holds.
+func (rejoin *rejoinContext) loadOpenTasks(ctx context.Context, tx *sql.Tx, member joinedMember, page []messageRow, now int64) error {
+	onPage := map[int64]bool{}
+	for _, row := range page {
+		onPage[row.ID] = true
+	}
+	byOwner, err := openTasks(ctx, tx, member.room, now)
+	if err != nil {
+		return err
+	}
+	var missing []int64
+	for _, task := range byOwner[member.id] {
+		if !onPage[task.id] {
+			missing = append(missing, task.id)
+		}
+	}
+	rejoin.openTasks, err = messagesByID(ctx, tx, member.room, missing)
+	return err
+}
+
+// set adds checkpoint and, when there are any, open_tasks to a join result, and returns
+// their bodies for the read estimate.
+func (rejoin *rejoinContext) set(result wire.Value) []string {
+	result.Set("checkpoint", rejoin.checkpoint.fields())
+	bodies := []string{rejoin.checkpoint.Body}
+	if len(rejoin.openTasks) == 0 {
+		return bodies
+	}
+	tasks := make([]wire.Value, 0, len(rejoin.openTasks))
+	for _, row := range rejoin.openTasks {
+		tasks = append(tasks, row.fields())
+		bodies = append(bodies, row.Body)
+	}
+	result.Set("open_tasks", wire.ListValue(tasks))
+	return bodies
+}
