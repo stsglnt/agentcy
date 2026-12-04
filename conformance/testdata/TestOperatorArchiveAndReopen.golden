@@ -105,6 +105,7 @@
       {
         "conversation": "<room-1>",
         "title": "Archive me",
+        "directory": "<checkout>",
         "open": false,
         "created": "<now>",
         "members": 2,
@@ -139,6 +140,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Archive me",
+    "directory": "<checkout>",
     "brief": "Archive me",
     "created": "<now>",
     "archived": true,
@@ -190,6 +192,7 @@
       {
         "conversation": "<room-1>",
         "title": "Archive me",
+        "directory": "<checkout>",
         "open": true,
         "created": "<now>",
         "members": 2,
@@ -213,6 +216,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Archive me",
+    "directory": "<checkout>",
     "brief": "Archive me",
     "created": "<now>",
     "archived": false,

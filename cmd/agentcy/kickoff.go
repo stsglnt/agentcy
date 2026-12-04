@@ -21,7 +21,7 @@ const maxBriefFileBytes = 64 * 1024
 const defaultLeadName = "Lead"
 
 // kickoffUsage is the usage line of `agentcy kickoff`.
-const kickoffUsage = "usage: agentcy kickoff --brief-file PATH|- [--workspace DIR] [--lead NAME] " +
+const kickoffUsage = "usage: agentcy kickoff --brief-file PATH|- [--lead NAME] " +
 	"[--worker NAME[=PLUGIN]]... [--open-invite]"
 
 // operatorCaller sends one operator request. wire.OperatorClient implements it.
@@ -129,10 +129,11 @@ func runKickoff(arguments []string) int {
 // parseKickoffArguments parses the flags and reads the brief. It returns flag.ErrHelp for
 // --help.
 func parseKickoffArguments(arguments []string, stdin io.Reader) (kickoffOptions, error) {
-	workingDirectory, _ := os.Getwd()
+	if passesWorkspaceFlag(arguments) {
+		return kickoffOptions{}, errors.New(workspaceFlagRemoved)
+	}
 	flags := flag.NewFlagSet("agentcy kickoff", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	workspace := flags.String("workspace", workingDirectory, "checkout the conversation belongs to")
 	briefFile := flags.String("brief-file", "", "file that holds the brief, or - for standard input")
 	lead := flags.String("lead", defaultLeadName, "name of the lead slot")
 	openInvite := flags.Bool("open-invite", false, "also create one reusable join code")
@@ -154,7 +155,7 @@ func parseKickoffArguments(arguments []string, stdin io.Reader) (kickoffOptions,
 	if err != nil {
 		return kickoffOptions{}, err
 	}
-	directory, err := workspaceDirectory(*workspace)
+	directory, err := currentDirectory()
 	if err != nil {
 		return kickoffOptions{}, err
 	}
@@ -192,16 +193,13 @@ func readBrief(path string, stdin io.Reader) (string, error) {
 	return brief, nil
 }
 
-// workspaceDirectory resolves the checkout path and requires a directory.
-func workspaceDirectory(workspace string) (string, error) {
-	directory, err := paths.RealPath(workspace, true)
+// currentDirectory resolves the current folder, which is the project folder.
+func currentDirectory() (string, error) {
+	working, err := os.Getwd()
 	if err != nil {
-		return "", fmt.Errorf("Workspace not found: %s", workspace)
+		return "", err
 	}
-	if info, err := os.Stat(directory); err != nil || !info.IsDir() {
-		return "", fmt.Errorf("Workspace is not a directory: %s", directory)
-	}
-	return directory, nil
+	return paths.RealPath(working, true)
 }
 
 // kickoff checks the plugin names, creates the conversation, launches the plugin workers,

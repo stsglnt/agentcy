@@ -274,6 +274,6 @@
 == 36. read_closed with a numeric cursor string
 -> {"action": "read_closed", "after": "5", "conversation": "<room-4>", "workspace": "<workspace-1>"}
 <- {
-  "error": "Unknown closed conversation in this workspace"
+  "error": "Unknown closed conversation"
 }
 

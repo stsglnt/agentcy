@@ -9,7 +9,7 @@
 == 2. read_closed without a store
 -> {"action": "read_closed", "conversation": "<room-1>", "workspace": "<workspace-1>"}
 <- {
-  "error": "Unknown closed conversation in this workspace"
+  "error": "Unknown closed conversation"
 }
 
 == 3. human creates
@@ -62,13 +62,13 @@
 == 5. an open conversation looks unknown
 -> {"action": "read_closed", "conversation": "<room-2>", "workspace": "<workspace-1>"}
 <- {
-  "error": "Unknown closed conversation in this workspace"
+  "error": "Unknown closed conversation"
 }
 
 == 6. an unknown conversation
 -> {"action": "read_closed", "conversation": "<room-1>", "workspace": "<workspace-1>"}
 <- {
-  "error": "Unknown closed conversation in this workspace"
+  "error": "Unknown closed conversation"
 }
 
 == 7. lead posts 1
@@ -275,6 +275,7 @@
       {
         "conversation": "<room-3>",
         "title": "Second",
+        "directory": null,
         "created": "<now>",
         "archived": false,
         "messages": 0
@@ -282,6 +283,7 @@
       {
         "conversation": "<room-2>",
         "title": "History brief",
+        "directory": "<checkout>",
         "created": "<now>",
         "archived": false,
         "messages": 18
@@ -295,6 +297,7 @@
 <- {
   "result": {
     "conversation": "<room-2>",
+    "directory": "<checkout>",
     "closed": true,
     "archived": false,
     "created": "<now>",
@@ -413,6 +416,7 @@
 <- {
   "result": {
     "conversation": "<room-2>",
+    "directory": "<checkout>",
     "closed": true,
     "archived": false,
     "created": "<now>",
@@ -452,6 +456,7 @@
       {
         "conversation": "<room-2>",
         "title": "History brief",
+        "directory": "<checkout>",
         "created": "<now>",
         "archived": true,
         "messages": 18
@@ -468,6 +473,7 @@
       {
         "conversation": "<room-3>",
         "title": "Second",
+        "directory": null,
         "created": "<now>",
         "archived": false,
         "messages": 0
@@ -484,6 +490,7 @@
       {
         "conversation": "<room-3>",
         "title": "Second",
+        "directory": null,
         "created": "<now>",
         "archived": false,
         "messages": 0
@@ -491,6 +498,7 @@
       {
         "conversation": "<room-2>",
         "title": "History brief",
+        "directory": "<checkout>",
         "created": "<now>",
         "archived": true,
         "messages": 18
@@ -504,6 +512,7 @@
 <- {
   "result": {
     "conversation": "<room-2>",
+    "directory": "<checkout>",
     "closed": true,
     "archived": true,
     "created": "<now>",

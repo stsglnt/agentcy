@@ -455,6 +455,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Budget checks",
+    "directory": "<checkout>",
     "brief": "Budget checks",
     "created": "<now>",
     "archived": false,

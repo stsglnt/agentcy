@@ -135,8 +135,9 @@ func TestKickoffReportsACreateFailure(t *testing.T) {
 
 func TestParseKickoffArgumentsReadsTheTeamAndTheBriefFromStdin(t *testing.T) {
 	workspace := t.TempDir()
+	t.Chdir(workspace)
 	options, err := parseKickoffArguments([]string{
-		"--workspace", workspace, "--brief-file", "-", "--lead", "Planner",
+		"--brief-file", "-", "--lead", "Planner",
 		"--worker", "Tracer=glm", "--worker", "Editor",
 	}, strings.NewReader("  Title\n\nGoal.\n"))
 	if err != nil {
@@ -156,7 +157,7 @@ func TestParseKickoffArgumentsReadsABriefFile(t *testing.T) {
 	if err := os.WriteFile(briefPath, []byte("Title"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	options, err := parseKickoffArguments([]string{"--workspace", t.TempDir(), "--brief-file", briefPath, "--open-invite"}, strings.NewReader(""))
+	options, err := parseKickoffArguments([]string{"--brief-file", briefPath, "--open-invite"}, strings.NewReader(""))
 	if err != nil || options.brief != "Title" || !options.openInvite || options.lead != "Lead" {
 		t.Errorf("options %+v err %v", options, err)
 	}
@@ -164,23 +165,24 @@ func TestParseKickoffArgumentsReadsABriefFile(t *testing.T) {
 
 func TestParseKickoffArgumentsRejectsBadInput(t *testing.T) {
 	workspace := t.TempDir()
+	t.Chdir(workspace)
 	for name, arguments := range map[string][]string{
-		"no brief":       {"--workspace", workspace, "--worker", "Tracer"},
-		"no team":        {"--workspace", workspace, "--brief-file", "-"},
-		"empty plugin":   {"--workspace", workspace, "--brief-file", "-", "--worker", "Tracer="},
-		"empty name":     {"--workspace", workspace, "--brief-file", "-", "--worker", "=glm"},
-		"extra argument": {"--workspace", workspace, "--brief-file", "-", "--worker", "Tracer", "extra"},
-		"missing dir":    {"--workspace", filepath.Join(workspace, "missing"), "--brief-file", "-", "--worker", "Tracer"},
+		"no brief":       {"--worker", "Tracer"},
+		"no team":        {"--brief-file", "-"},
+		"empty plugin":   {"--brief-file", "-", "--worker", "Tracer="},
+		"empty name":     {"--brief-file", "-", "--worker", "=glm"},
+		"extra argument": {"--brief-file", "-", "--worker", "Tracer", "extra"},
+		"workspace flag": {"--workspace", workspace, "--brief-file", "-", "--worker", "Tracer"},
 	} {
 		if _, err := parseKickoffArguments(arguments, strings.NewReader("Title")); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if _, err := parseKickoffArguments([]string{"--workspace", workspace, "--brief-file", "-", "--worker", "T"}, strings.NewReader(" \n")); err == nil {
+	if _, err := parseKickoffArguments([]string{"--brief-file", "-", "--worker", "T"}, strings.NewReader(" \n")); err == nil {
 		t.Error("empty brief accepted")
 	}
 	oversized := strings.NewReader(strings.Repeat("x", maxBriefFileBytes+1))
-	if _, err := parseKickoffArguments([]string{"--workspace", workspace, "--brief-file", "-", "--worker", "T"}, oversized); err == nil {
+	if _, err := parseKickoffArguments([]string{"--brief-file", "-", "--worker", "T"}, oversized); err == nil {
 		t.Error("oversized brief accepted")
 	}
 	if _, err := parseKickoffArguments([]string{"--help"}, strings.NewReader("")); !errors.Is(err, flag.ErrHelp) {

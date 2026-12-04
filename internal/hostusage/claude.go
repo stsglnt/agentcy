@@ -10,11 +10,30 @@ import (
 // MCP servers it starts. Claude Desktop does not set it.
 const claudeSessionVariable = "CLAUDE_CODE_SESSION_ID"
 
+// ClaudeLimitsDirectory is the directory, inside the Claude config directory, where a
+// status line command writes the rate_limits object of each session as
+// "<session ID>.json". Claude Code gives the windows only to its status line command.
+const ClaudeLimitsDirectory = "agentcy-rate-limits"
+
 // claudeReader reads the session JSONL file of one Claude Code session.
 type claudeReader struct {
 	sessionID string
 	// pattern matches the session file in any project directory.
 	pattern string
+	// limitsPath is the file that the status line writes the session's windows to.
+	limitsPath string
+}
+
+// claudeLimitsFile is the rate_limits object of the Claude Code status line input.
+type claudeLimitsFile struct {
+	FiveHour *claudeWindow `json:"five_hour"`
+	SevenDay *claudeWindow `json:"seven_day"`
+}
+
+// claudeWindow is one window of the status line input. ResetsAt is in Unix seconds.
+type claudeWindow struct {
+	UsedPercentage float64 `json:"used_percentage"`
+	ResetsAt       int64   `json:"resets_at"`
 }
 
 // claudeLine is the part of a session line that carries usage.
@@ -52,7 +71,8 @@ func detectClaude(environ []string) (Reader, bool) {
 		return nil, false
 	}
 	pattern := filepath.Join(directory, "projects", "*", sessionID+".jsonl")
-	return &claudeReader{sessionID: sessionID, pattern: pattern}, true
+	limitsPath := filepath.Join(directory, ClaudeLimitsDirectory, sessionID+".json")
+	return &claudeReader{sessionID: sessionID, pattern: pattern, limitsPath: limitsPath}, true
 }
 
 // SessionKey returns "claude-" plus a digest of the session ID.
@@ -60,10 +80,20 @@ func (reader *claudeReader) SessionKey() string {
 	return sessionKey("claude-", reader.sessionID)
 }
 
-// Read sums the usage of the session's own model responses. One response spans several
-// lines with the same message ID, so the last line of each ID counts once. The context
-// size is the input side of the last own response outside a subagent turn.
-func (reader *claudeReader) Read() (Counters, error) {
+// Read sums the usage of the session's own model responses and reads the windows that
+// the status line recorded.
+func (reader *claudeReader) Read() (Reading, error) {
+	counters, err := reader.counters()
+	if err != nil {
+		return Reading{}, err
+	}
+	return Reading{Counters: counters, Limits: reader.limits()}, nil
+}
+
+// counters sums the usage of the session's own model responses. One response spans
+// several lines with the same message ID, so the last line of each ID counts once. The
+// context size is the input side of the last own response outside a subagent turn.
+func (reader *claudeReader) counters() (Counters, error) {
 	path, err := findSessionFile(reader.pattern)
 	if err != nil {
 		return Counters{}, err
@@ -93,6 +123,25 @@ func (reader *claudeReader) Read() (Counters, error) {
 	}
 	total.ContextTokens = contextTokens
 	return total.clamped(), nil
+}
+
+// limits reads the windows that the status line wrote for the session. A missing or
+// unreadable file gives no windows and does not stop the counters from being reported,
+// because the status line hook is optional and its file is outside the host's control.
+func (reader *claudeReader) limits() Limits {
+	content := readSmallFile(reader.limitsPath)
+	var parsed claudeLimitsFile
+	if content == nil || json.Unmarshal(content, &parsed) != nil {
+		return Limits{}
+	}
+	var limits Limits
+	if parsed.FiveHour != nil {
+		limits.FiveHour = newWindow(parsed.FiveHour.UsedPercentage, parsed.FiveHour.ResetsAt)
+	}
+	if parsed.SevenDay != nil {
+		limits.Weekly = newWindow(parsed.SevenDay.UsedPercentage, parsed.SevenDay.ResetsAt)
+	}
+	return limits
 }
 
 // ownUsage returns the response of a line that this session produced. It

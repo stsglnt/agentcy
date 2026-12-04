@@ -10,6 +10,8 @@ import (
 	"sync"
 
 	"golang.org/x/sync/singleflight"
+
+	"github.com/witseko/agentcy/internal/paths"
 )
 
 // workspaceKeyPattern matches a workspace key: the SHA-256 hex digest that
@@ -43,19 +45,35 @@ var workspaceSpec = schemaSpec{
 	ddl:         workspaceSchema,
 	unsupported: ErrUnsupportedVersion,
 	upgrade:     upgradeWorkspace,
-	oldest:      pythonSchemaVersion,
+	oldest:      storesSchemaVersion,
 }
 
 // Open returns the store of a workspace key. The first call opens the file
-// <dataDir>/<key>.sqlite3, creating it at SchemaVersion when it is missing or empty and
-// migrating it when it is at version 15, 16, 17, 18 or 19; later calls return the same *Store. A
-// store at any other version is refused with ErrUnsupportedVersion.
+// <dataDir>/stores/<key>.sqlite3, creating the private stores directory and the file at
+// SchemaVersion when they are missing and migrating the file when it is at version 19 or
+// 20; later calls return the same *Store. A store at any other version is refused with
+// ErrUnsupportedVersion.
 func (registry *Registry) Open(ctx context.Context, key string) (*Store, error) {
 	if !workspaceKeyPattern.MatchString(key) {
 		return nil, ErrInvalidWorkspaceKey
 	}
-	path := filepath.Join(registry.dataDir, key+storeSuffix)
+	path := registry.storePath(key)
+	if _, found := registry.cached(path); !found {
+		if err := paths.PrivateDirectory(registry.storesDir()); err != nil {
+			return nil, err
+		}
+	}
 	return registry.cachedOpenSpec(ctx, path, workspaceSpec)
+}
+
+// storesDir returns the directory that holds the workspace stores.
+func (registry *Registry) storesDir() string {
+	return filepath.Join(registry.dataDir, StoresDirectory)
+}
+
+// storePath returns the file of the store of a valid workspace key.
+func (registry *Registry) storePath(key string) string {
+	return filepath.Join(registry.storesDir(), key+storeSuffix)
 }
 
 // OpenLedger returns the user-level token ledger, creating it at LedgerSchemaVersion
@@ -125,21 +143,25 @@ func (registry *Registry) Close() error {
 	return errors.Join(errs...)
 }
 
-// Exists reports whether the data directory holds a store for key, without creating
+// Exists reports whether the stores directory holds a store for key, without creating
 // one. Like Python's database_exists, a symbolic link to a regular file counts.
 func (registry *Registry) Exists(key string) bool {
 	if !workspaceKeyPattern.MatchString(key) {
 		return false
 	}
-	info, err := os.Stat(filepath.Join(registry.dataDir, key+storeSuffix))
+	info, err := os.Stat(registry.storePath(key))
 	return err == nil && info.Mode().IsRegular()
 }
 
-// WorkspaceKeys lists the keys of the workspace stores in the data directory, in name
-// order. Only files named as 64 lowercase hex characters plus ".sqlite3" count, so the
-// token ledger and other SQLite files are skipped (port of workspace_keys).
+// WorkspaceKeys lists the keys of the workspace stores in the stores directory, in name
+// order. Only files named as 64 lowercase hex characters plus ".sqlite3" count, so other
+// SQLite files are skipped. Stores in the data directory itself, which older versions
+// wrote, are not listed. A missing stores directory lists no keys.
 func (registry *Registry) WorkspaceKeys() ([]string, error) {
-	entries, err := os.ReadDir(registry.dataDir)
+	entries, err := os.ReadDir(registry.storesDir())
+	if errors.Is(err, os.ErrNotExist) {
+		return []string{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

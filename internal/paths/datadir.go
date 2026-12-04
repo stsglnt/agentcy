@@ -41,6 +41,16 @@ func DataDir(home string, homeSet bool) (string, error) {
 	return RealPath(path, true)
 }
 
+// PrivateDirectory creates path with mode 0700 when it is missing and then applies the
+// checks of DataDir to it: not a symbolic link, owned by the current user, no group or
+// other permission bits. It returns ErrDataDirUnsafe when a check fails.
+func PrivateDirectory(path string) error {
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return err
+	}
+	return checkPrivateDirectory(path)
+}
+
 // checkPrivateDirectory rejects a symbolic link, a non-directory, a directory owned by
 // another user, and any group or other permission bit using a single Lstat call.
 func checkPrivateDirectory(path string) error {

@@ -585,6 +585,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Tasks",
+    "directory": "<checkout>",
     "brief": "Tasks",
     "created": "<now>",
     "archived": false,
@@ -728,6 +729,6 @@
 == 26. tasks of an unknown conversation
 -> {"action": "operator_tasks", "conversation": "<room-2>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 

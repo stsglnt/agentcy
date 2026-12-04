@@ -1,5 +1,5 @@
 == 1. lead creates
--> {"action": "create", "brief": "Restart", "initiator": "Lead", "invitees": ["Worker"], "workspace": "<workspace-1>"}
+-> {"action": "create", "brief": "Restart", "directory": "<checkout>", "initiator": "Lead", "invitees": ["Worker"], "workspace": "<workspace-1>"}
 <- {
   "result": {
     "conversation": "<room-1>",
@@ -21,7 +21,7 @@
 }
 
 == 2. lead launches Fresh
--> {"action": "launch", "directory": "<checkout>", "name": "Fresh", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
+-> {"action": "launch", "name": "Fresh", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
     "assignment_id": "<proposal-1>",

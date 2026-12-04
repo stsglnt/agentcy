@@ -16,7 +16,7 @@ import (
 const gitTimeout = 5 * time.Second
 
 // ErrNotDirectory is returned for a workspace path that is not a directory.
-var ErrNotDirectory = errors.New("Workspace must be a directory")
+var ErrNotDirectory = errors.New("Project folder must be a directory")
 
 // gitVariables are removed from Git's environment so that the caller's checkout settings
 // cannot redirect the lookup to another repository.

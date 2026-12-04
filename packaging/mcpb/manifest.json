@@ -19,16 +19,7 @@
     "type": "binary",
     "entry_point": "server/agentcy",
     "mcp_config": {
-      "command": "${__dirname}/server/agentcy",
-      "args": ["--workspace", "${user_config.workspace}"]
-    }
-  },
-  "user_config": {
-    "workspace": {
-      "type": "directory",
-      "title": "Workspace",
-      "description": "The project folder whose chats join each other. Use the same folder in every app and CLI.",
-      "required": true
+      "command": "${__dirname}/server/agentcy"
     }
   },
   "compatibility": {

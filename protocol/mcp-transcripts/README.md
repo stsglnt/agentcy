@@ -40,8 +40,8 @@ uv run --locked python protocol/mcp-transcripts/capture.py
 The script:
 
 1. Creates a fresh temporary `AGENTCY_HOME` under `/tmp` (short, because of the Unix socket path limit), registers the fake fresh-run plugin in its `plugins.json`, and starts a private core with `python -I -m agentcy.mcp.core`. It never uses `~/.agentcy`.
-2. For stdio, starts the installed `agentcy --workspace <home>/workspace` behind `tee_stdio.py`, which copies every JSON-RPC line in both directions to a log.
-3. For HTTP, starts `agentcy --workspace ... --http <port>` on 127.0.0.1 with a test bearer token, and logs requests and responses through a logging `httpx2` transport inside the client.
+2. For stdio, starts the installed `agentcy` in `<home>/workspace` behind `tee_stdio.py`, which copies every JSON-RPC line in both directions to a log.
+3. For HTTP, starts `agentcy --http <port>` in `<home>/workspace` on 127.0.0.1 with a test bearer token, and logs requests and responses through a logging `httpx2` transport inside the client.
 4. Connects with the unmodified mcp 2.3.0 `Client`, the same client as `tests/e2e`: `mode="legacy"` for 2025-11-25 and `mode="auto"` for 2026-07-28, with `extensions=[advertise("io.modelcontextprotocol/tasks")]` and an elicitation callback that accepts.
 5. Stops the shim and the core and deletes the temporary home.
 

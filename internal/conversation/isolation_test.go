@@ -195,7 +195,7 @@ func TestPoolAudienceSurvivesDemotion(t *testing.T) {
 	waiting := text(mustMember(t, handler, &wire.Join{Workspace: testWorkspace,
 		Code: text(created, "invitations", "Waiting")}, startUnix+1).Result, "token")
 	request := &wire.Read{Workspace: testWorkspace, Token: waiting}
-	before, err := handler.ReadPage(context.Background(), request, time.Unix(startUnix+2, 0))
+	before, err := handler.ReadPage(context.Background(), core.Room{Workspace: testWorkspace}, request, time.Unix(startUnix+2, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestPoolAudienceSurvivesDemotion(t *testing.T) {
 	if !before.Filter.Wakes(added) {
 		t.Fatal("the already installed filter did not wake for the pool task")
 	}
-	after, err := handler.ReadPage(context.Background(), request, time.Unix(startUnix+5, 0))
+	after, err := handler.ReadPage(context.Background(), core.Room{Workspace: testWorkspace}, request, time.Unix(startUnix+5, 0))
 	if err != nil {
 		t.Fatal(err)
 	}

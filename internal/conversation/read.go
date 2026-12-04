@@ -215,9 +215,9 @@ func recordReadUsage(ctx context.Context, scope writeScope, member *participant,
 	return scope.book.sync(ctx, scope.workspace, snapshot)
 }
 
-// read is a member read that records the usage of the page it returns.
-func read(ctx context.Context, tx *sql.Tx, book *usageBook, member *participant, request *wire.Read, now int64) (wire.Value, error) {
-	page, bodies, err := readPage(ctx, tx, member, request.After)
+// read is a member read that records the usage of the page it returns in scope's store.
+func read(ctx context.Context, scope writeScope, member *participant, request *wire.Read) (wire.Value, error) {
+	page, bodies, err := readPage(ctx, scope.tx, member, request.After)
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -225,7 +225,6 @@ func read(ctx context.Context, tx *sql.Tx, book *usageBook, member *participant,
 	if request.After == 0 {
 		brief = member.Brief
 	}
-	scope := writeScope{tx: tx, book: book, workspace: request.Workspace, now: now}
 	if err := recordReadUsage(ctx, scope, member, bodies, brief); err != nil {
 		return wire.Value{}, err
 	}

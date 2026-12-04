@@ -196,3 +196,72 @@ func TestClientDrivesARealCore(t *testing.T) {
 		t.Fatalf("Show() after reopen = %+v, %v", view, err)
 	}
 }
+
+// TestAllFoldersListsChatsOfOtherFolders creates a chat in folder A, then lists, searches
+// and shows it from folder B: list and search find it only with All, and every result
+// carries folder A.
+func TestAllFoldersListsChatsOfOtherFolders(t *testing.T) {
+	home := startCore(t)
+	folderA, folderB := filepath.Join(home, "a"), filepath.Join(home, "b")
+	for _, folder := range []string{folderA, folderB} {
+		if err := os.Mkdir(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The core records the folder without symbolic links, such as /tmp on macOS.
+	wantFolder, err := filepath.EvalSymlinks(folderA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := NewClient(home)
+	created, err := client.Create(CreateRequest{Directory: folderA, Brief: "Audit the upload limits.", Lead: "Lead", Invitees: []string{"Worker"}})
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	// Folder B needs a store of its own, so a narrow list in B reads an existing store.
+	if _, err := client.Create(CreateRequest{Directory: folderB, Brief: "Other work.", Lead: "Lead", Invitees: []string{"Worker"}}); err != nil {
+		t.Fatalf("Create() in folder B error = %v", err)
+	}
+
+	narrow, err := client.List(ListRequest{Directory: folderB})
+	if err != nil || containsConversation(narrow.Conversations, created.Conversation) {
+		t.Fatalf("List(folder B) = %+v, %v, want no chat of folder A", narrow, err)
+	}
+	wide, err := client.List(ListRequest{Directory: folderB, All: true})
+	if err != nil {
+		t.Fatalf("List(all) error = %v", err)
+	}
+	if entry, found := findConversation(wide.Conversations, created.Conversation); !found || entry.Directory != wantFolder {
+		t.Fatalf("List(all) = %+v, want the chat with folder %s", wide.Conversations, wantFolder)
+	}
+
+	hits, err := client.Search(SearchRequest{Directory: folderB, Query: "upload"})
+	if err != nil || len(hits.Hits) != 0 {
+		t.Fatalf("Search(folder B) = %+v, %v, want no hits", hits, err)
+	}
+	hits, err = client.Search(SearchRequest{Directory: folderB, Query: "upload", All: true})
+	if err != nil || len(hits.Hits) != 1 || hits.Hits[0].Conversation != created.Conversation || hits.Hits[0].Directory != wantFolder {
+		t.Fatalf("Search(all) = %+v, %v, want one hit with folder %s", hits, err, wantFolder)
+	}
+
+	view, err := client.Show(ShowRequest{Directory: folderB, Conversation: created.Conversation})
+	if err != nil || view.Directory != wantFolder {
+		t.Fatalf("Show(from folder B) = %+v, %v, want folder %s", view, err, wantFolder)
+	}
+}
+
+// findConversation returns the list entry of a conversation, if listed.
+func findConversation(entries []ConversationSummary, conversation string) (ConversationSummary, bool) {
+	for _, entry := range entries {
+		if entry.Conversation == conversation {
+			return entry, true
+		}
+	}
+	return ConversationSummary{}, false
+}
+
+// containsConversation reports whether a conversation is listed.
+func containsConversation(entries []ConversationSummary, conversation string) bool {
+	_, found := findConversation(entries, conversation)
+	return found
+}

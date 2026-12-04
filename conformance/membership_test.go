@@ -56,8 +56,8 @@ func TestCreateWithCoLead(t *testing.T) {
 	})
 }
 
-// From test_invites.py and test_repository.py: wrong, reused, replaced, expired and
-// foreign-workspace join codes.
+// From test_invites.py and test_repository.py: wrong, reused, replaced and expired join
+// codes. A code works with any workspace key, because its tag names its store.
 func TestJoinCodeRules(t *testing.T) {
 	s := newScenario(t)
 	other := plainWorkspace(t, s.normalizer, "<other-checkout>")
@@ -68,10 +68,9 @@ func TestJoinCodeRules(t *testing.T) {
 	workerCode := created.text("invitations", "Worker")
 	s.member("an untagged unknown code", "join", fields{"code": "not-a-real-code"})
 	s.member("a tagged code with a wrong tag", "join", fields{"code": workerCode[:23] + "000000000000"})
-	s.member("a valid code from another workspace", "join", fields{"code": workerCode, "workspace": other.workspace})
 	reissued := s.member("lead reissues the unused worker code (case-insensitive name)", "invite", fields{"token": lead, "name": "worker"})
 	s.member("the replaced code no longer works", "join", fields{"code": workerCode})
-	joined := s.member("the new code works", "join", fields{"code": reissued.text("code")})
+	joined := s.member("the new code works with another workspace key", "join", fields{"code": reissued.text("code"), "workspace": other.workspace})
 	s.member("the new code cannot be reused", "join", fields{"code": reissued.text("code")})
 	s.member("lead retires the unjoined spare slot", "retire", fields{"token": lead, "name": "Spare"})
 	s.member("the retired slot's code is expired", "join", fields{"code": created.text("invitations", "Spare")})

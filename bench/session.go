@@ -136,7 +136,7 @@ func (s *session) socketPath() string {
 
 // databasePath returns the workspace store the daemon creates for the temporary workspace.
 func (s *session) databasePath() string {
-	return filepath.Join(s.home, s.workspaceKey+".sqlite3")
+	return filepath.Join(s.home, "stores", s.workspaceKey+".sqlite3")
 }
 
 // processEnvironment returns this process's environment with AGENTCY_HOME replaced, so no

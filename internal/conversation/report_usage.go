@@ -8,30 +8,34 @@ import (
 	"github.com/witseko/agentcy/internal/wire"
 )
 
-// recordReportedUsage validates the member and records its exact cumulative token usage
-// inside a write transaction (buffering the ledger sync for post-commit). A report that
-// carries context_tokens also replaces the member's context fill.
-func recordReportedUsage(ctx context.Context, tx *sql.Tx, book *usageBook, member *participant, request *wire.ReportUsage, now int64) error {
+// recordReportedUsage validates the member, records its exact cumulative token usage
+// inside the write transaction of scope's store (buffering the ledger sync for
+// post-commit), and announces rate-limit windows that crossed an alert threshold. A
+// report that carries context_tokens also replaces the member's context fill.
+func recordReportedUsage(ctx context.Context, scope writeScope, member *participant, request *wire.ReportUsage) error {
 	if member.Retired {
 		return reject(retiredError)
 	}
 	if !member.Open {
 		return reject(conversationClosed)
 	}
-	snapshot, err := tokens.RecordExact(ctx, tx, member.Room, member.ID, tokens.ExactUsage{
+	snapshot, err := tokens.RecordExact(ctx, scope.tx, member.Room, member.ID, tokens.ExactUsage{
 		InputTokens: request.InputTokens, OutputTokens: request.OutputTokens,
 		CacheReadTokens: request.CacheReadTokens, CacheCreationTokens: request.CacheCreationTokens,
 		Source: tokens.SourceReported, Session: usageSession(member, request.Session), Model: request.Model,
-	}, now)
+	}, scope.now)
 	if err != nil {
 		return err
 	}
 	if request.ContextTokens > 0 {
-		if err := tokens.RecordContext(ctx, tx, member.ID, request.ContextTokens, request.ContextWindow, now); err != nil {
+		if err := tokens.RecordContext(ctx, scope.tx, member.ID, request.ContextTokens, request.ContextWindow, scope.now); err != nil {
 			return err
 		}
 	}
-	return book.sync(ctx, request.Workspace, snapshot)
+	if err := announceLimitWindows(ctx, scope.tx, member, request, scope.now); err != nil {
+		return err
+	}
+	return scope.book.sync(ctx, scope.workspace, snapshot)
 }
 
 // usageSession names the usage session a report belongs to. A caller-supplied name gets

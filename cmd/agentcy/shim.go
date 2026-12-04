@@ -8,7 +8,9 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/witseko/agentcy/internal/paths"
@@ -20,7 +22,6 @@ const shimDescription = "Launch the bridge for a desktop app or CLI over stdio o
 
 // shimOptions are the command-line options of the shim.
 type shimOptions struct {
-	workspace   string
 	httpPort    int
 	httpSet     bool
 	publicHost  string
@@ -33,13 +34,15 @@ type shimOptions struct {
 // abbreviations are not accepted.
 func parseShimOptions(arguments []string, output io.Writer) (shimOptions, error) {
 	var options shimOptions
+	if passesWorkspaceFlag(arguments) {
+		return options, errors.New(workspaceFlagRemoved)
+	}
 	flags := flag.NewFlagSet("agentcy", flag.ContinueOnError)
 	flags.SetOutput(output)
 	flags.Usage = func() {
-		fmt.Fprintf(output, "usage: agentcy [--version] --workspace WORKSPACE [--http PORT] [--http-public-host HOST]\n\n%s\n", shimDescription)
+		fmt.Fprintf(output, "usage: agentcy [--version] [--http PORT] [--http-public-host HOST]\n\n%s\n", shimDescription)
 		flags.PrintDefaults()
 	}
-	flags.StringVar(&options.workspace, "workspace", "", "directory shared by the apps and CLIs")
 	flags.Func("http", "serve MCP over HTTP on 127.0.0.1:PORT in place of stdio, for a remote chat behind a tunnel; needs a secret in AGENTCY_HTTP_TOKEN", func(value string) error {
 		port, err := parsePort(value)
 		options.httpPort, options.httpSet = port, true
@@ -59,6 +62,20 @@ func parseShimOptions(arguments []string, output io.Writer) (shimOptions, error)
 	return options, nil
 }
 
+// workspaceFlagRemoved is the error for an old registration that still passes --workspace.
+const workspaceFlagRemoved = "--workspace is no longer supported: remove it from the registration and start agentcy in the project folder"
+
+// passesWorkspaceFlag reports whether the arguments contain the removed --workspace flag.
+func passesWorkspaceFlag(arguments []string) bool {
+	for _, argument := range arguments {
+		name, _, _ := strings.Cut(argument, "=")
+		if name == "--workspace" || name == "-workspace" {
+			return true
+		}
+	}
+	return false
+}
+
 // parsePort reads a decimal port number.
 func parsePort(value string) (int, error) {
 	port, err := strconv.Atoi(value)
@@ -70,11 +87,20 @@ func parsePort(value string) (int, error) {
 
 // usageError prints an argparse-style error and returns its exit status.
 func usageError(message string) int {
-	fmt.Fprintf(os.Stderr, "usage: agentcy [--version] --workspace WORKSPACE [--http PORT] [--http-public-host HOST]\nagentcy: error: %s\n", message)
+	fmt.Fprintf(os.Stderr, "usage: agentcy [--version] [--http PORT] [--http-public-host HOST]\nagentcy: error: %s\n", message)
 	return exitUsage
 }
 
-// runShim starts the shim for the workspace chosen in the host's MCP settings.
+// recordedDirectory returns the folder to record in conversations. The filesystem
+// root is not recorded, because it names no project.
+func recordedDirectory(directory string) string {
+	if directory == string(filepath.Separator) {
+		return ""
+	}
+	return directory
+}
+
+// runShim starts the shim for the current folder.
 func runShim(arguments []string) int {
 	options, err := parseShimOptions(arguments, os.Stderr)
 	if errors.Is(err, flag.ErrHelp) {
@@ -86,9 +112,6 @@ func runShim(arguments []string) int {
 	if options.showVersion {
 		fmt.Printf("agentcy %s\n", version)
 		return 0
-	}
-	if options.workspace == "" {
-		return usageError("the following arguments are required: --workspace")
 	}
 	if !options.httpSet && options.hostSet {
 		return usageError("--http-public-host needs --http")
@@ -104,7 +127,11 @@ func runShim(arguments []string) int {
 			return usageError(err.Error())
 		}
 	}
-	directory, err := paths.RealPath(options.workspace, true)
+	given, err := os.Getwd()
+	if err != nil {
+		return fail(err)
+	}
+	directory, err := paths.RealPath(given, true)
 	if err != nil {
 		return fail(err)
 	}
@@ -113,7 +140,7 @@ func runShim(arguments []string) int {
 		return fail(err)
 	}
 	server, err := shim.NewServer(shim.Config{
-		Workspace: key, Directory: directory, Version: version,
+		Workspace: key, Directory: recordedDirectory(directory), Version: version,
 		Core: coreClient(), DialSession: dialCorePassive, OverHTTP: options.httpSet,
 		HostEnviron: os.Environ(),
 	})

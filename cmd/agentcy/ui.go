@@ -41,11 +41,13 @@ func tuiExecutable() (string, error) {
 	return "", errors.New(tuiMissing)
 }
 
-// runUI makes sure the core runs, then replaces this process with the terminal UI.
+// runUI makes sure the core runs, then replaces this process with the terminal UI for the current folder.
 func runUI(arguments []string) int {
-	workingDirectory, _ := os.Getwd()
+	if passesWorkspaceFlag(arguments) {
+		fmt.Fprintf(os.Stderr, "agentcy ui: %s\n", workspaceFlagRemoved)
+		return exitUsage
+	}
 	flags := flag.NewFlagSet("agentcy ui", flag.ContinueOnError)
-	workspace := flags.String("workspace", workingDirectory, "checkout whose conversations to show (default: the current directory)")
 	if err := flags.Parse(arguments); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -60,20 +62,13 @@ func runUI(arguments []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	directory, err := paths.RealPath(*workspace, true)
-	if err != nil {
-		return fail(fmt.Errorf("Workspace not found: %s", *workspace))
-	}
-	if info, err := os.Stat(directory); err != nil || !info.IsDir() {
-		return fail(fmt.Errorf("Workspace is not a directory: %s", directory))
-	}
 	connection, err := connectCore(context.Background())
 	if err != nil {
 		return fail(fmt.Errorf("Cannot start the bridge core: %v", err))
 	}
 	connection.Close()
-	// The binary comes from AGENTCY_TUI or a fixed location, and receives a fixed argument
-	// list with no shell and an explicit environment.
-	err = syscall.Exec(executable, []string{executable, "--workspace", directory}, os.Environ())
+	// The binary comes from AGENTCY_TUI or a fixed location, and receives no arguments
+	// with no shell and an explicit environment. It inherits the working directory.
+	err = syscall.Exec(executable, []string{executable}, os.Environ())
 	return fail(err)
 }

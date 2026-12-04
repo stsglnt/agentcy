@@ -43,6 +43,15 @@ func parseRequestLine(line []byte) (Value, string, error) {
 	return object, action.Text, nil
 }
 
+// MemberRequests returns one empty request of each member action, in no fixed order.
+func MemberRequests() []Request {
+	requests := make([]Request, 0, len(memberRequests))
+	for _, newRequest := range memberRequests {
+		requests = append(requests, newRequest())
+	}
+	return requests
+}
+
 // memberRequests maps each member action to a constructor of its empty request.
 var memberRequests = map[string]func() Request{
 	"create":          func() Request { return &Create{} },

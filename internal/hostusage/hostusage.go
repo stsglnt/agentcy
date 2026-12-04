@@ -1,6 +1,8 @@
 // Package hostusage reads the token usage that a host application records for its own
 // session, so the stdio shim can report it without the model's help. It is the one place
 // in the core that knows host file formats: one file per host, each behind Reader.
+// Claude Code and Codex identify the session from the process environment or the tool
+// call. Cursor does not, so the cursor-hook subcommand records it from Cursor's hooks.
 package hostusage
 
 import (
@@ -51,8 +53,9 @@ func (counters Counters) IsZero() bool {
 type Reader interface {
 	// SessionKey names the session without revealing its native ID.
 	SessionKey() string
-	// Read returns the cumulative counters, each clamped to the report limit.
-	Read() (Counters, error)
+	// Read returns the cumulative counters, each clamped to the report limit, and the
+	// account's rate-limit windows when the host recorded them.
+	Read() (Reading, error)
 }
 
 // Detect returns the reader of the host session that started this process. environ is

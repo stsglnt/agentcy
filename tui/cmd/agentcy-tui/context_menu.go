@@ -500,7 +500,7 @@ func (m model) listItemMenuItems(item ConversationSummary) []contextItem {
 		{
 			id: "list:copy-read-command", label: "Copy read command",
 			action: func(m model) (tea.Model, tea.Cmd) {
-				return m.copyText("read command", m.readCommand(item.Conversation))
+				return m.copyText("read command", readCommand(item.Conversation))
 			},
 		},
 		{
@@ -562,6 +562,10 @@ func (m model) listEmptyMenuItems() []contextItem {
 		{
 			id: "list:toggle-archive", label: viewLabel, key: "v",
 			action: func(m model) (tea.Model, tea.Cmd) { return m.showArchive(targetArchived) },
+		},
+		{
+			id: "list:toggle-folders", label: "Show chats " + scopeLabelFor(!m.allFolders), key: "f",
+			action: func(m model) (tea.Model, tea.Cmd) { return m.toggleFolders() },
 		},
 		{
 			id: "list:refresh", label: "Refresh list", key: "r",
@@ -836,7 +840,7 @@ func (m model) rightClickCenter(x int, y int, row int, bodyHeight int) model {
 		}
 		return m.rightClickChat(x, y, row, bodyHeight)
 	default:
-		return m.openContextMenu("Workspace", x, y, m.listEmptyMenuItems())
+		return m.openContextMenu("Folder", x, y, m.listEmptyMenuItems())
 	}
 }
 
@@ -1081,7 +1085,7 @@ func (m model) chatConversationMenuItems() []contextItem {
 		},
 		{
 			id: "chat:copy-read-command", label: "Copy read command",
-			action: func(m model) (tea.Model, tea.Cmd) { return m.copyText("read command", m.readCommand(m.chat.id)) },
+			action: func(m model) (tea.Model, tea.Cmd) { return m.copyText("read command", readCommand(m.chat.id)) },
 		},
 	}
 	if m.chat.loaded {
@@ -1129,10 +1133,11 @@ func (m model) chatConversationMenuItems() []contextItem {
 	return items
 }
 
-// readCommand returns the shell command that prints a conversation of this checkout, for
-// pasting into an agent that has a shell but no agentcy MCP connection.
-func (m model) readCommand(conversation string) string {
-	return "agentcy show " + conversation + " --workspace " + shellQuote(m.directory)
+// readCommand returns the shell command that prints a conversation, for pasting into an
+// agent that has a shell but no agentcy MCP connection. The core finds the conversation
+// from its ID, so the command works from any folder.
+func readCommand(conversation string) string {
+	return "agentcy show " + shellQuote(conversation)
 }
 
 // shellQuote quotes text for a POSIX shell. Text made only of safe characters stays as is.

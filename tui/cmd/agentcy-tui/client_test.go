@@ -124,13 +124,13 @@ func TestPostSendsOneVersionedLineWithTheKey(t *testing.T) {
 
 func TestCoreErrorBecomesCoreError(t *testing.T) {
 	core := startFakeCore(t, func(map[string]any) string {
-		return `{"error": "Unknown conversation in this workspace"}`
+		return `{"error": "Unknown conversation"}`
 	})
 
 	_, err := NewClient(core.home).Show(ShowRequest{Directory: "/work", Conversation: "x"})
 
 	var coreError *CoreError
-	if !errors.As(err, &coreError) || coreError.Message != "Unknown conversation in this workspace" {
+	if !errors.As(err, &coreError) || coreError.Message != "Unknown conversation" {
 		t.Fatalf("Show() error = %v, want the core's message", err)
 	}
 }
@@ -316,5 +316,72 @@ func TestSchemaRejectionSuggestsCoreRestart(t *testing.T) {
 	err = decodeResponse([]byte(`{"error": "Conversation is closed"}`+"\n"), &result)
 	if err == nil || err.Error() != "Conversation is closed" {
 		t.Fatalf("decodeResponse() error = %v, want the core text unchanged", err)
+	}
+}
+
+func TestListAndSearchSendAllOnlyWhenSet(t *testing.T) {
+	core := startFakeCore(t, func(request map[string]any) string {
+		if request["action"] == "operator_search" {
+			return `{"result": {"hits": []}}`
+		}
+		return `{"result": {"conversations": []}}`
+	})
+	client := NewClient(core.home)
+
+	for _, all := range []bool{false, true} {
+		if _, err := client.List(ListRequest{Directory: "/work", All: all}); err != nil {
+			t.Fatalf("List(all=%v) error = %v", all, err)
+		}
+		if _, err := client.Search(SearchRequest{Directory: "/work", Query: "retry", All: all}); err != nil {
+			t.Fatalf("Search(all=%v) error = %v", all, err)
+		}
+	}
+
+	recorded := core.recorded()
+	if len(recorded) != 4 {
+		t.Fatalf("recorded %d requests, want 4", len(recorded))
+	}
+	for index, request := range recorded {
+		_, hasAll := request["all"]
+		if wantAll := index >= 2; hasAll != wantAll || (wantAll && request["all"] != true) {
+			t.Errorf("request %d = %v, want all sent only when set", index, request)
+		}
+		if request["directory"] != "/work" {
+			t.Errorf("request %d = %v, want the UI's directory", index, request)
+		}
+	}
+}
+
+func TestDirectoryDecodesFromAStringANullOrNothing(t *testing.T) {
+	cases := map[string]string{
+		`"/home/me/repo"`: "/home/me/repo",
+		`null`:            "",
+	}
+	for raw, want := range cases {
+		var list ConversationList
+		if err := decodeResponse([]byte(`{"result": {"conversations": [{"conversation": "a", "directory": `+raw+`}]}}`), &list); err != nil {
+			t.Fatal(err)
+		}
+		var results SearchResults
+		if err := decodeResponse([]byte(`{"result": {"hits": [{"conversation": "a", "directory": `+raw+`}]}}`), &results); err != nil {
+			t.Fatal(err)
+		}
+		var view ConversationView
+		if err := decodeResponse([]byte(`{"result": {"conversation": "a", "directory": `+raw+`}}`), &view); err != nil {
+			t.Fatal(err)
+		}
+		if list.Conversations[0].Directory != want || results.Hits[0].Directory != want || view.Directory != want {
+			t.Errorf("directory %s decodes as %q, %q, %q, want %q", raw,
+				list.Conversations[0].Directory, results.Hits[0].Directory, view.Directory, want)
+		}
+	}
+
+	// An older core sends no directory at all.
+	var list ConversationList
+	if err := decodeResponse([]byte(`{"result": {"conversations": [{"conversation": "a"}]}}`), &list); err != nil {
+		t.Fatal(err)
+	}
+	if list.Conversations[0].Directory != "" {
+		t.Errorf("missing directory decodes as %q, want no folder", list.Conversations[0].Directory)
 	}
 }

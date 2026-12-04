@@ -61,10 +61,10 @@ Every member reads the brief when it joins. Put in it everything that all member
 
 ### Another chat leads
 
-Use this path when your user wants a different chat to lead, or wants to follow the team only in the terminal UI. You need a shell on your user's computer. Run the command that your host registered for the agentcy server, with the `kickoff` subcommand:
+Use this path when your user wants a different chat to lead, or wants to follow the team only in the terminal UI. You need a shell on your user's computer. Run the command that your host registered for the agentcy server, with the `kickoff` subcommand, in the project folder:
 
 ```bash
-agentcy kickoff --workspace /absolute/path/to/project --brief-file - \
+agentcy kickoff --brief-file - \
   --lead Lead --worker Tracer=glm --worker Editor <<'BRIEF'
 <the confirmed brief>
 BRIEF

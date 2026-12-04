@@ -155,6 +155,7 @@
         {
           "conversation": "0123456789abcdef01234567",
           "title": "Review the retry behavior of the worker.",
+          "directory": "/work/repository",
           "open": true,
           "created": 1795000000,
           "members": 3,
@@ -176,6 +177,7 @@
     "result": {
       "conversation": "0123456789abcdef01234567",
       "title": "Review the retry behavior of the worker.",
+      "directory": "/work/repository",
       "brief": "Review the retry behavior of the worker.\nCite files and tests.",
       "created": 1795000000,
       "archived": false,
@@ -289,10 +291,43 @@
         {
           "conversation": "0123456789abcdef01234567",
           "title": "Review the retry behavior of the worker.",
+          "directory": "/work/repository",
           "open": false,
           "created": 1795000000,
           "members": 3,
           "joined": 2
+        }
+      ]
+    }
+  },
+  {
+    "action": "operator_list",
+    "request": {
+      "version": 1,
+      "key": "example-operator-key",
+      "action": "operator_list",
+      "directory": "/work/repository",
+      "all": true
+    },
+    "result": {
+      "conversations": [
+        {
+          "conversation": "89abcdef0123456701234567",
+          "title": "Fix the flaky upload test.",
+          "directory": "/work/other-repository",
+          "open": true,
+          "created": 1795000500,
+          "members": 2,
+          "joined": 2
+        },
+        {
+          "conversation": "0123456789abcdef01234567",
+          "title": "Review the retry behavior of the worker.",
+          "directory": "/work/repository",
+          "open": true,
+          "created": 1795000000,
+          "members": 3,
+          "joined": 1
         }
       ]
     }
@@ -311,6 +346,7 @@
         {
           "conversation": "0123456789abcdef01234567",
           "title": "Review the retry behavior of the worker.",
+          "directory": "/work/repository",
           "archived": true,
           "message_id": 3,
           "author": "Human",
@@ -320,6 +356,7 @@
         {
           "conversation": "0123456789abcdef01234567",
           "title": "Review the retry behavior of the worker.",
+          "directory": "/work/repository",
           "archived": true,
           "message_id": null,
           "author": null,

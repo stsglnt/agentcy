@@ -1,5 +1,5 @@
 == 1. lead creates
--> {"action": "create", "brief": "Relaunch runs", "initiator": "Lead", "invitees": ["Manual"], "workspace": "<workspace-1>"}
+-> {"action": "create", "brief": "Relaunch runs", "directory": "<checkout>", "initiator": "Lead", "invitees": ["Manual"], "workspace": "<workspace-1>"}
 <- {
   "result": {
     "conversation": "<room-1>",
@@ -40,7 +40,7 @@
 }
 
 == 3. lead launches Tasked as an MCP task
--> {"action": "launch", "directory": "<checkout>", "mcp_task": true, "name": "Tasked", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
+-> {"action": "launch", "mcp_task": true, "name": "Tasked", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
     "assignment_id": "<proposal-1>",
@@ -64,7 +64,7 @@
 }
 
 == 5. relaunch is refused while the run is active
--> {"action": "launch", "directory": "<checkout>", "name": "Tasked", "plugin": "fixture", "relaunch": true, "token": "<token-1>", "workspace": "<workspace-1>"}
+-> {"action": "launch", "name": "Tasked", "plugin": "fixture", "relaunch": true, "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "error": "Fresh run is still active: Tasked"
 }
@@ -76,7 +76,7 @@
 }
 
 == 7. relaunch of an unknown slot is refused
--> {"action": "launch", "directory": "<checkout>", "name": "Unknown", "plugin": "fixture", "relaunch": true, "token": "<token-1>", "workspace": "<workspace-1>"}
+-> {"action": "launch", "name": "Unknown", "plugin": "fixture", "relaunch": true, "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "error": "Unknown participant in this conversation"
 }
@@ -94,7 +94,7 @@
 }
 
 == 10. repeated member launch without relaunch returns the ended assignment
--> {"action": "launch", "directory": "<checkout>", "name": "Tasked", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
+-> {"action": "launch", "name": "Tasked", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
     "assignment_id": "<proposal-1>",
@@ -103,7 +103,7 @@
 }
 
 == 11. lead relaunches Tasked
--> {"action": "launch", "directory": "<checkout>", "name": "Tasked", "plugin": "fixture", "relaunch": true, "token": "<token-1>", "workspace": "<workspace-1>"}
+-> {"action": "launch", "name": "Tasked", "plugin": "fixture", "relaunch": true, "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
     "assignment_id": "<proposal-2>",

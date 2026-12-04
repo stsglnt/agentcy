@@ -176,6 +176,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Roles",
+    "directory": "<checkout>",
     "brief": "Roles",
     "created": "<now>",
     "archived": false,

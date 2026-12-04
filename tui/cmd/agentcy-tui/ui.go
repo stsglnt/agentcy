@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -71,6 +72,7 @@ type (
 	}
 	listMsg struct {
 		archived bool
+		all      bool
 		list     ConversationList
 		err      error
 	}
@@ -134,6 +136,7 @@ type (
 	}
 	searchedMsg struct {
 		query   string
+		all     bool
 		results SearchResults
 		err     error
 	}
@@ -145,8 +148,13 @@ type (
 
 // model is the whole UI state. Bubble Tea passes it by value through Update.
 type model struct {
-	client       Operator
-	directory    string
+	client    Operator
+	directory string
+	// home is the user's home directory, drawn as ~ in folder paths, or "" when unknown.
+	home string
+	// allFolders shows the chats and search results of every folder instead of only the
+	// chats of directory.
+	allFolders   bool
 	version      string
 	coreVersion  string
 	coreLegacy   bool
@@ -201,6 +209,7 @@ func newModel(client Operator, directory string) model {
 	return model{
 		client:            client,
 		directory:         directory,
+		home:              userHome(),
 		version:           version,
 		clipboard:         systemClipboard(),
 		paste:             systemPaste(),
@@ -215,6 +224,15 @@ func newModel(client Operator, directory string) model {
 		invitations:       map[string]map[string]JoinInvitation{},
 		openInvites:       map[string]OpenInviteInvitation{},
 	}
+}
+
+// userHome returns the user's home directory, or "" when it is unknown.
+func userHome() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home
 }
 
 // Init loads core info, plugins, and the chat list and starts the poll clock.
@@ -683,8 +701,9 @@ func (m model) coreMismatch() bool {
 	return tuiVer != "" && coreVer != "" && tuiVer != coreVer
 }
 
-// topBarLeft renders the brand, TUI version, and checkout path within maxWidth columns,
-// truncating a long checkout path from the left before dropping it.
+// topBarLeft renders the brand, TUI version, and the scope of the list within maxWidth
+// columns: the checkout path, or "all folders" while every folder shows. A long checkout path
+// truncates from the left before it is dropped.
 func (m model) topBarLeft(maxWidth int) string {
 	brand := " " + brightStyle.Render("agentcy")
 	if formatted := formatVersion(m.version); formatted != "" {
@@ -695,6 +714,9 @@ func (m model) topBarLeft(maxWidth int) string {
 		return ""
 	}
 	dir := cleanLine(m.directory)
+	if m.allFolders {
+		dir = "all folders"
+	}
 	dirBudget := maxWidth - brandWidth - 2
 	if dir == "" || dirBudget < 4 {
 		return brand
@@ -749,12 +771,14 @@ func (m model) loadPlugins() tea.Cmd {
 	}
 }
 
-// loadList asks the core for this checkout's active or archived conversations.
+// loadList asks the core for the active or archived conversations of this checkout's
+// folder, or of every folder.
 func (m model) loadList() tea.Cmd {
-	client, request := m.client, ListRequest{Directory: m.directory, Archived: m.list.archived}
+	client := m.client
+	request := ListRequest{Directory: m.directory, Archived: m.list.archived, All: m.allFolders}
 	return func() tea.Msg {
 		list, err := client.List(request)
-		return listMsg{archived: request.Archived, list: list, err: err}
+		return listMsg{archived: request.Archived, all: request.All, list: list, err: err}
 	}
 }
 

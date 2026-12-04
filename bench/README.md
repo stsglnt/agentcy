@@ -57,7 +57,7 @@ the default. Directly written rows add no token usage estimates.
 | operator_search | `operator_search` with one or two vocabulary words, varied per sample |
 | member post | `post` by `Bench` with a unique body and submission ID |
 
-**Shim start.** Time from spawning `AGENTCY_BIN --workspace DIR` to the first successful
+**Shim start.** Time from spawning `AGENTCY_BIN` in the benchmark folder to the first successful
 tool result over stdio: `initialize`, `notifications/initialized`, then
 `list_closed_conversations`, which needs no token but opens the store. Cold start has no
 daemon running, so the shim starts its own daemon the way it does for a user. The driver stops that

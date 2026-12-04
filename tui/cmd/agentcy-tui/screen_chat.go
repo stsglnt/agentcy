@@ -764,7 +764,7 @@ func (m model) chatListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openForm()
 	case "c":
 		return m.openCores()
-	case "/", "a", "v", "e":
+	case "/", "a", "v", "e", "f":
 		return m.listAction(msg.String())
 	case "esc":
 		return m.setChatFocus(focusInput)
@@ -1605,12 +1605,21 @@ func (m model) archivedHint() string {
 	return "hide archived"
 }
 
-// listHints returns the search, archive, rename and view hints of the chat list.
+// listHints returns the search, archive, rename, view and folder hints of the chat list.
 func (m model) listHints() []hint {
+	folders := hint{"f", m.foldersHint()}
 	if m.list.archived {
-		return []hint{{"/", "search"}, {"a", "unarchive"}, {"e", "rename"}, {"v", "active chats"}, {"c", "cores"}}
+		return []hint{{"/", "search"}, {"a", "unarchive"}, {"e", "rename"}, {"v", "active chats"}, folders, {"c", "cores"}}
 	}
-	return []hint{{"/", "search"}, {"a", "archive"}, {"e", "rename"}, {"v", "archived chats"}, {"c", "cores"}}
+	return []hint{{"/", "search"}, {"a", "archive"}, {"e", "rename"}, {"v", "archived chats"}, folders, {"c", "cores"}}
+}
+
+// foldersHint names what the folder key shows next.
+func (m model) foldersHint() string {
+	if m.allFolders {
+		return "this folder"
+	}
+	return "all folders"
 }
 
 // mouseHint names what ctrl+o does now.
@@ -1686,11 +1695,30 @@ func (m model) chatHeader(width int) []string {
 	}
 	tabs, _ := m.chatTabButtons()
 	row := " " + tabs
-	if idButton, _ := m.chatIDButton(width); idButton != "" {
+	// The ID button has priority; the folder label takes the columns left between the tabs
+	// and the ID, with two spaces before the ID.
+	idButton, _ := m.chatIDButton(width)
+	folderWidth := width - 1 - ansi.StringWidth(row) - ansi.StringWidth(idButton)
+	if idButton != "" {
+		folderWidth -= 2
+	}
+	row += m.headerFolder(folderWidth)
+	if idButton != "" {
 		row += strings.Repeat(" ", width-1-ansi.StringWidth(row)-ansi.StringWidth(idButton)) + idButton
 	}
 	lines = append(lines, row)
 	return append(lines, rule(width))
+}
+
+// headerFolder right-aligns the chat's folder within width columns when it is not this UI's
+// folder. A chat without a folder, or from an older core that sends none, shows nothing.
+func (m model) headerFolder(width int) string {
+	directory := m.chat.view.Directory
+	if directory == "" || directory == m.directory || width < 12 {
+		return ""
+	}
+	folder := "in " + folderLabel(directory, m.home, width-5)
+	return strings.Repeat(" ", width-ansi.StringWidth(folder)) + dimStyle.Render(folder)
 }
 
 // chatIDButton draws the conversation ID as a button that copies it, at the right end of

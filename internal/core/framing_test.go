@@ -134,7 +134,7 @@ func TestInternalErrorsAnswerCoreOperationFailedWithoutDetail(t *testing.T) {
 		case 1:
 			panic(secret)
 		case 2:
-			return Outcome{}, fmt.Errorf("wrapped: %w", Reject("Unknown conversation in this workspace"))
+			return Outcome{}, fmt.Errorf("wrapped: %w", Reject("Unknown conversation"))
 		default:
 			huge := wire.NewObject()
 			huge.Set("text", wire.TextValue(strings.Repeat("x", wire.MaxResponseBytes)))
@@ -142,7 +142,7 @@ func TestInternalErrorsAnswerCoreOperationFailedWithoutDetail(t *testing.T) {
 		}
 	}}
 	daemon := startDaemon(t, handler, Options{})
-	want := []string{coreOperationFailed, coreOperationFailed, "Unknown conversation in this workspace", coreOperationFailed}
+	want := []string{coreOperationFailed, coreOperationFailed, "Unknown conversation", coreOperationFailed}
 	for index, expected := range want {
 		mode.Store(int32(index))
 		if got := errorOf(t, daemon.send(statusLine(), false)); got != expected {

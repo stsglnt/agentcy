@@ -665,6 +665,7 @@
       {
         "conversation": "<room-1>",
         "title": "Keyed",
+        "directory": "<checkout>",
         "open": true,
         "created": "<now>",
         "members": 2,

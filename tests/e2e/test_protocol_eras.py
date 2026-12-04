@@ -37,7 +37,7 @@ async def connect_stdio(
     workspace.mkdir(exist_ok=True)
     parameters = StdioServerParameters(
         command=shim_command(),
-        args=["--workspace", str(workspace)],
+        args=[],
         env={"AGENTCY_HOME": str(home), "PATH": os.defpath},
         cwd=workspace,
     )

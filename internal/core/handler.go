@@ -31,8 +31,8 @@ type Handler interface {
 	// daemon runs those through OpenWait, ReadPage, and RecordDelivery or FinishListen.
 	//
 	// Port of Core.apply in core.py: after a committed write, Notify names the room of the
-	// authenticated member, or of the joined conversation for "join". For "launch",
-	// validate the checkout with CheckLaunchCheckout before queueing.
+	// authenticated member, or of the joined conversation for "join". For "create",
+	// validate the project folder with CheckCheckout before storing it.
 	Member(ctx context.Context, request wire.Request, now time.Time) (Outcome, error)
 
 	// Operator applies one validated operator request whose key the daemon has already
@@ -43,28 +43,30 @@ type Handler interface {
 	Operator(ctx context.Context, request wire.OperatorRequest, now time.Time) (Outcome, error)
 
 	// OpenWait authenticates the token of a waiting read and returns the participant's
-	// room and the sealed round deadline. It starts no transaction that outlives the call.
-	// Port of the first transaction of wait_for_read in concurrency.py.
+	// room and the sealed round deadline. The room names the store that holds the token;
+	// the daemon passes it to ReadPage, RecordDelivery and FinishListen for the same wait.
+	// It starts no transaction that outlives the call. Port of the first transaction of
+	// wait_for_read in concurrency.py.
 	OpenWait(ctx context.Context, request *wire.Read, now time.Time) (WaitStart, error)
 
-	// ReadPage refreshes the participant and loads one page, without recording token
-	// usage. The page is the result that the read returns, with the keys the daemon looks
+	// ReadPage refreshes the participant and loads one page in the store of room, the room
+	// that OpenWait returned, without recording token usage. The page is the result that the read returns, with the keys the daemon looks
 	// at: "messages" (a list), and optionally "closed", "retired", "wake", "more", and
 	// "round_deadline" (Unix seconds or null). Once a round deadline has passed, the page
 	// must no longer carry it (repository.refresh_participant releases the round), or the
 	// wait polls without sleeping until its own deadline, as in Python.
 	// Port of read_page in concurrency.py.
-	ReadPage(ctx context.Context, request *wire.Read, now time.Time) (WaitPage, error)
+	ReadPage(ctx context.Context, room Room, request *wire.Read, now time.Time) (WaitPage, error)
 
 	// RecordDelivery records the estimated input tokens of a page that a waiting read
-	// delivers. The daemon calls it once per waiting read, only for a ready page with at
+	// delivers, in the store of the room that OpenWait returned. The daemon calls it once per waiting read, only for a ready page with at
 	// least one message. Port of _record_delivered_usage in concurrency.py.
-	RecordDelivery(ctx context.Context, request *wire.Read, page wire.Value, now time.Time) error
+	RecordDelivery(ctx context.Context, room Room, request *wire.Read, page wire.Value, now time.Time) error
 
 	// FinishListen ends a listen request after its waiting read: it records the delivery
 	// of page when deliver is true, as RecordDelivery does, and returns the caller's
-	// status, as a status request does, both in one transaction.
-	FinishListen(ctx context.Context, request *wire.Read, page wire.Value, deliver bool, now time.Time) (wire.Value, error)
+	// status, as a status request does, in the store of the room that OpenWait returned.
+	FinishListen(ctx context.Context, room Room, request *wire.Read, page wire.Value, deliver bool, now time.Time) (wire.Value, error)
 
 	// OpenSession authenticates a shim session stream and returns its room and member ID.
 	OpenSession(ctx context.Context, request *wire.Session, now time.Time) (WaitStart, error)

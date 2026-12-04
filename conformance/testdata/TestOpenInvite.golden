@@ -353,10 +353,79 @@
   "error": "The name Human is reserved for the user. Use a different name"
 }
 
-== 10. another workspace is refused
+== 10. a join with another workspace key joins the code's room
 -> {"action": "join", "code": "<code-1>", "workspace": "<workspace-2>"}
 <- {
-  "error": "Join code does not match this workspace. Set both clients to the same --workspace and reconnect."
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Worker 3",
+    "role": "worker",
+    "roster": {
+      "Alice": "worker",
+      "Alice 2": "worker",
+      "Lead": "lead",
+      "Worker 1": "worker",
+      "Worker 2": "worker",
+      "Worker 3": "worker",
+      "alice 3": "worker",
+      "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn 2": "worker",
+      "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn": "worker"
+    },
+    "brief": "Investigate flaky build",
+    "token": "<token-9>",
+    "messages": [
+      {
+        "id": 1,
+        "label": "Alice",
+        "body": "Alice joined via the open invite.",
+        "kind": "event"
+      },
+      {
+        "id": 2,
+        "label": "Alice 2",
+        "body": "Alice 2 joined via the open invite.",
+        "kind": "event"
+      },
+      {
+        "id": 3,
+        "label": "alice 3",
+        "body": "alice 3 joined via the open invite.",
+        "kind": "event"
+      },
+      {
+        "id": 4,
+        "label": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "body": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn joined via the open invite.",
+        "kind": "event"
+      },
+      {
+        "id": 5,
+        "label": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn 2",
+        "body": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn 2 joined via the open invite.",
+        "kind": "event"
+      },
+      {
+        "id": 6,
+        "label": "Worker 1",
+        "body": "Worker 1 joined via the open invite.",
+        "kind": "event"
+      },
+      {
+        "id": 7,
+        "label": "Worker 2",
+        "body": "Worker 2 joined via the open invite.",
+        "kind": "event"
+      },
+      {
+        "id": 8,
+        "label": "Worker 3",
+        "body": "Worker 3 joined via the open invite.",
+        "kind": "event"
+      }
+    ],
+    "cursor": 8,
+    "more": false
+  }
 }
 
 == 11. lead reads the join events
@@ -405,10 +474,16 @@
         "label": "Worker 2",
         "body": "Worker 2 joined via the open invite.",
         "kind": "event"
+      },
+      {
+        "id": 8,
+        "label": "Worker 3",
+        "body": "Worker 3 joined via the open invite.",
+        "kind": "event"
       }
     ],
     "more": false,
-    "cursor": 7,
+    "cursor": 8,
     "wake": true,
     "_conversation": "<room-1>",
     "brief": "Investigate flaky build",
@@ -419,6 +494,7 @@
       "Lead": "lead",
       "Worker 1": "worker",
       "Worker 2": "worker",
+      "Worker 3": "worker",
       "alice 3": "worker",
       "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn 2": "worker",
       "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn": "worker"
@@ -462,6 +538,10 @@
         "state": "joined"
       },
       "Worker 2": {
+        "role": "worker",
+        "state": "joined"
+      },
+      "Worker 3": {
         "role": "worker",
         "state": "joined"
       }
@@ -594,25 +674,31 @@
       },
       {
         "id": 8,
-        "label": "Lead",
-        "body": "Rotated the open invite code.",
+        "label": "Worker 3",
+        "body": "Worker 3 joined via the open invite.",
         "kind": "event"
       },
       {
         "id": 9,
         "label": "Lead",
-        "body": "Disabled open invite.",
+        "body": "Rotated the open invite code.",
         "kind": "event"
       },
       {
         "id": 10,
+        "label": "Lead",
+        "body": "Disabled open invite.",
+        "kind": "event"
+      },
+      {
+        "id": 11,
         "label": "Lead",
         "body": "Enabled open invite.",
         "kind": "event"
       }
     ],
     "more": false,
-    "cursor": 10,
+    "cursor": 11,
     "wake": true,
     "_conversation": "<room-1>",
     "brief": "Investigate flaky build",
@@ -623,6 +709,7 @@
       "Lead": "lead",
       "Worker 1": "worker",
       "Worker 2": "worker",
+      "Worker 3": "worker",
       "alice 3": "worker",
       "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn 2": "worker",
       "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn": "worker"

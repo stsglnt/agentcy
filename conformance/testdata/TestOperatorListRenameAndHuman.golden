@@ -26,6 +26,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Chat brief",
+    "directory": null,
     "brief": "Chat brief",
     "created": "<now>",
     "archived": false,
@@ -173,6 +174,7 @@
       {
         "conversation": "<room-3>",
         "title": "Review retries",
+        "directory": "<checkout>",
         "open": true,
         "created": "<now>",
         "members": 3,
@@ -181,6 +183,7 @@
       {
         "conversation": "<room-2>",
         "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+        "directory": "<checkout>",
         "open": true,
         "created": "<now>",
         "members": 2,
@@ -189,6 +192,7 @@
       {
         "conversation": "<room-1>",
         "title": "Chat brief",
+        "directory": null,
         "open": true,
         "created": "<now>",
         "members": 2,
@@ -214,6 +218,7 @@
       {
         "conversation": "<room-3>",
         "title": "Review retries",
+        "directory": "<checkout>",
         "open": true,
         "created": "<now>",
         "members": 3,
@@ -222,6 +227,7 @@
       {
         "conversation": "<room-2>",
         "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+        "directory": "<checkout>",
         "open": true,
         "created": "<now>",
         "members": 2,
@@ -230,6 +236,7 @@
       {
         "conversation": "<room-1>",
         "title": "Custom title",
+        "directory": null,
         "open": true,
         "created": "<now>",
         "members": 2,
@@ -245,6 +252,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Custom title",
+    "directory": null,
     "brief": "Chat brief",
     "created": "<now>",
     "archived": false,
@@ -322,7 +330,7 @@
 == 19. rename an unknown conversation
 -> {"action": "operator_rename", "conversation": "<room-4>", "directory": "<checkout>", "key": "<operator-key>", "title": "X", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 20. the chat's lead closes
@@ -349,6 +357,7 @@
       {
         "conversation": "<room-1>",
         "title": "Closed title",
+        "directory": null,
         "created": "<now>",
         "archived": false,
         "messages": 1

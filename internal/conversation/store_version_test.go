@@ -5,21 +5,28 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/witseko/agentcy/internal/core"
+	"github.com/witseko/agentcy/internal/store"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
 // writeStoreAtVersion creates a workspace store file whose user_version is version, as a
-// store last opened by an older agentcy has.
+// store written by another agentcy version has.
 func writeStoreAtVersion(t *testing.T, dataDir, workspace string, version int) {
 	t.Helper()
-	database, err := sql.Open("sqlite", filepath.Join(dataDir, workspace+".sqlite3"))
+	storesDir := filepath.Join(dataDir, store.StoresDirectory)
+	if err := os.MkdirAll(storesDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	database, err := sql.Open("sqlite", filepath.Join(storesDir, workspace+".sqlite3"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,10 +39,10 @@ func writeStoreAtVersion(t *testing.T, dataDir, workspace string, version int) {
 	}
 }
 
-func TestOldStoreIsRefusedWithThePythonMessageAndLoggedWithTheFix(t *testing.T) {
+func TestStoreAtAnotherVersionIsRefusedAndLoggedWithTheFix(t *testing.T) {
 	dataDir := t.TempDir()
 	workspace := strings.Repeat("cd", 32)
-	writeStoreAtVersion(t, dataDir, workspace, 14)
+	writeStoreAtVersion(t, dataDir, workspace, 22)
 	var logged bytes.Buffer
 	handler := NewHandler(newTestShared(t, dataDir, log.New(&logged, "", 0)), nil, nil)
 
@@ -46,16 +53,16 @@ func TestOldStoreIsRefusedWithThePythonMessageAndLoggedWithTheFix(t *testing.T) 
 		t.Fatalf("error = %v, want the rejection %q", err, "Unsupported bridge database version")
 	}
 	line := logged.String()
-	for _, want := range []string{workspace + ".sqlite3", "schema version 20", "make stop-core", "17eb9ce", "make migrate-stores"} {
+	for _, want := range []string{"stores/" + workspace + ".sqlite3", "schema version 21", "upgrade agentcy"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("log line %q lacks %q", line, want)
 		}
 	}
 }
 
-func TestIdleCheckRefusesAnOldStoreWithThePythonMessage(t *testing.T) {
+func TestIdleCheckRefusesAStoreAtAnotherVersion(t *testing.T) {
 	dataDir := t.TempDir()
-	writeStoreAtVersion(t, dataDir, strings.Repeat("ef", 32), 14)
+	writeStoreAtVersion(t, dataDir, strings.Repeat("ef", 32), 18)
 	var logged bytes.Buffer
 	handler := NewHandler(newTestShared(t, dataDir, log.New(&logged, "", 0)), nil, nil)
 
@@ -64,7 +71,35 @@ func TestIdleCheckRefusesAnOldStoreWithThePythonMessage(t *testing.T) {
 	if err == nil || err.Error() != "Unsupported bridge database version" {
 		t.Fatalf("error = %v, want %q", err, "Unsupported bridge database version")
 	}
-	if !strings.Contains(logged.String(), "make migrate-stores") {
-		t.Errorf("log %q does not tell the user to run make migrate-stores", logged.String())
+	if !strings.Contains(logged.String(), "upgrade agentcy") {
+		t.Errorf("log %q does not tell the user to upgrade agentcy", logged.String())
+	}
+}
+
+// TestOldStoresInTheDataDirectoryAreIgnored checks that a store an older version left in
+// the data directory itself, with an open conversation, is neither listed nor read.
+func TestOldStoresInTheDataDirectoryAreIgnored(t *testing.T) {
+	dataDir := t.TempDir()
+	workspace := strings.Repeat("ab", 32)
+	database, err := sql.Open("sqlite", filepath.Join(dataDir, workspace+".sqlite3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if _, err := database.Exec("CREATE TABLE conversation (id TEXT PRIMARY KEY, open INTEGER); INSERT INTO conversation VALUES ('old', 1); PRAGMA user_version=17"); err != nil {
+		t.Fatal(err)
+	}
+	handler := NewHandler(newTestShared(t, dataDir, log.New(io.Discard, "", 0)), nil, nil)
+
+	active, err := handler.HasActiveWork(context.Background(), time.Unix(startUnix, 0))
+	if err != nil || active {
+		t.Errorf("HasActiveWork = %v, %v, want false without an error", active, err)
+	}
+	outcome, err := handler.Member(context.Background(), &wire.ListClosed{Workspace: workspace}, time.Unix(startUnix, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := outcome.Result.Compact(); got != `{"conversations":[]}` {
+		t.Errorf("result = %s, want no conversations", got)
 	}
 }

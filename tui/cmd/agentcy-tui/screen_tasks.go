@@ -41,7 +41,7 @@ type tasksState struct {
 }
 
 // taskNumbers maps a task's message ID to its number in the conversation, counted from 1
-// in the order the tasks were created. Message IDs count every message in the workspace,
+// in the order the tasks were created. Message IDs count every message in the store,
 // so the window shows these numbers instead. Agents still name tasks by message ID.
 type taskNumbers map[int64]int
 

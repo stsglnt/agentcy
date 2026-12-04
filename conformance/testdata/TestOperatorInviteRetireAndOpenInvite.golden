@@ -212,6 +212,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Team work",
+    "directory": "<checkout>",
     "brief": "Team work",
     "created": "<now>",
     "archived": false,
@@ -425,6 +426,6 @@
 == 25. invite in an unknown conversation
 -> {"action": "operator_invite", "conversation": "<room-2>", "directory": "<checkout>", "key": "<operator-key>", "name": "X", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 

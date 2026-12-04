@@ -1,5 +1,5 @@
 == 1. lead creates
--> {"action": "create", "brief": "Fresh runs", "initiator": "Lead", "invitees": ["Worker"], "workspace": "<workspace-1>"}
+-> {"action": "create", "brief": "Fresh runs", "directory": "<checkout>", "initiator": "Lead", "invitees": ["Worker"], "workspace": "<workspace-1>"}
 <- {
   "result": {
     "conversation": "<room-1>",
@@ -53,7 +53,7 @@
 }
 
 == 4. lead launches Fresh
--> {"action": "launch", "directory": "<checkout>", "name": "Fresh", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
+-> {"action": "launch", "name": "Fresh", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
     "assignment_id": "<proposal-1>",
@@ -87,7 +87,7 @@
 }
 
 == 6. a repeated launch returns the same assignment
--> {"action": "launch", "directory": "<checkout>", "name": "fresh", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
+-> {"action": "launch", "name": "fresh", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
     "assignment_id": "<proposal-1>",
@@ -96,7 +96,7 @@
 }
 
 == 7. a launch with another plugin is refused
--> {"action": "launch", "directory": "<checkout>", "name": "Fresh", "plugin": "other", "token": "<token-1>", "workspace": "<workspace-1>"}
+-> {"action": "launch", "name": "Fresh", "plugin": "other", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "error": "Fresh-run plugin is not configured"
 }
@@ -107,20 +107,14 @@
   "error": "Invitation reserved for an active fresh run: Fresh"
 }
 
-== 9. a launch outside the workspace is refused
--> {"action": "launch", "directory": "/", "name": "Other", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
-<- {
-  "error": "Fresh-run checkout is outside the requested workspace"
-}
-
-== 10. a launch cannot take the lead slot
--> {"action": "launch", "directory": "<checkout>", "name": "Lead", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
+== 9. a launch cannot take the lead slot
+-> {"action": "launch", "name": "Lead", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "error": "Fresh workers cannot replace a lead or co-lead slot"
 }
 
-== 11. lead launches Tasked as an MCP task
--> {"action": "launch", "directory": "<checkout>", "mcp_task": true, "name": "Tasked", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
+== 10. lead launches Tasked as an MCP task
+-> {"action": "launch", "mcp_task": true, "name": "Tasked", "plugin": "fixture", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
     "assignment_id": "<proposal-2>",
@@ -135,7 +129,7 @@
   }
 }
 
-== 12. the MCP task is running
+== 11. the MCP task is running
 -> {"action": "mcp_task_status", "task_id": "<token-3>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -146,13 +140,13 @@
   }
 }
 
-== 13. the host cancels the MCP task
+== 12. the host cancels the MCP task
 -> {"action": "mcp_task_cancel", "task_id": "<token-3>", "workspace": "<workspace-1>"}
 <- {
   "result": {}
 }
 
-== 14. the MCP task is cancelled
+== 13. the MCP task is cancelled
 -> {"action": "mcp_task_status", "task_id": "<token-3>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -163,13 +157,13 @@
   }
 }
 
-== 15. cancelling a finished MCP task changes nothing
+== 14. cancelling a finished MCP task changes nothing
 -> {"action": "mcp_task_cancel", "task_id": "<token-3>", "workspace": "<workspace-1>"}
 <- {
   "result": {}
 }
 
-== 16. operator launches Third
+== 15. operator launches Third
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Third", "plugin": "fixture", "version": 1}
 <- {
   "result": {
@@ -178,7 +172,7 @@
   }
 }
 
-== 17. operator repeats the launch
+== 16. operator repeats the launch
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Third", "plugin": "fixture", "version": 1}
 <- {
   "result": {
@@ -187,19 +181,19 @@
   }
 }
 
-== 18. operator cannot relaunch an ended run
+== 17. operator cannot relaunch an ended run
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Tasked", "plugin": "fixture", "version": 1}
 <- {
   "error": "The fresh run for this slot has ended. Pass relaunch to start a new run"
 }
 
-== 19. operator launch of an unconfigured plugin
+== 18. operator launch of an unconfigured plugin
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Fourth", "plugin": "missing", "version": 1}
 <- {
   "error": "Fresh-run plugin is not configured"
 }
 
-== 20. lead closes
+== 19. lead closes
 -> {"action": "close", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -207,7 +201,7 @@
   }
 }
 
-== 21. status after the close
+== 20. status after the close
 -> {"action": "status", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -246,7 +240,7 @@
   }
 }
 
-== 22. the transcript shows the cancellations
+== 21. the transcript shows the cancellations
 -> {"action": "read", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -307,7 +301,7 @@
   }
 }
 
-== 23. operator launch after the close
+== 22. operator launch after the close
 -> {"action": "operator_launch", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Fifth", "plugin": "fixture", "version": 1}
 <- {
   "error": "Conversation is closed"

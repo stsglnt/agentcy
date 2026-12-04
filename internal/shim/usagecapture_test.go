@@ -1,7 +1,9 @@
 package shim
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/witseko/agentcy/internal/hostusage"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -178,6 +181,59 @@ func TestReportUsageTakesTheCaptureSessionName(t *testing.T) {
 	}
 }
 
+// A Cursor chat linked by the hook is reported, and a Claude session in the same
+// process still wins.
+func TestUsageCaptureReadsTheCursorChatLinkedToTheToken(t *testing.T) {
+	home := t.TempDir()
+	environ := []string{"HOME=" + home}
+	token := "abcdefghijklmnopqrstuv"
+	arguments, err := json.Marshal(map[string]string{"token": token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(map[string]any{
+		"conversation_id": captureSession,
+		"mcp_server_name": "agentcy",
+		"tool_input":      string(arguments),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostusage.HandleCursorHook(environ, bytes.NewReader(payload), hostusage.CursorHookBefore)
+	stop, err := json.Marshal(map[string]any{
+		"conversation_id":   captureSession,
+		"generation_id":     captureSession,
+		"input_tokens":      30,
+		"output_tokens":     4,
+		"cache_read_tokens": 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostusage.HandleCursorHook(environ, bytes.NewReader(stop), hostusage.CursorHookStop)
+
+	core := &fakeCore{}
+	capture := newUsageCapture(testWorkspace, core, environ, false)
+	capture.start = func(work func()) { work() }
+	capture.touch(nil, token)
+	if len(core.requests) != 1 {
+		t.Fatalf("the core received %d reports, want 1", len(core.requests))
+	}
+	report := core.requests[0].(*wire.ReportUsage)
+	if report.InputTokens != 20 || report.CacheReadTokens != 10 || report.OutputTokens != 4 || report.Session == nil || !strings.HasPrefix(*report.Session, "cursor-") {
+		t.Errorf("the Cursor report is wrong: %+v", report)
+	}
+
+	claude := newCaptureHarness(t)
+	claude.capture.environ = append(append([]string{}, claude.capture.environ...), "HOME="+home)
+	claude.respond("msg_a", 7)
+	claude.capture.touch(nil, token)
+	reports := claude.reports()
+	if len(reports) != 1 || reports[0].Session == nil || !strings.HasPrefix(*reports[0].Session, "claude-") {
+		t.Fatalf("a Cursor link replaced the Claude session: %+v", reports)
+	}
+}
+
 // A Codex session is found through the meta of the tool call.
 func TestUsageCaptureReadsTheCodexSessionFromTheCallMeta(t *testing.T) {
 	directory := t.TempDir()
@@ -201,5 +257,40 @@ func TestUsageCaptureReadsTheCodexSessionFromTheCallMeta(t *testing.T) {
 	report := core.requests[0].(*wire.ReportUsage)
 	if report.InputTokens != 40 || report.CacheReadTokens != 60 || report.OutputTokens != 9 || !strings.HasPrefix(*report.Session, "codex-") {
 		t.Errorf("the Codex report is wrong: %+v", report)
+	}
+}
+
+// A capture sends the windows that the status line recorded, and sends again when only
+// the windows changed.
+func TestUsageCaptureReportsTheRateLimitWindows(t *testing.T) {
+	harness := newCaptureHarness(t)
+	harness.respond("msg_a", 7)
+	limits := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(harness.file))), hostusage.ClaudeLimitsDirectory)
+	if err := os.MkdirAll(limits, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	limitsFile := filepath.Join(limits, captureSession+".json")
+	writeLimits := func(percent int) {
+		content := fmt.Sprintf(`{"five_hour":{"used_percentage":%d,"resets_at":1800003600},"seven_day":{"used_percentage":40}}`, percent)
+		if err := os.WriteFile(limitsFile, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeLimits(70)
+	harness.capture.touch(nil, captureToken)
+	writeLimits(85)
+	harness.now = harness.now.Add(usageCaptureInterval)
+	harness.capture.touch(nil, captureToken)
+
+	reports := harness.reports()
+	if len(reports) != 2 {
+		t.Fatalf("the core received %d reports, want 2", len(reports))
+	}
+	last := reports[1]
+	if last.FiveHourUsedPercent == nil || *last.FiveHourUsedPercent != 85 || last.FiveHourResetsAt == nil || *last.FiveHourResetsAt != 1800003600 {
+		t.Errorf("the 5h window is wrong: %v %v", last.FiveHourUsedPercent, last.FiveHourResetsAt)
+	}
+	if last.WeeklyUsedPercent == nil || *last.WeeklyUsedPercent != 40 || last.WeeklyResetsAt != nil {
+		t.Errorf("the weekly window is wrong: %v %v", last.WeeklyUsedPercent, last.WeeklyResetsAt)
 	}
 }

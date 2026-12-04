@@ -141,6 +141,20 @@
           ],
           "default": null,
           "title": "Deadline Minutes"
+        },
+        "directory": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "pattern": "^/[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Directory"
         }
       },
       "required": [
@@ -397,10 +411,19 @@
           "type": "string"
         },
         "directory": {
-          "maxLength": 4096,
-          "minLength": 1,
-          "title": "Directory",
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ignored. Older shims send it; a fresh run starts in the conversation's project folder.",
+          "title": "Directory"
         },
         "mcp_task": {
           "default": false,
@@ -418,15 +441,14 @@
         "workspace",
         "token",
         "name",
-        "plugin",
-        "directory"
+        "plugin"
       ],
       "title": "Launch",
       "type": "object"
     },
     "ListClosed": {
       "additionalProperties": false,
-      "description": "List the workspace's closed conversations for a chat that holds no participant token.",
+      "description": "List the closed conversations of the caller's store, or of every store with all, for a chat that holds no participant token.",
       "properties": {
         "workspace": {
           "maxLength": 64,
@@ -451,6 +473,11 @@
           ],
           "default": null,
           "title": "Archived"
+        },
+        "all": {
+          "default": false,
+          "title": "All",
+          "type": "boolean"
         }
       },
       "required": [
@@ -789,7 +816,7 @@
     },
     "ReadClosed": {
       "additionalProperties": false,
-      "description": "Read one page of a closed conversation of the workspace without a participant token.",
+      "description": "Read one page of a closed conversation without a participant token: in the caller's store, or in any store with all.",
       "properties": {
         "workspace": {
           "maxLength": 64,
@@ -814,6 +841,11 @@
           "minimum": 0,
           "title": "After",
           "type": "integer"
+        },
+        "all": {
+          "default": false,
+          "title": "All",
+          "type": "boolean"
         }
       },
       "required": [

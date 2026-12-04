@@ -40,15 +40,40 @@ func TestChatIDIsHiddenWhenTheHeaderIsTooNarrow(t *testing.T) {
 	}
 }
 
-func TestReadCommandQuotesTheWorkspace(t *testing.T) {
-	m := newModel(&fakeOperator{}, "/work/it's mine")
-	want := "agentcy show " + testConversation + ` --workspace '/work/it'\''s mine'`
-	if got := m.readCommand(testConversation); got != want {
+func TestTabRowFitsTheFolderBeforeTheIDAndDropsItWhenNarrow(t *testing.T) {
+	m := sized(chatModel(t, &fakeOperator{}), 140, 30)
+	m.home = "/home/me"
+	m.chat.view.Directory = "/home/me/dev/other-repo"
+	tabRow := func(width int) string {
+		header := m.chatHeader(width)
+		return ansi.Strip(header[len(header)-2])
+	}
+	idText := "ID " + testConversation
+	wide := tabRow(100)
+	folderAt := strings.Index(wide, "in ~/dev/other-repo")
+	idAt := strings.Index(wide, idText)
+	if folderAt < 0 || idAt < folderAt || ansi.StringWidth(wide) != 99 {
+		t.Fatalf("wide tab row lacks the folder before the ID:\n%q", wide)
+	}
+	idButton, _ := m.chatIDButton(60)
+	tabs, _ := m.chatTabButtons()
+	narrowWidth := 1 + ansi.StringWidth(tabs) + 2 + ansi.StringWidth(idButton) + 1
+	narrow := tabRow(narrowWidth)
+	if !strings.Contains(narrow, idText) || strings.Contains(narrow, "other-repo") {
+		t.Fatalf("narrow tab row must keep the ID and drop the folder:\n%q", narrow)
+	}
+}
+
+func TestReadCommandNamesOnlyTheConversation(t *testing.T) {
+	want := "agentcy show " + testConversation
+	if got := readCommand(testConversation); got != want {
 		t.Fatalf("readCommand = %q, want %q", got, want)
 	}
-	m = newModel(&fakeOperator{}, "/work/repo")
-	if got := m.readCommand(testConversation); !strings.HasSuffix(got, " --workspace /work/repo") {
-		t.Fatalf("readCommand = %q", got)
+}
+
+func TestShellQuoteQuotesUnsafeText(t *testing.T) {
+	if got, want := shellQuote("it's mine"), `'it'\''s mine'`; got != want {
+		t.Fatalf("shellQuote = %q, want %q", got, want)
 	}
 }
 

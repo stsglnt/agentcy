@@ -19,7 +19,9 @@ RELEASE_DIR := dist
 GO_BUILD_FLAGS = -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X main.version=$(VERSION)"
 # The bridge data directory, as the core finds it: AGENTCY_HOME, else ~/.agentcy.
 DATA_DIR = $(or $(AGENTCY_HOME),$(HOME)/.agentcy)
-# The project folder whose chats join each other. Pass it as WORKSPACE=/path/to/project.
+# The folder to start `ui`, `http` and `desktop-entry` in, optional except for desktop-entry.
+# Pass it as WORKSPACE=/path/to/project. agentcy has no folder flag: it uses the folder it
+# starts in, so these targets only change into WORKSPACE first.
 WORKSPACE ?=
 WORKSPACE_PATH = $(abspath $(WORKSPACE))
 # The local port of the HTTP bridge and the host name of the tunnel that forwards to it.
@@ -28,7 +30,7 @@ PUBLIC_HOST ?=
 
 .DEFAULT_GOAL := help
 .PHONY: help setup setup-release agentcy tui build stop-core release-files checksums release mcpb icon \
-	register-claude register-codex ui desktop-entry http check-workspace check-bridge
+	register-claude register-codex register-cursor ui desktop-entry http check-workspace check-bridge
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
@@ -37,7 +39,7 @@ help: ## Show the targets
 # without this an old core would keep serving the new shims after an upgrade.
 setup: agentcy tui ## Install agentcy and the terminal UI into bin/, then stop a running core
 	@$(MAKE) --no-print-directory stop-core
-	@echo "Done. Next: make register-claude WORKSPACE=/path/to/project"
+	@echo "Done. Next: make register-claude"
 
 setup-release: ## Download agentcy and the terminal UI from the release into bin/, even with Go, then stop a running core
 	@mkdir -p "$(CURDIR)/bin"
@@ -45,7 +47,7 @@ setup-release: ## Download agentcy and the terminal UI from the release into bin
 	@sh scripts/install-release.sh "$(RELEASE_URL)" "agentcy-$(HOST_PLATFORM)" "$(BRIDGE)"
 	@sh scripts/install-release.sh "$(RELEASE_URL)" "agentcy-tui-$(HOST_PLATFORM)" "$(TUI_BINARY)"
 	@$(MAKE) --no-print-directory stop-core
-	@echo "Done. Next: make register-claude WORKSPACE=/path/to/project"
+	@echo "Done. Next: make register-claude"
 
 agentcy: ## Install bin/agentcy: built with Go, else downloaded from the release
 	@if command -v go >/dev/null; then \
@@ -128,22 +130,25 @@ check-workspace:
 check-bridge:
 	@test -x "$(BRIDGE)" || { echo "$(BRIDGE) is missing. Run make setup first."; exit 1; }
 
-register-claude: check-workspace check-bridge ## Register the server in Claude Code for all projects
-	claude mcp add --scope user agentcy -- "$(BRIDGE)" --workspace "$(WORKSPACE_PATH)"
+register-claude: check-bridge ## Register the server in Claude Code for all projects
+	claude mcp add --scope user agentcy -- "$(BRIDGE)"
 
-register-codex: check-workspace check-bridge ## Register the server in Codex
-	codex mcp add agentcy -- "$(BRIDGE)" --workspace "$(WORKSPACE_PATH)"
+register-codex: check-bridge ## Register the server in Codex
+	codex mcp add agentcy -- "$(BRIDGE)"
 
-ui: check-bridge ## Open the terminal UI for WORKSPACE (default: the current folder)
-	"$(BRIDGE)" ui $(if $(WORKSPACE),--workspace "$(WORKSPACE_PATH)")
+register-cursor: check-bridge ## Register the server and usage hook in Cursor (WORKSPACE defaults to this folder)
+	$(if $(WORKSPACE),cd "$(WORKSPACE_PATH)" && )"$(BRIDGE)" register-cursor
+
+ui: check-bridge ## Open the terminal UI in WORKSPACE (default: the current folder)
+	$(if $(WORKSPACE),cd "$(WORKSPACE_PATH)" && )"$(BRIDGE)" ui
 
 desktop-entry: check-workspace check-bridge ## Add a launcher for the terminal UI of WORKSPACE and pin it to the GNOME dock (Linux)
 	@test "$$(uname -s)" = Linux || { echo "desktop-entry supports only Linux"; exit 1; }
 	@sh scripts/install-desktop-entry.sh "$(BRIDGE)" "$(CURDIR)/packaging/icon.svg" "$(WORKSPACE_PATH)" \
 		"$(CURDIR)/packaging/linux/agentcy-window.py"
 
-http: check-workspace check-bridge ## Serve WORKSPACE over HTTP for a remote chat (PUBLIC_HOST=tunnel host, HTTP_PORT=8765)
-	"$(BRIDGE)" --workspace "$(WORKSPACE_PATH)" --http "$(HTTP_PORT)" \
+http: check-bridge ## Serve over HTTP for a remote chat (WORKSPACE=project folder, default: the current folder; PUBLIC_HOST=tunnel host, HTTP_PORT=8765)
+	$(if $(WORKSPACE),cd "$(WORKSPACE_PATH)" && )"$(BRIDGE)" --http "$(HTTP_PORT)" \
 		$(if $(PUBLIC_HOST),--http-public-host "$(PUBLIC_HOST)")
 
 .PHONY: bench

@@ -120,6 +120,7 @@
   "result": {
     "conversation": "<room-1>",
     "title": "Review retries",
+    "directory": "<checkout>",
     "brief": "Review retries\nDetails follow",
     "created": "<now>",
     "archived": false,
@@ -195,6 +196,7 @@
       {
         "conversation": "<room-1>",
         "title": "Review retries",
+        "directory": "<checkout>",
         "open": true,
         "created": "<now>",
         "members": 3,
@@ -207,13 +209,13 @@
 == 11. show an unknown conversation
 -> {"action": "operator_show", "conversation": "<room-2>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 12. post to an unknown conversation
 -> {"action": "operator_post", "body": "Hi", "conversation": "<room-2>", "directory": "<checkout>", "key": "<operator-key>", "submission_id": "x", "version": 1}
 <- {
-  "error": "Unknown conversation in this workspace"
+  "error": "Unknown conversation"
 }
 
 == 13. operator create without invitees or open invite

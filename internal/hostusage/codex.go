@@ -17,7 +17,8 @@ type codexReader struct {
 	pattern string
 }
 
-// codexLine is the part of a rollout line that carries the token usage.
+// codexLine is the part of a token_count line that carries the running token total, the
+// context size, and the account's rate-limit windows.
 type codexLine struct {
 	Payload struct {
 		Type string `json:"type"`
@@ -27,7 +28,18 @@ type codexLine struct {
 			// ModelContextWindow is the window size in tokens.
 			ModelContextWindow int64 `json:"model_context_window"`
 		} `json:"info"`
+		RateLimits *struct {
+			Primary   *codexWindow `json:"primary"`
+			Secondary *codexWindow `json:"secondary"`
+		} `json:"rate_limits"`
 	} `json:"payload"`
+}
+
+// codexWindow is one rate-limit window. ResetsAt is in Unix seconds.
+type codexWindow struct {
+	UsedPercent   float64 `json:"used_percent"`
+	WindowMinutes int64   `json:"window_minutes"`
+	ResetsAt      int64   `json:"resets_at"`
 }
 
 // codexTotal is the cumulative usage of a session. Input includes the cached counts.
@@ -63,47 +75,70 @@ func (reader *codexReader) SessionKey() string {
 }
 
 // Read returns the last running total of the rollout file, with the cached counts taken
-// out of the input count. The context size is the input of the latest request.
-func (reader *codexReader) Read() (Counters, error) {
+// out of the input count, the context size of the latest request, and the last
+// rate-limit windows.
+func (reader *codexReader) Read() (Reading, error) {
 	path, err := findSessionFile(reader.pattern)
 	if err != nil {
-		return Counters{}, err
+		return Reading{}, err
 	}
 	var last codexSnapshot
+	var limits Limits
 	err = eachLine(path, func(line []byte) {
-		if snapshot, found := codexSnapshotOf(line); found {
-			last = snapshot
+		parsed, found := parseTokenCount(line)
+		if !found {
+			return
+		}
+		if info := parsed.Payload.Info; info != nil && info.Total != nil {
+			last = codexSnapshot{Total: *info.Total, ContextWindow: info.ModelContextWindow}
+			if info.Last != nil {
+				last.ContextTokens = info.Last.Input
+			}
+		}
+		if rateLimits := parsed.Payload.RateLimits; rateLimits != nil {
+			limits = codexLimits(rateLimits.Primary, rateLimits.Secondary)
 		}
 	})
 	if err != nil {
-		return Counters{}, err
+		return Reading{}, err
 	}
-	return Counters{
+	counters := Counters{
 		Input:         last.Total.Input - last.Total.Cached - last.Total.CacheWrite,
 		Output:        last.Total.Output,
 		CacheRead:     last.Total.Cached,
 		CacheCreation: last.Total.CacheWrite,
 		ContextTokens: last.ContextTokens,
 		ContextWindow: last.ContextWindow,
-	}.clamped(), nil
+	}
+	return Reading{Counters: counters.clamped(), Limits: limits}, nil
 }
 
-// codexSnapshotOf returns the usage state of a token_count line.
-func codexSnapshotOf(line []byte) (codexSnapshot, bool) {
-	if !bytes.Contains(line, []byte(`"token_count"`)) {
-		return codexSnapshot{}, false
-	}
+// parseTokenCount returns the parsed form of a token_count line.
+func parseTokenCount(line []byte) (codexLine, bool) {
 	var parsed codexLine
+	if !bytes.Contains(line, []byte(`"token_count"`)) {
+		return parsed, false
+	}
 	if err := json.Unmarshal(line, &parsed); err != nil {
-		return codexSnapshot{}, false
+		return parsed, false
 	}
-	info := parsed.Payload.Info
-	if parsed.Payload.Type != "token_count" || info == nil || info.Total == nil {
-		return codexSnapshot{}, false
+	return parsed, parsed.Payload.Type == "token_count"
+}
+
+// codexLimits sorts the windows of a token_count line by their length. Codex names them
+// primary and secondary, and either can be the weekly one.
+func codexLimits(windows ...*codexWindow) Limits {
+	var limits Limits
+	for _, window := range windows {
+		if window == nil {
+			continue
+		}
+		switch window.WindowMinutes {
+		case fiveHourWindowMinutes:
+			limits.FiveHour = newWindow(window.UsedPercent, window.ResetsAt)
+		case weeklyWindowMinutes:
+			limits.Weekly = newWindow(window.UsedPercent, window.ResetsAt)
+		}
 	}
-	snapshot := codexSnapshot{Total: *info.Total, ContextWindow: info.ModelContextWindow}
-	if info.Last != nil {
-		snapshot.ContextTokens = info.Last.Input
-	}
-	return snapshot, true
+	return limits
 }

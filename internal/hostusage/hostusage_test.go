@@ -2,6 +2,8 @@ package hostusage
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -22,13 +24,16 @@ func TestClaudeReaderSumsOwnResponsesOnce(t *testing.T) {
 	if !found {
 		t.Fatal("the Claude session was not detected")
 	}
-	counters, err := reader.Read()
+	reading, err := reader.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Counters{Input: 10, Output: 11, CacheRead: 300, CacheCreation: 60, ContextTokens: 15}
-	if counters != want {
-		t.Fatalf("got %+v, want %+v", counters, want)
+	if reading.Counters != want {
+		t.Fatalf("got %+v, want %+v", reading.Counters, want)
+	}
+	if reading.Limits != (Limits{}) {
+		t.Fatalf("got windows %+v without a status line file", reading.Limits)
 	}
 }
 
@@ -38,13 +43,20 @@ func TestCodexReaderTakesTheLastTotal(t *testing.T) {
 	if !found {
 		t.Fatal("the Codex session was not detected")
 	}
-	counters, err := reader.Read()
+	reading, err := reader.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Counters{Input: 47337 - 38656 - 100, Output: 10, CacheRead: 38656, CacheCreation: 100}
-	if counters != want {
-		t.Fatalf("got %+v, want %+v", counters, want)
+	if reading.Counters != want {
+		t.Fatalf("got %+v, want %+v", reading.Counters, want)
+	}
+	wantLimits := Limits{
+		FiveHour: Window{Known: true, UsedPercent: 83, ResetsAt: 1796800000},
+		Weekly:   Window{Known: true, UsedPercent: 21, ResetsAt: 1796888422},
+	}
+	if reading.Limits != wantLimits {
+		t.Fatalf("got windows %+v, want %+v", reading.Limits, wantLimits)
 	}
 }
 
@@ -112,10 +124,11 @@ func TestCountersAreClamped(t *testing.T) {
 // compaction, and subagent, forked and resumed lines do not change it.
 func TestClaudeContextTokensFollowTheLatestOwnResponse(t *testing.T) {
 	reader, _ := Detect(claudeEnviron("aaaaaaaa-1111-2222-3333-444444444444"), nil)
-	counters, err := reader.Read()
+	reading, err := reader.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
+	counters := reading.Counters
 	if counters.ContextTokens != 3+0+40 || counters.ContextWindow != 0 {
 		t.Fatalf("got context %d window %d, want 43 and 0", counters.ContextTokens, counters.ContextWindow)
 	}
@@ -128,10 +141,11 @@ func TestClaudeContextTokensFollowTheLatestOwnResponse(t *testing.T) {
 // A session with only subagent lines reports no context size.
 func TestClaudeContextTokensSkipSidechainLines(t *testing.T) {
 	reader, _ := Detect(claudeEnviron("bbbbbbbb-1111-2222-3333-444444444444"), nil)
-	counters, err := reader.Read()
+	reading, err := reader.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
+	counters := reading.Counters
 	if counters.ContextTokens != 0 || counters.Input != 9 {
 		t.Fatalf("got %+v, want no context and input 9", counters)
 	}
@@ -140,10 +154,11 @@ func TestClaudeContextTokensSkipSidechainLines(t *testing.T) {
 // The Codex context size is the input of the latest request, and the window comes from the file.
 func TestCodexReaderReadsContextAndWindow(t *testing.T) {
 	reader, _ := Detect([]string{"CODEX_HOME=testdata/codex"}, map[string]any{"sessionId": "cccccccc-1111-2222-3333-444444444444"})
-	counters, err := reader.Read()
+	reading, err := reader.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
+	counters := reading.Counters
 	if counters.ContextTokens != 120 || counters.ContextWindow != 258400 {
 		t.Fatalf("got context %d window %d, want 120 and 258400", counters.ContextTokens, counters.ContextWindow)
 	}
@@ -155,10 +170,11 @@ func TestCodexReaderReadsContextAndWindow(t *testing.T) {
 // A Codex file without the new fields reports no context size and no window.
 func TestCodexReaderWithoutContextFields(t *testing.T) {
 	reader, _ := Detect([]string{"CODEX_HOME=testdata/codex"}, map[string]any{"sessionId": fixtureSession})
-	counters, err := reader.Read()
+	reading, err := reader.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
+	counters := reading.Counters
 	if counters.ContextTokens != 0 || counters.ContextWindow != 0 {
 		t.Fatalf("got %+v, want no context", counters)
 	}
@@ -172,5 +188,50 @@ func TestContextFieldsAreClamped(t *testing.T) {
 	}
 	if (Counters{Input: 1}).IsZero() || !(Counters{}).IsZero() {
 		t.Fatal("IsZero is wrong")
+	}
+}
+
+// The Claude reader takes the windows from the status line file, bounded to the report
+// range, and ignores a file it cannot parse.
+func TestClaudeReaderReadsTheStatusLineWindows(t *testing.T) {
+	directory := t.TempDir()
+	project := filepath.Join(directory, "projects", "-work")
+	limits := filepath.Join(directory, ClaudeLimitsDirectory)
+	for _, path := range []string{project, limits} {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	session, err := os.ReadFile(filepath.Join("testdata", "claude", "projects", "-work", fixtureSession+".jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(project, fixtureSession+".jsonl"), string(session))
+	limitsFile := filepath.Join(limits, fixtureSession+".json")
+	writeFile(t, limitsFile, `{"five_hour":{"used_percentage":79.6,"resets_at":1796800000},"seven_day":{"used_percentage":140,"resets_at":-5}}`)
+	reader, _ := Detect([]string{"CLAUDE_CONFIG_DIR=" + directory, "CLAUDE_CODE_SESSION_ID=" + fixtureSession}, nil)
+
+	reading, err := reader.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Limits{
+		FiveHour: Window{Known: true, UsedPercent: 80, ResetsAt: 1796800000},
+		Weekly:   Window{Known: true, UsedPercent: 100, ResetsAt: 0},
+	}
+	if reading.Limits != want {
+		t.Fatalf("got windows %+v, want %+v", reading.Limits, want)
+	}
+
+	writeFile(t, limitsFile, `{"five_hour":`)
+	if reading, err := reader.Read(); err != nil || reading.Limits != (Limits{}) || reading.Counters.IsZero() {
+		t.Fatalf("a partial file gave %+v, %v", reading, err)
+	}
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

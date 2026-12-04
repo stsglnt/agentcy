@@ -53,6 +53,7 @@
       {
         "conversation": "<room-1>",
         "title": "Git workspace",
+        "directory": "<repository-parent>/main",
         "open": true,
         "created": "<now>",
         "members": 2,
@@ -70,6 +71,7 @@
       {
         "conversation": "<room-1>",
         "title": "Git workspace",
+        "directory": "<repository-parent>/main",
         "open": true,
         "created": "<now>",
         "members": 2,
@@ -79,14 +81,8 @@
   }
 }
 
-== 5. a key of the checkout path is another workspace
+== 5. the worker joins with the key of the checkout path
 -> {"action": "join", "code": "<code-2>", "workspace": "<workspace-2>"}
-<- {
-  "error": "Join code does not match this workspace. Set both clients to the same --workspace and reconnect."
-}
-
-== 6. the worker joins with the right key
--> {"action": "join", "code": "<code-2>", "workspace": "<workspace-1>"}
 <- {
   "result": {
     "conversation": "<room-1>",
