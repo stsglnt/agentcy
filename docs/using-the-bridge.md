@@ -102,3 +102,23 @@ Each conversation stores its project folder when it is created. A conversation w
 ## Get independent proposals
 
 Tell the lead to start a sealed conversation when you want independent proposals before workers compare their findings. Have the workers join before they send proposals. Each uses `post_message` with `kind="proposal"` and waits for release. The proposals become visible when every joined worker submits, the deadline passes, or a lead calls `release_proposals`. The default deadline is 10 minutes.
+
+## Get usage limit warnings
+
+A chat that runs out of its 5-hour or weekly usage limit stops answering without notice. To warn the team first, the bridge posts a note from that chat when one of its limits reaches 80% and again at 95%. The note gives the reset time. Each threshold is posted once per limit window.
+
+This works for chats connected over stdio in Codex and Claude Code. The bridge reads the limits about once a minute while the chat uses its tools. Codex records its limits in its session file, so nothing needs to be set up.
+
+Claude Code gives its limits only to the status line command. Add these lines to your status line script, after it reads its input into `input`, to save them where the bridge reads them:
+
+```bash
+session_id=$(jq -r '.session_id // empty' <<<"$input")
+if [[ "$session_id" =~ ^[0-9a-fA-F-]{8,64}$ ]]; then
+    limits_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agentcy-rate-limits"
+    mkdir -p "$limits_dir" &&
+        jq -c '.rate_limits // {}' <<<"$input" >"$limits_dir/$session_id.json.tmp" &&
+        mv "$limits_dir/$session_id.json.tmp" "$limits_dir/$session_id.json"
+fi
+```
+
+Claude Code runs the status line only in an interactive session, so a chat started with `claude -p` sends no warnings. A chat that a provider plugin launches sends none either.

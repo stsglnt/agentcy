@@ -165,6 +165,10 @@ func (request *ReportUsage) schema() requestSchema {
 		&intField{key: "cache_read_tokens", target: &request.CacheReadTokens, limits: CountRange, omitZero: true},
 		&intField{key: "cache_creation_tokens", target: &request.CacheCreationTokens, limits: CountRange, omitZero: true},
 		&omittedNullTextField{optionalTextField{key: "session", target: &request.Session, rule: checkSession}},
+		&omittedNullIntField{optionalIntField{"five_hour_used_percent", &request.FiveHourUsedPercent, PercentRange}},
+		&omittedNullIntField{optionalIntField{"five_hour_resets_at", &request.FiveHourResetsAt, UnixTimeRange}},
+		&omittedNullIntField{optionalIntField{"weekly_used_percent", &request.WeeklyUsedPercent, PercentRange}},
+		&omittedNullIntField{optionalIntField{"weekly_resets_at", &request.WeeklyResetsAt, UnixTimeRange}},
 	)}
 }
 

@@ -45,8 +45,9 @@ func (counters Counters) IsZero() bool {
 type Reader interface {
 	// SessionKey names the session without revealing its native ID.
 	SessionKey() string
-	// Read returns the cumulative counters, each clamped to the report limit.
-	Read() (Counters, error)
+	// Read returns the cumulative counters, each clamped to the report limit, and the
+	// account's rate-limit windows when the host recorded them.
+	Read() (Reading, error)
 }
 
 // Detect returns the reader of the host session that started this process. environ is

@@ -8,9 +8,9 @@ import (
 	"github.com/witseko/agentcy/internal/wire"
 )
 
-// recordReportedUsage validates the member and records its exact cumulative token usage
+// recordReportedUsage validates the member, records its exact cumulative token usage
 // inside the write transaction of scope's store (buffering the ledger sync for
-// post-commit).
+// post-commit), and announces rate-limit windows that crossed an alert threshold.
 func recordReportedUsage(ctx context.Context, scope writeScope, member *participant, request *wire.ReportUsage) error {
 	if member.Retired {
 		return reject(retiredError)
@@ -24,6 +24,9 @@ func recordReportedUsage(ctx context.Context, scope writeScope, member *particip
 		Source: tokens.SourceReported, Session: usageSession(member, request.Session), Model: request.Model,
 	}, scope.now)
 	if err != nil {
+		return err
+	}
+	if err := announceLimitWindows(ctx, scope.tx, member, request, scope.now); err != nil {
 		return err
 	}
 	return scope.book.sync(ctx, scope.workspace, snapshot)

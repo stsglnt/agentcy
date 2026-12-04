@@ -195,7 +195,9 @@ type OpenInvite struct {
 
 // ReportUsage reports exact cumulative token usage for the authenticated participant.
 // InputTokens is uncached input. Session is an opaque name for the agent's current
-// session, nil when the agent sends none.
+// session, nil when the agent sends none. The limit fields describe the host account's
+// 5-hour and weekly rate-limit windows: the percent used and the reset time in Unix
+// seconds, each nil when the host did not record it.
 type ReportUsage struct {
 	Workspace           string
 	Token               string
@@ -205,6 +207,10 @@ type ReportUsage struct {
 	CacheCreationTokens int64
 	Model               *string
 	Session             *string
+	FiveHourUsedPercent *int64
+	FiveHourResetsAt    *int64
+	WeeklyUsedPercent   *int64
+	WeeklyResetsAt      *int64
 }
 
 // ListClosed lists the closed conversations of the caller's store, or of every store when

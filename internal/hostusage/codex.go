@@ -17,14 +17,26 @@ type codexReader struct {
 	pattern string
 }
 
-// codexLine is the part of a rollout line that carries the running token total.
+// codexLine is the part of a token_count line that carries the running token total and
+// the account's rate-limit windows.
 type codexLine struct {
 	Payload struct {
 		Type string `json:"type"`
 		Info *struct {
 			Total *codexTotal `json:"total_token_usage"`
 		} `json:"info"`
+		RateLimits *struct {
+			Primary   *codexWindow `json:"primary"`
+			Secondary *codexWindow `json:"secondary"`
+		} `json:"rate_limits"`
 	} `json:"payload"`
+}
+
+// codexWindow is one rate-limit window. ResetsAt is in Unix seconds.
+type codexWindow struct {
+	UsedPercent   float64 `json:"used_percent"`
+	WindowMinutes int64   `json:"window_minutes"`
+	ResetsAt      int64   `json:"resets_at"`
 }
 
 // codexTotal is the cumulative usage of a session. Input includes the cached counts.
@@ -52,41 +64,64 @@ func (reader *codexReader) SessionKey() string {
 }
 
 // Read returns the last running total of the rollout file, with the cached counts taken
-// out of the input count.
-func (reader *codexReader) Read() (Counters, error) {
+// out of the input count, and the last rate-limit windows.
+func (reader *codexReader) Read() (Reading, error) {
 	path, err := findSessionFile(reader.pattern)
 	if err != nil {
-		return Counters{}, err
+		return Reading{}, err
 	}
 	var last codexTotal
+	var limits Limits
 	err = eachLine(path, func(line []byte) {
-		if total, found := codexTotalOf(line); found {
-			last = total
+		parsed, found := parseTokenCount(line)
+		if !found {
+			return
+		}
+		if info := parsed.Payload.Info; info != nil && info.Total != nil {
+			last = *info.Total
+		}
+		if rateLimits := parsed.Payload.RateLimits; rateLimits != nil {
+			limits = codexLimits(rateLimits.Primary, rateLimits.Secondary)
 		}
 	})
 	if err != nil {
-		return Counters{}, err
+		return Reading{}, err
 	}
-	return Counters{
+	counters := Counters{
 		Input:         last.Input - last.Cached - last.CacheWrite,
 		Output:        last.Output,
 		CacheRead:     last.Cached,
 		CacheCreation: last.CacheWrite,
-	}.clamped(), nil
+	}
+	return Reading{Counters: counters.clamped(), Limits: limits}, nil
 }
 
-// codexTotalOf returns the running total of a token_count line.
-func codexTotalOf(line []byte) (codexTotal, bool) {
-	if !bytes.Contains(line, []byte(`"token_count"`)) {
-		return codexTotal{}, false
-	}
+// parseTokenCount returns the parsed form of a token_count line.
+func parseTokenCount(line []byte) (codexLine, bool) {
 	var parsed codexLine
+	if !bytes.Contains(line, []byte(`"token_count"`)) {
+		return parsed, false
+	}
 	if err := json.Unmarshal(line, &parsed); err != nil {
-		return codexTotal{}, false
+		return parsed, false
 	}
-	info := parsed.Payload.Info
-	if parsed.Payload.Type != "token_count" || info == nil || info.Total == nil {
-		return codexTotal{}, false
+	return parsed, parsed.Payload.Type == "token_count"
+}
+
+// codexLimits sorts the windows of a token_count line by their length. Codex names them
+// primary and secondary, and either can be the weekly one.
+func codexLimits(windows ...*codexWindow) Limits {
+	var limits Limits
+	for _, window := range windows {
+		if window == nil {
+			continue
+		}
+		switch window.WindowMinutes {
+		case fiveHourWindowMinutes:
+			limits.FiveHour = newWindow(window.UsedPercent, window.ResetsAt)
+		case weeklyWindowMinutes:
+			limits.Weekly = newWindow(window.UsedPercent, window.ResetsAt)
+		}
 	}
-	return *info.Total, true
+	return limits
 }

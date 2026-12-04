@@ -11,6 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/witseko/agentcy/internal/hostusage"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -197,5 +198,40 @@ func TestUsageCaptureReadsTheCodexSessionFromTheCallMeta(t *testing.T) {
 	report := core.requests[0].(*wire.ReportUsage)
 	if report.InputTokens != 40 || report.CacheReadTokens != 60 || report.OutputTokens != 9 || !strings.HasPrefix(*report.Session, "codex-") {
 		t.Errorf("the Codex report is wrong: %+v", report)
+	}
+}
+
+// A capture sends the windows that the status line recorded, and sends again when only
+// the windows changed.
+func TestUsageCaptureReportsTheRateLimitWindows(t *testing.T) {
+	harness := newCaptureHarness(t)
+	harness.respond("msg_a", 7)
+	limits := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(harness.file))), hostusage.ClaudeLimitsDirectory)
+	if err := os.MkdirAll(limits, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	limitsFile := filepath.Join(limits, captureSession+".json")
+	writeLimits := func(percent int) {
+		content := fmt.Sprintf(`{"five_hour":{"used_percentage":%d,"resets_at":1800003600},"seven_day":{"used_percentage":40}}`, percent)
+		if err := os.WriteFile(limitsFile, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeLimits(70)
+	harness.capture.touch(nil, captureToken)
+	writeLimits(85)
+	harness.now = harness.now.Add(usageCaptureInterval)
+	harness.capture.touch(nil, captureToken)
+
+	reports := harness.reports()
+	if len(reports) != 2 {
+		t.Fatalf("the core received %d reports, want 2", len(reports))
+	}
+	last := reports[1]
+	if last.FiveHourUsedPercent == nil || *last.FiveHourUsedPercent != 85 || last.FiveHourResetsAt == nil || *last.FiveHourResetsAt != 1800003600 {
+		t.Errorf("the 5h window is wrong: %v %v", last.FiveHourUsedPercent, last.FiveHourResetsAt)
+	}
+	if last.WeeklyUsedPercent == nil || *last.WeeklyUsedPercent != 40 || last.WeeklyResetsAt != nil {
+		t.Errorf("the weekly window is wrong: %v %v", last.WeeklyUsedPercent, last.WeeklyResetsAt)
 	}
 }
