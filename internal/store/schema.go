@@ -9,14 +9,15 @@ import (
 
 // SchemaVersion is the current workspace store version. Version 19 stores live in
 // StoresDirectory, where no older store exists, so the migrations start at version 19.
-const SchemaVersion = 21
+const SchemaVersion = 22
 
-// The first schema in StoresDirectory, the first schema with context fill, and the first
-// schema with checkpoints.
+// The first schema in StoresDirectory, the first schema with context fill, the first
+// schema with checkpoints, and the first schema with concepts.
 const (
 	storesSchemaVersion     = 19
 	contextSchemaVersion    = 20
 	checkpointSchemaVersion = 21
+	conceptSchemaVersion    = 22
 )
 
 // LedgerSchemaVersion is the only token ledger version this package opens.
@@ -68,6 +69,11 @@ func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
 			return err
 		}
 	}
+	if current < conceptSchemaVersion {
+		if _, err := tx.ExecContext(ctx, version22Changes); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -83,3 +89,55 @@ ALTER TABLE participant ADD COLUMN context_updated INTEGER;`
 // checkpoint=true, NULL when it has none. A reinvite and a relaunch keep it, so the next
 // chat of the slot can continue from it.
 const version21Changes = `ALTER TABLE participant ADD COLUMN checkpoint INTEGER;`
+
+// Version 22 keeps the curated concepts of a conversation for its Open Knowledge Format
+// export. A concept is one document at a bundle path, unique per conversation. author and
+// author_model record the last writer and its model at write time, because a relaunch can
+// change participant.model. generated is the OKF generated.at time: it changes only when
+// the type, title, description or body changes, so a human verification stays current
+// across a tags, status or sources edit. tags is a JSON array of strings. A source cites
+// either a message or a file resource with an optional excerpt and commit, the evidence
+// shape of knowledge proposals. Verifications are append-only history; the consumer
+// decides which are current.
+const version22Changes = `CREATE TABLE concept (
+	id INTEGER NOT NULL,
+	room VARCHAR NOT NULL,
+	path VARCHAR NOT NULL,
+	type VARCHAR NOT NULL,
+	title VARCHAR NOT NULL,
+	description VARCHAR,
+	body VARCHAR NOT NULL,
+	tags VARCHAR,
+	status VARCHAR NOT NULL DEFAULT 'draft',
+	superseded_by INTEGER,
+	author INTEGER NOT NULL,
+	author_model VARCHAR,
+	generated INTEGER NOT NULL,
+	updated INTEGER NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE (room, path),
+	FOREIGN KEY(room) REFERENCES conversation (id),
+	FOREIGN KEY(author) REFERENCES participant (id),
+	FOREIGN KEY(superseded_by) REFERENCES concept (id),
+	CONSTRAINT concept_status CHECK (status IN ('draft', 'stable', 'deprecated'))
+);
+CREATE TABLE concept_source (
+	concept INTEGER NOT NULL,
+	source_id VARCHAR NOT NULL,
+	message INTEGER,
+	resource VARCHAR,
+	excerpt VARCHAR,
+	"commit" VARCHAR,
+	PRIMARY KEY (concept, source_id),
+	FOREIGN KEY(concept) REFERENCES concept (id),
+	FOREIGN KEY(message) REFERENCES message (id),
+	CONSTRAINT concept_source_target CHECK ((message IS NULL) != (resource IS NULL))
+);
+CREATE TABLE concept_verification (
+	concept INTEGER NOT NULL,
+	verifier INTEGER NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (concept, verifier, at),
+	FOREIGN KEY(concept) REFERENCES concept (id),
+	FOREIGN KEY(verifier) REFERENCES participant (id)
+);`

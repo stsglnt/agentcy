@@ -86,9 +86,9 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 // version19Fixture is the sqlite_master dump of a new version 19 workspace store.
 const version19Fixture = "workspace_v19_master.jsonl"
 
-// currentFixture is the sqlite_master dump of a new version 21 workspace store: the
+// currentFixture is the sqlite_master dump of a new version 22 workspace store: the
 // version 19 schema followed by the workspace migrations.
-const currentFixture = "workspace_v21_master.jsonl"
+const currentFixture = "workspace_v22_master.jsonl"
 
 // fixtureRows reads a checked-in sqlite_master dump: the ledger one the Python core wrote
 // at commit 17eb9ce, or one of the Go workspace schemas.
@@ -147,7 +147,7 @@ func compareRows(t *testing.T, got, want [][]any) {
 	}
 }
 
-// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 21
+// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 22
 // dump and checks that it lives in a private stores directory.
 func TestNewStoreMatchesCurrentSchema(t *testing.T) {
 	directory := newDataDir(t)
@@ -334,7 +334,7 @@ func TestFullTextTriggersFire(t *testing.T) {
 // newer store, and a newer ledger.
 func TestOtherVersionsAreRefused(t *testing.T) {
 	ctx := context.Background()
-	for _, version := range []int{14, 15, 16, 17, 18, 1, 22, -1} {
+	for _, version := range []int{14, 15, 16, 17, 18, 1, 23, -1} {
 		directory := newStoresDir(t)
 		path := storePathIn(directory)
 		if _, err := openRaw(t, path).Exec("PRAGMA user_version=" + strconv.Itoa(version)); err != nil {
@@ -717,5 +717,55 @@ func TestVersion20StoreAddsCheckpointColumn(t *testing.T) {
 	}
 	if got := columnValues(t, database, "SELECT context_tokens FROM participant ORDER BY id"); !reflect.DeepEqual(got, []any{nil, int64(500)}) {
 		t.Errorf("context_tokens = %v, want [<nil> 500]", got)
+	}
+}
+
+// TestVersion21StoreAddsConceptTables checks that the migration from version 21 creates
+// the concept tables, keeps the existing rows and the checkpoint, and that the new
+// constraints hold.
+func TestVersion21StoreAddsConceptTables(t *testing.T) {
+	directory := newStoresDir(t)
+	path := storePathIn(directory)
+	writeVersion19Store(t, path, 21, version20Changes, version21Changes, "UPDATE participant SET checkpoint = 7 WHERE id = 1")
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, "workspace_v21_master.jsonl"))
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
+	if version := userVersion(t, database); version != SchemaVersion {
+		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
+	}
+	if got := columnValues(t, database, "SELECT checkpoint FROM participant ORDER BY id"); !reflect.DeepEqual(got, []any{int64(7), nil}) {
+		t.Errorf("checkpoint = %v, want [7 <nil>]", got)
+	}
+	insertConcept := "INSERT INTO concept (room, path, type, title, body, status, author, generated, updated) VALUES ('r1', ?, 'Decision', 'Title', 'Body', ?, 1, 1, 1)"
+	if _, err := database.Exec(insertConcept, "decisions/one", "draft"); err != nil {
+		t.Fatalf("valid concept: %v", err)
+	}
+	refused := map[string]func() error{
+		"unknown status": func() error {
+			_, err := database.Exec(insertConcept, "decisions/two", "final")
+			return err
+		},
+		"duplicate path": func() error {
+			_, err := database.Exec(insertConcept, "decisions/one", "draft")
+			return err
+		},
+		"source without message or resource": func() error {
+			_, err := database.Exec("INSERT INTO concept_source (concept, source_id, message, resource) VALUES (1, 's1', NULL, NULL)")
+			return err
+		},
+	}
+	for name, insert := range refused {
+		if insert() == nil {
+			t.Errorf("%s: insert was accepted", name)
+		}
+	}
+	if _, err := database.Exec("INSERT INTO concept_source (concept, source_id, resource, excerpt) VALUES (1, 'retry-go', 'internal/worker/retry.go', 'retry')"); err != nil {
+		t.Errorf("file source: %v", err)
+	}
+	if _, err := database.Exec("INSERT INTO concept_verification (concept, verifier, at) VALUES (1, 2, 5)"); err != nil {
+		t.Errorf("verification: %v", err)
 	}
 }
