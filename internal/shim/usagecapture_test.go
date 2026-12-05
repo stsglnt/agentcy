@@ -52,7 +52,7 @@ func newCaptureHarness(t *testing.T) *captureHarness {
 // respond appends one model response with the given output tokens to the session file.
 func (harness *captureHarness) respond(messageID string, output int) {
 	harness.t.Helper()
-	line := fmt.Sprintf(`{"type":"assistant","sessionId":%q,"message":{"id":%q,"usage":{"input_tokens":3,`+
+	line := fmt.Sprintf(`{"type":"assistant","sessionId":%q,"message":{"id":%q,"model":"claude-opus-5-5","usage":{"input_tokens":3,`+
 		`"cache_creation_input_tokens":20,"cache_read_input_tokens":100,"output_tokens":%d}}}`+"\n",
 		captureSession, messageID, output)
 	file, err := os.OpenFile(harness.file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -96,6 +96,10 @@ func TestUsageCaptureReportsTheHostSession(t *testing.T) {
 	// The context fill is the input of the latest response; a Claude transcript states no window.
 	if report.ContextTokens != 123 || report.ContextWindow != 0 {
 		t.Errorf("the report has another context fill: %+v", report)
+	}
+	// The model comes from the session file, so a new chat on a seat names its own model.
+	if report.Model == nil || *report.Model != "claude-opus-5-5" {
+		t.Errorf("the report has another model: %v", report.Model)
 	}
 	if report.Session == nil || !strings.HasPrefix(*report.Session, "claude-") || strings.Contains(*report.Session, captureSession[:8]) {
 		t.Errorf("the report has no digest session name: %v", report.Session)

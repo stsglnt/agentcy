@@ -26,7 +26,8 @@ type SlotSnapshot struct {
 // ConversationTokens adds output and both cache counts. HasExact is true once any exact
 // usage arrived, even when the larger estimate is the effective count. ContextTokens is
 // the context fill at the latest report, nil when none was reported, and ContextWindow
-// the reported window size, 0 when unknown.
+// the reported window size, 0 when unknown. The totals cover every chat the slot held;
+// CurrentChat returns them for the slot's current chat only.
 type SlotUsage struct {
 	Slot                int64
 	Model               *string
@@ -43,6 +44,8 @@ type SlotUsage struct {
 	HasExact            bool
 	ContextTokens       *int64
 	ContextWindow       int64
+	// counts are the raw counters the totals come from, kept for CurrentChat.
+	counts usageCounts
 }
 
 // ExactUsage is cumulative usage of one provider session, reported by a participant or a
@@ -64,6 +67,8 @@ const defaultSession = "default"
 
 // usageCounts are a slot's estimated counters from participant_usage and its exact
 // counters summed over session_usage. The exact counters are null without sessions.
+// The previous counters are the part of each counter that earlier chats of the slot
+// spent, as ResetSeatUsage saved them at the latest reinvite.
 type usageCounts struct {
 	estimatedInput      int64
 	estimatedOutput     int64
@@ -72,6 +77,30 @@ type usageCounts struct {
 	reportedCacheRead   sql.NullInt64
 	reportedCacheCreate sql.NullInt64
 	reportedSource      sql.NullString
+	previous            previousCounts
+}
+
+// previousCounts are the counters of the earlier chats of a slot.
+type previousCounts struct {
+	estimatedInput  int64
+	estimatedOutput int64
+	input           int64
+	output          int64
+	cacheRead       int64
+	cacheCreation   int64
+}
+
+// currentChat returns the counts without the part that earlier chats spent.
+func (counts usageCounts) currentChat() usageCounts {
+	current := counts
+	current.estimatedInput -= counts.previous.estimatedInput
+	current.estimatedOutput -= counts.previous.estimatedOutput
+	current.reportedInput.Int64 -= counts.previous.input
+	current.reportedOutput.Int64 -= counts.previous.output
+	current.reportedCacheRead.Int64 -= counts.previous.cacheRead
+	current.reportedCacheCreate.Int64 -= counts.previous.cacheCreation
+	current.previous = previousCounts{}
+	return current
 }
 
 // effectiveCounts are the token counts a slot shows, with their source.
@@ -198,6 +227,26 @@ ON CONFLICT (slot, session) DO UPDATE SET
 	source = excluded.source,
 	updated = excluded.updated`
 
+// resetSeatUsage saves the slot's current counters as the counters of its earlier
+// chats. The estimated counters and session_usage rows stay, so the slot snapshot, the
+// ledger and the conversation total keep counting them.
+const resetSeatUsage = `
+UPDATE participant_usage SET
+	previous_estimated_input = estimated_input,
+	previous_estimated_output = estimated_output,
+	previous_input_tokens = coalesce((SELECT sum(input_tokens) FROM session_usage WHERE session_usage.slot = participant_usage.slot), 0),
+	previous_output_tokens = coalesce((SELECT sum(output_tokens) FROM session_usage WHERE session_usage.slot = participant_usage.slot), 0),
+	previous_cache_read_tokens = coalesce((SELECT sum(cache_read_tokens) FROM session_usage WHERE session_usage.slot = participant_usage.slot), 0),
+	previous_cache_creation_tokens = coalesce((SELECT sum(cache_creation_tokens) FROM session_usage WHERE session_usage.slot = participant_usage.slot), 0)
+WHERE participant_usage.slot = ?`
+
+// ResetSeatUsage starts the slot's per-seat usage from zero for a new chat on the seat.
+// The conversation total and the ledger still count what earlier chats spent.
+func ResetSeatUsage(ctx context.Context, tx *sql.Tx, slot int64) error {
+	_, err := tx.ExecContext(ctx, resetSeatUsage, slot)
+	return err
+}
+
 // RecordExact stores exact cumulative usage of one session of a slot and returns the
 // slot's snapshot. Sessions of a slot add up; within a session each count keeps its
 // largest reported value.
@@ -250,7 +299,10 @@ SELECT participant.id, participant.model, participant.token_budget, assignment.p
 	participant_usage.estimated_input, participant_usage.estimated_output,
 	participant_usage.source, reported.input_tokens, reported.output_tokens,
 	reported.cache_read_tokens, reported.cache_creation_tokens, reported.source,
-	participant.context_tokens, participant.context_window
+	participant.context_tokens, participant.context_window,
+	participant_usage.previous_estimated_input, participant_usage.previous_estimated_output,
+	participant_usage.previous_input_tokens, participant_usage.previous_output_tokens,
+	participant_usage.previous_cache_read_tokens, participant_usage.previous_cache_creation_tokens
 FROM participant
 LEFT OUTER JOIN participant_usage ON participant_usage.slot = participant.id
 LEFT OUTER JOIN assignment ON assignment.slot = participant.id` + slotSessionTotals + `
@@ -281,9 +333,11 @@ func scanSlotUsage(rows *sql.Rows) (SlotUsage, error) {
 	var model, plugin, source sql.NullString
 	var budget, estimatedInput, estimatedOutput, contextTokens, contextWindow sql.NullInt64
 	var counts usageCounts
+	var previous [6]sql.NullInt64
 	err := rows.Scan(&slot.Slot, &model, &budget, &plugin, &estimatedInput, &estimatedOutput, &source,
 		&counts.reportedInput, &counts.reportedOutput, &counts.reportedCacheRead,
-		&counts.reportedCacheCreate, &counts.reportedSource, &contextTokens, &contextWindow)
+		&counts.reportedCacheCreate, &counts.reportedSource, &contextTokens, &contextWindow,
+		&previous[0], &previous[1], &previous[2], &previous[3], &previous[4], &previous[5])
 	if err != nil {
 		return slot, err
 	}
@@ -306,6 +360,30 @@ func scanSlotUsage(rows *sql.Rows) (SlotUsage, error) {
 		return slot, nil
 	}
 	counts.estimatedInput, counts.estimatedOutput = estimatedInput.Int64, estimatedOutput.Int64
+	counts.previous = previousCounts{
+		estimatedInput: previous[0].Int64, estimatedOutput: previous[1].Int64,
+		input: previous[2].Int64, output: previous[3].Int64,
+		cacheRead: previous[4].Int64, cacheCreation: previous[5].Int64,
+	}
+	slot.counts = counts
+	setTotals(&slot, counts)
+	return slot, nil
+}
+
+// CurrentChat returns the slot's usage without what its earlier chats spent: the usage of
+// the chat that holds the seat now.
+func (slot SlotUsage) CurrentChat() SlotUsage {
+	if !slot.HasUsage {
+		return slot
+	}
+	current := slot
+	current.ActualTokens = nil
+	setTotals(&current, slot.counts.currentChat())
+	return current
+}
+
+// setTotals fills the token totals of a slot that has usage from its counters.
+func setTotals(slot *SlotUsage, counts usageCounts) {
 	effective := effectiveTotals(counts)
 	slot.InputTokens, slot.OutputTokens, slot.Source = effective.input, effective.output, effective.source
 	slot.CacheReadTokens, slot.CacheCreationTokens = effective.cacheRead, effective.cacheCreation
@@ -316,5 +394,4 @@ func scanSlotUsage(rows *sql.Rows) (SlotUsage, error) {
 		actual := slot.ConversationTokens
 		slot.ActualTokens = &actual
 	}
-	return slot, nil
 }

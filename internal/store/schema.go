@@ -9,17 +9,18 @@ import (
 
 // SchemaVersion is the current workspace store version. Version 19 stores live in
 // StoresDirectory, where no older store exists, so the migrations start at version 19.
-const SchemaVersion = 24
+const SchemaVersion = 25
 
 // The first schema in StoresDirectory, the first schema with context fill, the first
-// schema with checkpoints, the first schema with concepts, and the first schema with
-// concept reviews bound to revisions.
+// schema with checkpoints, the first schema with concepts, the first schema with concept
+// reviews bound to revisions, and the first schema with concept source fingerprints.
 const (
-	storesSchemaVersion         = 19
-	contextSchemaVersion        = 20
-	checkpointSchemaVersion     = 21
-	conceptSchemaVersion        = 22
-	reviewRevisionSchemaVersion = 23
+	storesSchemaVersion          = 19
+	contextSchemaVersion         = 20
+	checkpointSchemaVersion      = 21
+	conceptSchemaVersion         = 22
+	reviewRevisionSchemaVersion  = 23
+	conceptEvidenceSchemaVersion = 24
 )
 
 // LedgerSchemaVersion is the only token ledger version this package opens.
@@ -81,8 +82,13 @@ func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
 			return err
 		}
 	}
+	if current < conceptEvidenceSchemaVersion {
+		if _, err := tx.ExecContext(ctx, version24Changes); err != nil {
+			return err
+		}
+	}
 	if current < SchemaVersion {
-		_, err := tx.ExecContext(ctx, version24Changes)
+		_, err := tx.ExecContext(ctx, version25Changes)
 		return err
 	}
 	return nil
@@ -193,3 +199,13 @@ CREATE TRIGGER concept_fts_delete AFTER DELETE ON concept BEGIN
 	INSERT INTO concept_fts (concept_fts, rowid, title, description, tags, body) VALUES ('delete', old.id, old.title, old.description, old.tags, old.body);
 END;
 INSERT INTO concept_fts (concept_fts) VALUES ('rebuild');`
+
+// Version 25 keeps the token counts of the earlier chats of a seat. A reinvite copies the
+// slot's counters into these columns, so the seat shows only the usage of its current
+// chat, while the conversation total and the user-level ledger keep the full counts.
+const version25Changes = `ALTER TABLE participant_usage ADD COLUMN previous_estimated_input INTEGER DEFAULT 0 NOT NULL;
+ALTER TABLE participant_usage ADD COLUMN previous_estimated_output INTEGER DEFAULT 0 NOT NULL;
+ALTER TABLE participant_usage ADD COLUMN previous_input_tokens INTEGER DEFAULT 0 NOT NULL;
+ALTER TABLE participant_usage ADD COLUMN previous_output_tokens INTEGER DEFAULT 0 NOT NULL;
+ALTER TABLE participant_usage ADD COLUMN previous_cache_read_tokens INTEGER DEFAULT 0 NOT NULL;
+ALTER TABLE participant_usage ADD COLUMN previous_cache_creation_tokens INTEGER DEFAULT 0 NOT NULL;`

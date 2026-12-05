@@ -246,7 +246,7 @@ func enrichTokenStatus(ctx context.Context, tx *sql.Tx, book *usageBook, room st
 	balanceMembers := make([]tokens.BalanceMember, 0, len(members))
 	for _, member := range members {
 		if raw, found := bySlot[member.id]; found && member.role != roleHuman {
-			member.usage = tokens.BuildMemberUsage(raw, settings, spend)
+			member.usage = tokens.BuildMemberUsage(raw.CurrentChat(), settings, spend)
 			tracking = tracking || member.usage != nil
 		}
 		balanceMembers = append(balanceMembers, member.balanceMember())

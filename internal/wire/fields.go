@@ -247,6 +247,11 @@ func characters(count int) string {
 	return "characters"
 }
 
+// IsModelName reports whether text is a model name that report_usage accepts.
+func IsModelName(text string) bool {
+	return modelNamePattern.MatchString(text)
+}
+
 // CheckPattern applies one of the anchored field patterns.
 func CheckPattern(text string, pattern *regexp.Regexp, patternText string) *FieldError {
 	if pattern.MatchString(text) {
