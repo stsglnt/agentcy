@@ -22,6 +22,9 @@ var (
 	hexPattern        = regexp.MustCompile(`^[0-9a-f]+$`)
 	// dateTimePattern matches an RFC 3339 date-time in UTC, as exported bundles write it.
 	dateTimePattern = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\b`)
+	// roomTagPattern matches the last four hex digits of a conversation ID in square
+	// brackets, as session titles start.
+	roomTagPattern = regexp.MustCompile(`\[[0-9a-f]{4}\]`)
 	// datePattern matches a YYYY-MM-DD date, such as a log.md heading.
 	datePattern = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}\b`)
 	// exporterPattern matches the exporter's actor in a bundle, which holds the release
@@ -151,8 +154,8 @@ func (n *normalizer) date(day string) string {
 	return day
 }
 
-// text replaces literals, join codes, tokens, conversation and proposal IDs and workspace
-// keys inside one string, wherever they appear in it.
+// text replaces literals, join codes, tokens, conversation IDs and their title tags,
+// proposal IDs and workspace keys inside one string, wherever they appear in it.
 func (n *normalizer) text(text string) string {
 	for _, item := range n.literals {
 		text = strings.ReplaceAll(text, item.value, item.placeholder)
@@ -168,6 +171,9 @@ func (n *normalizer) text(text string) string {
 	text = exporterPattern.ReplaceAllString(text, "agentcy/<version>")
 	text = joinCodePattern.ReplaceAllStringFunc(text, func(code string) string {
 		return n.placeholder("code", code)
+	})
+	text = roomTagPattern.ReplaceAllStringFunc(text, func(tag string) string {
+		return "[" + n.placeholder("room-tag", tag[1:len(tag)-1]) + "]"
 	})
 	return urlSafeRunPattern.ReplaceAllStringFunc(text, n.classifyRun)
 }
