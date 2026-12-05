@@ -86,9 +86,9 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 // version19Fixture is the sqlite_master dump of a new version 19 workspace store.
 const version19Fixture = "workspace_v19_master.jsonl"
 
-// currentFixture is the sqlite_master dump of a new version 24 workspace store: the
+// currentFixture is the sqlite_master dump of a new version 25 workspace store: the
 // version 19 schema followed by the workspace migrations.
-const currentFixture = "workspace_v24_master.jsonl"
+const currentFixture = "workspace_v25_master.jsonl"
 
 // fixtureRows reads a checked-in sqlite_master dump: the ledger one the Python core wrote
 // at commit 17eb9ce, or one of the Go workspace schemas.
@@ -147,7 +147,7 @@ func compareRows(t *testing.T, got, want [][]any) {
 	}
 }
 
-// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 24
+// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 25
 // dump and checks that it lives in a private stores directory.
 func TestNewStoreMatchesCurrentSchema(t *testing.T) {
 	directory := newDataDir(t)

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"path/filepath"
+
+	"github.com/witseko/agentcy/internal/wire"
 )
 
 // codexSessionMeta is the "_meta" member in which Codex sends its session ID with every
@@ -75,8 +77,8 @@ func (reader *codexReader) SessionKey() string {
 }
 
 // Read returns the last running total of the rollout file, with the cached counts taken
-// out of the input count, the context size of the latest request, and the last
-// rate-limit windows.
+// out of the input count, the context size of the latest request, the last rate-limit
+// windows, and the model of the latest turn.
 func (reader *codexReader) Read() (Reading, error) {
 	path, err := findSessionFile(reader.pattern)
 	if err != nil {
@@ -84,7 +86,12 @@ func (reader *codexReader) Read() (Reading, error) {
 	}
 	var last codexSnapshot
 	var limits Limits
+	var model string
 	err = eachLine(path, func(line []byte) {
+		if turnModel, found := parseTurnModel(line); found {
+			model = turnModel
+			return
+		}
 		parsed, found := parseTokenCount(line)
 		if !found {
 			return
@@ -110,7 +117,27 @@ func (reader *codexReader) Read() (Reading, error) {
 		ContextTokens: last.ContextTokens,
 		ContextWindow: last.ContextWindow,
 	}
-	return Reading{Counters: counters.clamped(), Limits: limits}, nil
+	return Reading{Counters: counters.clamped(), Limits: limits, Model: model}, nil
+}
+
+// codexTurnContext is the part of a turn_context line that names the turn's model.
+type codexTurnContext struct {
+	Type    string `json:"type"`
+	Payload struct {
+		Model string `json:"model"`
+	} `json:"payload"`
+}
+
+// parseTurnModel returns the model of a turn_context line.
+func parseTurnModel(line []byte) (string, bool) {
+	if !bytes.Contains(line, []byte(`"turn_context"`)) {
+		return "", false
+	}
+	var parsed codexTurnContext
+	if err := json.Unmarshal(line, &parsed); err != nil || parsed.Type != "turn_context" {
+		return "", false
+	}
+	return parsed.Payload.Model, wire.IsModelName(parsed.Payload.Model)
 }
 
 // parseTokenCount returns the parsed form of a token_count line.
