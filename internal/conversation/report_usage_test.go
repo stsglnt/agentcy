@@ -79,6 +79,30 @@ func TestReportUsageAfterReinviteAddsToTheSlot(t *testing.T) {
 	}
 }
 
+// A reinvite starts the seat's usage from zero, while the conversation total keeps what
+// the earlier chat spent and adds what the new chat reports.
+func TestReinviteResetsSeatUsageButKeepsTheConversationTotal(t *testing.T) {
+	h := newCacheHarness(t, wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}}, "Worker")
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: h.tokens["Worker"], InputTokens: 100, OutputTokens: 50})
+	invited := h.member(&wire.Invite{Workspace: h.workspace, Token: h.tokens["Lead"], Name: "Worker", Reinvite: true})
+	status := h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens["Lead"]})
+	if tokens := field(status, "members", "Worker", "usage", "conversation_tokens").Compact(); tokens != "0" {
+		t.Fatalf("seat conversation_tokens after the reinvite = %s, want 0", tokens)
+	}
+	if total := field(status, "token_usage", "total_tokens").Compact(); total != "150" {
+		t.Fatalf("conversation total_tokens after the reinvite = %s, want 150", total)
+	}
+	joined := h.member(&wire.Join{Workspace: h.workspace, Code: text(invited, "code")})
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: text(joined, "token"), InputTokens: 7, OutputTokens: 3})
+	status = h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens["Lead"]})
+	if tokens := field(status, "members", "Worker", "usage", "conversation_tokens").Compact(); tokens != "10" {
+		t.Fatalf("seat conversation_tokens after the new report = %s, want 10", tokens)
+	}
+	if total := field(status, "token_usage", "total_tokens").Compact(); total != "160" {
+		t.Fatalf("conversation total_tokens after the new report = %s, want 160", total)
+	}
+}
+
 // A caller-supplied session is stored under the "agent:" prefix, apart from join keys.
 func TestReportUsageStoresASuppliedSessionUnderTheAgentPrefix(t *testing.T) {
 	h := newCacheHarness(t, wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}}, "Worker")

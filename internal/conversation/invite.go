@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/witseko/agentcy/internal/tokens"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -209,6 +210,10 @@ func storeInvitation(ctx context.Context, scope writeScope, actor *participant, 
 	}
 	query += " WHERE participant.id = ?"
 	if _, err := scope.tx.ExecContext(ctx, query, append(arguments, slot.id)...); err != nil {
+		return 0, "", "", err
+	}
+	// A new code always means a new chat on the seat, so the seat's usage starts from zero.
+	if err := tokens.ResetSeatUsage(ctx, scope.tx, slot.id); err != nil {
 		return 0, "", "", err
 	}
 	event := "Reissued the invitation for " + wanted.label + " as " + roleLabel(wanted.role) + "."
