@@ -395,3 +395,21 @@ func TestDirectoryDecodesFromAStringANullOrNothing(t *testing.T) {
 		t.Errorf("missing directory decodes as %q, want no folder", list.Conversations[0].Directory)
 	}
 }
+
+func TestStoresSendsOnlyTheEnvelopeAndReadsNullFolders(t *testing.T) {
+	core := startFakeCore(t, func(map[string]any) string {
+		return `{"result": {"stores": [{"key": "a", "directory": "/work", "conversations": 2, "last_activity": 5},` +
+			` {"key": "b", "directory": null, "conversations": 0, "last_activity": null}]}}`
+	})
+	client := NewClient(core.home)
+
+	listed, err := client.Stores()
+
+	if err != nil || len(listed.Stores) != 2 || listed.Stores[0].Directory != "/work" || listed.Stores[1].Directory != "" {
+		t.Fatalf("Stores() = %+v, %v", listed, err)
+	}
+	want := map[string]any{"version": 1.0, "key": "first-key", "action": "operator_stores"}
+	if got := core.recorded(); len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Fatalf("requests = %v, want [%v]", got, want)
+	}
+}

@@ -1,41 +1,52 @@
 package main
 
-// This file draws the workplace list: one entry per store of the core, so the human can open
+// This file draws the workplace screen: one entry per store of the core, so the human can open
 // the UI from any folder, see every project folder with chats, and switch to one of them.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
-// workplaceEntrySize is the rows one workplace takes in the sidebar: name, chat count and
-// activity, folder, and a blank separator.
-const workplaceEntrySize = 4
+const (
+	// workplaceHeaderRows are the title, hint and rule rows above the workplaces.
+	workplaceHeaderRows = 3
+	// workplaceRows are the name, detail and folder rows of a workplace and the gap after it.
+	workplaceRows = 4
+	// oldCoreWorkplaces tells the human that the running core cannot list its stores.
+	oldCoreWorkplaces = "The running core is too old to list workplaces. Stop it with c and run agentcy ui again."
+)
 
-// workplacesState holds the workplace list that replaces the chat list on the home screen.
+// workplacesState holds the workplace screen.
 type workplacesState struct {
-	open     bool
 	items    []Workplace
 	selected int
 	loaded   bool
-	// openWhenEmpty opens the list once if the first chat list of the start folder is empty.
+	// returnTo is the screen that esc and w go back to.
+	returnTo screen
+	// openWhenEmpty opens the screen once if the first chat list of the start folder is empty.
 	openWhenEmpty bool
 }
 
-// workplacesMsg carries the answer of a store list request.
-type workplacesMsg struct {
-	list WorkplaceList
-	err  error
-}
-
-// showingWorkplaces reports whether the sidebar shows the workplace list.
-func (m model) showingWorkplaces() bool {
-	return m.workplaces.open && m.screen == screenHome
-}
+// Messages of the workplace screen.
+type (
+	workplacesMsg struct {
+		list WorkplaceList
+		err  error
+	}
+	// workplaceCheckedMsg says whether the folder of a chosen workplace still exists.
+	workplaceCheckedMsg struct {
+		workplace Workplace
+		newChat   bool
+		err       error
+	}
+)
 
 // loadWorkplaces asks the core for its stores.
 func (m model) loadWorkplaces() tea.Cmd {
@@ -46,36 +57,70 @@ func (m model) loadWorkplaces() tea.Cmd {
 	}
 }
 
-// openWorkplaces shows the workplace list on the home screen and reloads it.
+// openWorkplaces shows the workplace screen and reloads it.
 func (m model) openWorkplaces() (tea.Model, tea.Cmd) {
-	if m.screen == screenChat {
-		m.chat.input.Blur()
+	if m.screen != screenWorkplaces {
+		m.workplaces.returnTo = m.screen
+	}
+	m.workplaces.openWhenEmpty = false
+	m.screen = screenWorkplaces
+	m.chat.input.Blur()
+	return m, m.loadWorkplaces()
+}
+
+// closeWorkplaces goes back to the open chat or the chat list.
+func (m model) closeWorkplaces() (tea.Model, tea.Cmd) {
+	if m.workplaces.returnTo == screenChat && m.chat.id != "" {
+		m.screen = screenChat
+		var refresh tea.Cmd
+		m, refresh = m.refreshChat()
+		next, focusCmd := m.setChatFocus(m.chat.focus)
+		return next, tea.Batch(focusCmd, refresh, m.loadList())
 	}
 	m.screen = screenHome
-	m.workplaces.open = true
-	return m, m.loadWorkplaces()
+	return m, m.loadList()
+}
+
+// openWorkplacesWhenEmpty opens the workplace screen when the first chat list of the start
+// folder arrives empty and the human has not moved on yet.
+func (m model) openWorkplacesWhenEmpty(msg listMsg) (tea.Model, tea.Cmd) {
+	if !m.workplaces.openWhenEmpty || msg.err != nil || msg.archived || msg.all || msg.directory != m.directory {
+		return m, nil
+	}
+	m.workplaces.openWhenEmpty = false
+	if m.screen != screenHome || len(msg.list.Conversations) > 0 {
+		return m, nil
+	}
+	return m.openWorkplaces()
 }
 
 // onWorkplaces replaces the workplace list. The first answer selects the workplace of the
 // current folder; later answers keep the selection on the same store.
-func (m model) onWorkplaces(msg workplacesMsg) model {
+func (m model) onWorkplaces(msg workplacesMsg) (tea.Model, tea.Cmd) {
+	if m.screen != screenWorkplaces {
+		return m, nil
+	}
 	if msg.err != nil {
-		return m.fail(msg.err)
+		var coreErr *CoreError
+		if errors.As(msg.err, &coreErr) && coreErr.Message == invalidArgumentsError {
+			next, command := m.closeWorkplaces()
+			return next.(model).inform(oldCoreWorkplaces), command
+		}
+		return m.fail(msg.err), nil
 	}
-	target := m.directory
-	if item, found := m.selectedWorkplace(); found && m.workplaces.loaded {
-		target = item.Directory
-	}
+	previous, hadSelection := m.selectedWorkplace()
 	m.workplaces.items = msg.list.Stores
-	m.workplaces.loaded = true
-	m.workplaces.selected = min(max(m.workplaces.selected, 0), max(len(m.workplaces.items)-1, 0))
+	m.workplaces.selected = clampIndex(m.workplaces.selected, len(m.workplaces.items))
 	for index, item := range m.workplaces.items {
-		if item.Directory != "" && item.Directory == target {
+		sameStore := hadSelection && m.workplaces.loaded && item.Key == previous.Key
+		startFolder := !m.workplaces.loaded && item.Directory != "" && item.Directory == m.directory
+		if sameStore || startFolder {
 			m.workplaces.selected = index
 			break
 		}
 	}
-	return m.succeed()
+	m.workplaces.loaded = true
+	return m.succeed(), nil
 }
 
 // selectedWorkplace returns the selected workplace, or false when the list is empty.
@@ -86,20 +131,29 @@ func (m model) selectedWorkplace() (Workplace, bool) {
 	return m.workplaces.items[m.workplaces.selected], true
 }
 
-// workplacesKey handles a key while the workplace list shows.
+// moveWorkplaceSelection moves the selection by step and stops at both ends.
+func (m *model) moveWorkplaceSelection(step int) {
+	m.workplaces.selected = clampIndex(m.workplaces.selected+step, len(m.workplaces.items))
+}
+
+// clampIndex keeps index within a list of count items, or at 0 for an empty list.
+func clampIndex(index int, count int) int {
+	return min(max(index, 0), max(count-1, 0))
+}
+
+// workplacesKey handles a key on the workplace screen.
 func (m model) workplacesKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "up", "k":
-		m.workplaces.selected = max(m.workplaces.selected-1, 0)
+		m.moveWorkplaceSelection(-1)
 	case "down", "j":
-		m.workplaces.selected = min(m.workplaces.selected+1, max(len(m.workplaces.items)-1, 0))
+		m.moveWorkplaceSelection(1)
 	case "enter":
-		return m.enterSelectedWorkplace(false)
+		return m.chooseWorkplace(false)
 	case "n":
-		return m.enterSelectedWorkplace(true)
+		return m.chooseWorkplace(true)
 	case "w", "esc":
-		m.workplaces.open = false
-		return m, m.loadList()
+		return m.closeWorkplaces()
 	case "c":
 		return m.openCores()
 	case "r":
@@ -110,9 +164,9 @@ func (m model) workplacesKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// enterSelectedWorkplace shows the chats of the selected workplace and, with newChat, opens
-// the new chat form in its folder.
-func (m model) enterSelectedWorkplace(newChat bool) (tea.Model, tea.Cmd) {
+// chooseWorkplace checks that the selected workplace's folder exists before switching to it.
+// The check runs as a command so a slow mount does not stall the UI.
+func (m model) chooseWorkplace(newChat bool) (tea.Model, tea.Cmd) {
 	item, found := m.selectedWorkplace()
 	if !found {
 		return m, nil
@@ -120,126 +174,118 @@ func (m model) enterSelectedWorkplace(newChat bool) (tea.Model, tea.Cmd) {
 	if item.Directory == "" {
 		return m.showError("This workplace has no project folder."), nil
 	}
-	if info, err := os.Stat(item.Directory); err != nil || !info.IsDir() {
-		return m.showError("Folder " + item.Directory + " no longer exists. Press f in the chat list to see its chats among all folders."), nil
+	return m, func() tea.Msg {
+		info, err := os.Stat(item.Directory)
+		if err == nil && !info.IsDir() {
+			err = errors.New("not a directory")
+		}
+		return workplaceCheckedMsg{workplace: item, newChat: newChat, err: err}
 	}
-	m.directory = item.Directory
+}
+
+// onWorkplaceChecked switches the UI to the checked workplace's folder. It drops what belongs
+// to the previous folder: its chat list, the open chat and the last search. With newChat it
+// opens the new chat form there.
+func (m model) onWorkplaceChecked(msg workplaceCheckedMsg) (tea.Model, tea.Cmd) {
+	if m.screen != screenWorkplaces {
+		return m, nil
+	}
+	if msg.err != nil {
+		return m.showError("Folder " + msg.workplace.Directory + " no longer exists. Press f in the chat list to see its chats among all folders."), nil
+	}
+	m.directory = msg.workplace.Directory
 	m.allFolders = false
-	m.workplaces.open = false
 	m.list = listState{}
-	if !newChat {
-		return m.inform("Showing chats in " + folderLabel(item.Directory, m.home, 60) + "."), m.loadList()
+	m.chat = chatState{}
+	m.search = newSearch()
+	m.inviteWindow = inviteState{}
+	m.screen = screenHome
+	m.resizeInputs()
+	if !msg.newChat {
+		return m.inform("Showing chats in " + folderLabel(m.directory, m.home, 60) + "."), m.loadList()
 	}
 	next, command := m.openForm()
 	return next, tea.Batch(command, m.loadList())
 }
 
-// workplaceAt returns the workplace drawn at a sidebar body row.
-func (m model) workplaceAt(row int, height int) (int, bool) {
-	first := m.firstVisibleWorkplace(height)
-	if row < 2 {
-		return 0, false
-	}
-	offset := row - 2
-	if offset%workplaceEntrySize == workplaceEntrySize-1 {
-		return 0, false
-	}
-	index := first + offset/workplaceEntrySize
-	if index >= len(m.workplaces.items) || offset/workplaceEntrySize >= m.visibleWorkplaces(height) {
-		return 0, false
-	}
-	return index, true
+// visibleWorkplaces returns how many workplaces fit under the header.
+func visibleWorkplaces(height int) int {
+	return max((height-workplaceHeaderRows)/workplaceRows, 1)
 }
 
-// clickWorkplace selects the clicked workplace and shows its chats.
+// workplaceAt returns the workplace drawn at a center body row.
+func (m model) workplaceAt(row int, height int) (int, bool) {
+	if row < workplaceHeaderRows || (row-workplaceHeaderRows)%workplaceRows == workplaceRows-1 {
+		return 0, false
+	}
+	rows := visibleWorkplaces(height)
+	first := scrollFirst(len(m.workplaces.items), m.workplaces.selected, rows)
+	offset := (row - workplaceHeaderRows) / workplaceRows
+	if offset >= rows || first+offset >= len(m.workplaces.items) {
+		return 0, false
+	}
+	return first + offset, true
+}
+
+// clickWorkplace selects the clicked workplace and switches to it.
 func (m model) clickWorkplace(row int, height int) (tea.Model, tea.Cmd) {
 	index, found := m.workplaceAt(row, height)
 	if !found {
 		return m, nil
 	}
 	m.workplaces.selected = index
-	return m.enterSelectedWorkplace(false)
+	return m.chooseWorkplace(false)
 }
 
-// visibleWorkplaces returns how many workplaces fit under the two header rows and above the
-// bottom row.
-func (m model) visibleWorkplaces(height int) int {
-	return max((height-3)/workplaceEntrySize, 1)
-}
-
-// firstVisibleWorkplace returns the first workplace drawn, scrolled so the selection shows.
-func (m model) firstVisibleWorkplace(height int) int {
-	return max(m.workplaces.selected-m.visibleWorkplaces(height)+1, 0)
-}
-
-// workplacesSidebarView draws the workplace list in the sidebar.
-func (m model) workplacesSidebarView(width int, height int) []string {
+// workplacesView draws the workplace screen in the center.
+func (m model) workplacesView(width int, height int) []string {
 	title := "WORKPLACES"
 	if m.workplaces.loaded {
 		title = fmt.Sprintf("WORKPLACES (%d)", len(m.workplaces.items))
 	}
-	lines := []string{" " + headStyle.Render(title), ""}
+	hint := ansi.Truncate("⏎ show its chats · n new chat in it · w back", max(width-3, 10), "…")
+	lines := []string{" " + headStyle.Render(title), "   " + dimStyle.Render(hint), rule(width)}
 	switch {
 	case !m.workplaces.loaded:
-		lines = append(lines, " "+dimStyle.Render("Loading."))
+		return append(lines, "", "   "+dimStyle.Render("Loading."))
 	case len(m.workplaces.items) == 0:
-		lines = append(lines, " "+dimStyle.Render("No workplaces yet."))
+		lines = append(lines, "", "   "+brightStyle.Render("No workplaces yet."), "")
+		for _, line := range wrapLines("A workplace appears when a chat starts its first conversation in a project folder.", width, "   ") {
+			lines = append(lines, dimStyle.Render(line))
+		}
+		return lines
 	}
 	now := m.now()
-	first := m.firstVisibleWorkplace(height)
-	last := min(first+m.visibleWorkplaces(height), len(m.workplaces.items))
-	for index := first; index < last; index++ {
-		item := m.workplaces.items[index]
-		name := filepath.Base(item.Directory)
-		if item.Directory == "" {
-			name = item.Key
-		}
-		chats := "chats"
-		if item.Conversations == 1 {
-			chats = "chat"
-		}
-		rows := []string{
-			ansi.Truncate(cleanLine(name), width-2, "…"),
-			dimStyle.Render(fmt.Sprintf("%d %s · %s", item.Conversations, chats, age(item.LastActivity, now))),
-			dimStyle.Render(folderLabel(item.Directory, m.home, width-2)),
-		}
-		drawRow := func(row string) string { return " " + row }
-		switch {
-		case index == m.workplaces.selected:
-			drawRow = func(row string) string { return fill(accentStyle.Render("▎")+row, width, colorSelect) }
-		case m.hover == fmt.Sprintf("workplace:%d", index):
-			drawRow = func(row string) string { return fill(dimStyle.Render("▎")+row, width, colorBand) }
-		}
-		rows[0] = brightStyle.Render(rows[0])
-		for _, row := range rows {
-			lines = append(lines, drawRow(row))
-		}
+	rows := visibleWorkplaces(height)
+	first := scrollFirst(len(m.workplaces.items), m.workplaces.selected, rows)
+	for index := first; index < len(m.workplaces.items) && index < first+rows; index++ {
+		block := workplaceLines(m.workplaces.items[index], m.home, width, now)
+		selected, hovered := index == m.workplaces.selected, m.hover == fmt.Sprintf("workplace:%d", index)
+		lines = append(lines, highlightBlock(block, selected, hovered, width)...)
 		lines = append(lines, "")
 	}
-	for len(lines) < height-1 {
-		lines = append(lines, "")
-	}
-	return append(lines[:max(height-1, 0)], " "+dimStyle.Render("⏎ open · n new chat"))
+	return lines
 }
 
-// workplacesHomeView fills the center while the workplace list shows.
-func (m model) workplacesHomeView(height int) []string {
-	lines := make([]string, max(height/3, 1))
-	if m.workplaces.loaded && len(m.workplaces.items) == 0 {
-		return append(lines,
-			"  "+brightStyle.Render("No workplaces yet."),
-			"",
-			"  "+dimStyle.Render("A workplace appears when a chat starts its first conversation in a project folder."))
+// workplaceLines draws a workplace as its folder name, chat count and activity, and path.
+func workplaceLines(item Workplace, home string, width int, now time.Time) []string {
+	name := filepath.Base(item.Directory)
+	if item.Directory == "" {
+		name = item.Key
 	}
-	return append(lines,
-		"  "+brightStyle.Render("Choose a workplace."),
-		"",
-		"  "+accentStyle.Render("↑ ↓")+dimStyle.Render(" choose   ")+accentStyle.Render("⏎")+dimStyle.Render(" show its chats   ")+
-			accentStyle.Render("n")+dimStyle.Render(" new chat in it   ")+accentStyle.Render("w")+dimStyle.Render(" back"))
+	chats := "chats"
+	if item.Conversations == 1 {
+		chats = "chat"
+	}
+	return []string{
+		brightStyle.Render(ansi.Truncate(cleanLine(name), max(width-3, 10), "…")),
+		dimStyle.Render(fmt.Sprintf("%d %s · last activity %s", item.Conversations, chats, age(item.LastActivity, now))),
+		dimStyle.Render(folderLabel(item.Directory, home, max(width-3, 10))),
+	}
 }
 
-// workplacesHelp returns the key hints for the bottom bar while the workplace list shows.
+// workplacesHelp returns the key hints for the bottom bar on the workplace screen.
 func (m model) workplacesHelp() []hint {
-	return []hint{{"↑↓", "choose"}, {"⏎", "open"}, {"n", "new chat"}, {"w", "chats"}, {"c", "cores"},
+	return []hint{{"↑↓", "choose"}, {"⏎", "open"}, {"n", "new chat"}, {"w", "back"}, {"c", "cores"},
 		{"ctrl+o", m.mouseHint()}, {"q", "quit"}}
 }

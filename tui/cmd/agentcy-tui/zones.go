@@ -46,6 +46,8 @@ func (m model) zones() []zone {
 		help = m.formHelp()
 	case screenSearch:
 		help = m.searchHelp()
+	case screenWorkplaces:
+		help = m.workplacesHelp()
 	}
 	_, hintSpans := m.hintBar(help)
 	zones := place(hintSpans, 1, m.height-1)
@@ -58,7 +60,7 @@ func (m model) zones() []zone {
 		return append(zones, m.inviteZones(bodyHeight)...)
 	}
 	list, center, team := m.columnWidths()
-	if list > 0 && !m.showingWorkplaces() {
+	if list > 0 {
 		_, views := m.viewButtons()
 		_, actions := m.listButtons()
 		zones = append(zones, place(visibleSpans(views, list-1), 1, 1)...)
@@ -232,12 +234,6 @@ func (m model) hoverAt(x int, y int) string {
 	case regionRightDivider:
 		return "divider:right"
 	case regionList:
-		if m.showingWorkplaces() {
-			if index, found := m.workplaceAt(row, bodyHeight); found {
-				return fmt.Sprintf("workplace:%d", index)
-			}
-			return ""
-		}
 		if entry, found := m.listEntryAt(row, bodyHeight); found {
 			if entry == closedHeader {
 				return closedHoverID
@@ -247,6 +243,9 @@ func (m model) hoverAt(x int, y int) string {
 	case regionCenter:
 		if index, found := m.searchHitAt(row, bodyHeight); found && m.screen == screenSearch {
 			return fmt.Sprintf("hit:%d", index)
+		}
+		if index, found := m.workplaceAt(row, bodyHeight); found && m.screen == screenWorkplaces {
+			return fmt.Sprintf("workplace:%d", index)
 		}
 		if m.screen == screenChat && m.chat.tab == tabTasks {
 			if taskID, found := m.taskRowAt(row, bodyHeight); found {

@@ -23,6 +23,8 @@ const (
 	screenChat
 	// screenSearch shows the search box and its results in the center.
 	screenSearch
+	// screenWorkplaces shows the stores of the core, one per project folder, in the center.
+	screenWorkplaces
 )
 
 const (
@@ -71,10 +73,12 @@ type (
 		err     error
 	}
 	listMsg struct {
-		archived bool
-		all      bool
-		list     ConversationList
-		err      error
+		// directory is the folder the list was asked for, which changes with the workplace.
+		directory string
+		archived  bool
+		all       bool
+		list      ConversationList
+		err       error
 	}
 	showMsg struct {
 		conversation string
@@ -135,10 +139,11 @@ type (
 		err          error
 	}
 	searchedMsg struct {
-		query   string
-		all     bool
-		results SearchResults
-		err     error
+		query     string
+		directory string
+		all       bool
+		results   SearchResults
+		err       error
 	}
 	copiedMsg struct {
 		name string
@@ -154,24 +159,23 @@ type model struct {
 	home string
 	// allFolders shows the chats and search results of every folder instead of only the
 	// chats of directory.
-	allFolders  bool
-	version     string
-	coreVersion string
-	coreLegacy  bool
-	infoLoaded  bool
-	clipboard   func(string) error
-	paste       func() (string, error)
-	now         func() time.Time
-	width       int
-	height      int
-	screen      screen
-	status      string
-	statusTicks int
-	offline     bool
-	ticks       int
-	plugins     []string
-	list        listState
-	// workplaces is the list of stores that replaces the chat list on the home screen.
+	allFolders   bool
+	version      string
+	coreVersion  string
+	coreLegacy   bool
+	infoLoaded   bool
+	clipboard    func(string) error
+	paste        func() (string, error)
+	now          func() time.Time
+	width        int
+	height       int
+	screen       screen
+	status       string
+	statusTicks  int
+	offline      bool
+	ticks        int
+	plugins      []string
+	list         listState
 	workplaces   workplacesState
 	form         formState
 	chat         chatState
@@ -243,7 +247,7 @@ func userHome() string {
 
 // Init loads core info, plugins, and the chat list and starts the poll clock.
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.loadInfo(), m.loadPlugins(), m.loadList(), m.loadWorkplaces(), tick())
+	return tea.Batch(m.loadInfo(), m.loadPlugins(), m.loadList(), tick())
 }
 
 // Update routes one message to the handler for its type.
@@ -294,9 +298,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pluginsMsg:
 		return m.onPlugins(msg), nil
 	case listMsg:
-		return m.onList(msg), nil
+		return m.onList(msg).openWorkplacesWhenEmpty(msg)
 	case workplacesMsg:
-		return m.onWorkplaces(msg), nil
+		return m.onWorkplaces(msg)
+	case workplaceCheckedMsg:
+		return m.onWorkplaceChecked(msg)
 	case showMsg:
 		return m.onShow(msg)
 	case tasksMsg:
@@ -376,15 +382,14 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.formKey(msg)
 	case screenSearch:
 		return m.searchKey(msg)
+	case screenWorkplaces:
+		return m.workplacesKey(msg)
 	case screenChat:
 		if m.inviteWindow.open {
 			return m.inviteKey(msg)
 		}
 		return m.chatKey(msg)
 	default:
-		if m.workplaces.open {
-			return m.workplacesKey(msg)
-		}
 		return m.homeKey(msg)
 	}
 }
@@ -441,7 +446,7 @@ func (m model) onTick() (tea.Model, tea.Cmd) {
 	}
 	if m.ticks%listRefreshTicks == 0 {
 		commands = append(commands, m.loadList())
-		if m.showingWorkplaces() {
+		if m.screen == screenWorkplaces {
 			commands = append(commands, m.loadWorkplaces())
 		}
 		if !m.offline && (!m.infoLoaded || m.ticks%(listRefreshTicks*5) == 0) {
@@ -564,6 +569,8 @@ func (m model) View() tea.View {
 		body, help = column(m.formView(bodyHeight), m.width, bodyHeight), m.formHelp()
 	case screenSearch:
 		body, help = m.mainView(bodyHeight), m.searchHelp()
+	case screenWorkplaces:
+		body, help = m.mainView(bodyHeight), m.workplacesHelp()
 	default:
 		body, help = m.mainView(bodyHeight), m.mainHelp()
 	}
@@ -616,19 +623,13 @@ func (m model) mainView(height int) []string {
 		center = m.chatView(centerWidth, height)
 	case screenSearch:
 		center = m.searchView(centerWidth, height)
-	case screenHome:
-		if m.showingWorkplaces() {
-			center = m.workplacesHomeView(height)
-		} else {
-			center = m.homeView(centerWidth, height)
-		}
+	case screenWorkplaces:
+		center = m.workplacesView(centerWidth, height)
 	default:
 		center = m.homeView(centerWidth, height)
 	}
 	columns := [][]string{}
-	if listWidth > 0 && m.showingWorkplaces() {
-		columns = append(columns, column(m.workplacesSidebarView(listWidth, height), listWidth, height))
-	} else if listWidth > 0 {
+	if listWidth > 0 {
 		columns = append(columns, column(m.sidebarView(listWidth, height), listWidth, height))
 	}
 	columns = append(columns, column(center, centerWidth, height))
@@ -814,7 +815,7 @@ func (m model) loadList() tea.Cmd {
 	request := ListRequest{Directory: m.directory, Archived: m.list.archived, All: m.allFolders}
 	return func() tea.Msg {
 		list, err := client.List(request)
-		return listMsg{archived: request.Archived, all: request.All, list: list, err: err}
+		return listMsg{directory: request.Directory, archived: request.Archived, all: request.All, list: list, err: err}
 	}
 }
 

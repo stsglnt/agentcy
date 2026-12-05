@@ -130,6 +130,9 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 		if m.screen == screenSearch {
 			return m.clickSearch(row, bodyHeight)
 		}
+		if m.screen == screenWorkplaces {
+			return m.clickWorkplace(row, bodyHeight)
+		}
 		if m.screen == screenChat && m.chat.tab == tabTasks {
 			return m.clickTasks(row, bodyHeight)
 		}
@@ -147,9 +150,6 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 // clickList opens the clicked chat, or collapses or expands the CLOSED section on its header.
 // The buttons above and below the list are zones.
 func (m model) clickList(row int, height int) (tea.Model, tea.Cmd) {
-	if m.showingWorkplaces() {
-		return m.clickWorkplace(row, height)
-	}
 	entry, found := m.listEntryAt(row, height)
 	if !found {
 		return m, nil
@@ -363,10 +363,6 @@ func (m model) onWheel(mouse tea.Mouse) (model, tea.Cmd) {
 	}
 	switch m.regionAt(mouse.X) {
 	case regionList:
-		if m.showingWorkplaces() {
-			m.workplaces.selected = min(max(m.workplaces.selected+step, 0), max(len(m.workplaces.items)-1, 0))
-			break
-		}
 		m.moveListSelection(step)
 	case regionCenter:
 		switch m.screen {
@@ -384,6 +380,8 @@ func (m model) onWheel(mouse tea.Mouse) (model, tea.Cmd) {
 			return m.scrollTranscriptBy(-step * wheelLines)
 		case screenSearch:
 			m.search.selected = min(max(m.search.selected+step, 0), max(len(m.search.hits)-1, 0))
+		case screenWorkplaces:
+			m.moveWorkplaceSelection(step)
 		}
 	case regionTeam:
 		bodyHeight := max(m.height-2, 1)

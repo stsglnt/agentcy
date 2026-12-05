@@ -78,7 +78,7 @@ A chat's title is the first line of its brief. To give it another title, select 
 
 ## Switch workplaces
 
-A workplace is one store of the core: the chats of one project folder. Press `w` in the chat list to show the workplace list. Each entry shows the folder name, the number of chats, the time since the last activity, and the folder path.
+A workplace is one store of the core: the chats of one project folder. Press `w` in the chat list to show the workplace list in the center. Each entry shows the folder name, the number of chats, the time since the last activity, and the folder path.
 
 - `⏎` or a click shows the chats of the selected workplace. The UI then works in that folder, so a new chat starts there.
 - `n` opens the new chat form in the selected workplace.

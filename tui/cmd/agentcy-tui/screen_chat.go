@@ -1579,8 +1579,6 @@ func partitionMembers(members map[string]MemberStatus) ([]string, []string) {
 func (m model) mainHelp() []hint {
 	mouse := hint{"ctrl+o", m.mouseHint()}
 	switch {
-	case m.showingWorkplaces():
-		return m.workplacesHelp()
 	case m.screen == screenHome:
 		return append([]hint{{"↑↓", "choose"}, {"⏎", "open"}, {"n", "new chat"}}, append(m.listHints(), mouse, hint{"q", "quit"})...)
 	case m.inviteWindow.open:

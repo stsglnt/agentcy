@@ -280,14 +280,10 @@ func (m model) onList(msg listMsg) model {
 	if msg.err != nil {
 		return m.fail(msg.err)
 	}
-	if msg.archived != m.list.archived || msg.all != m.allFolders {
+	if msg.archived != m.list.archived || msg.all != m.allFolders || msg.directory != m.directory {
 		return m
 	}
 	firstLoad := !m.list.loaded
-	if m.workplaces.openWhenEmpty && firstLoad && !msg.archived && !msg.all {
-		m.workplaces.openWhenEmpty = false
-		m.workplaces.open = len(msg.list.Conversations) == 0
-	}
 	selectedID := ""
 	if item, found := m.selectedChat(); found && !firstLoad {
 		selectedID = item.Conversation
