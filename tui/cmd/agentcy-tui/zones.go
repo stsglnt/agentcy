@@ -98,15 +98,17 @@ func (m model) zones() []zone {
 	}
 	if team > 0 {
 		teamStart := centerStart + center + 1
+		offset := m.teamScrollOffset(bodyHeight)
 		for _, row := range m.teamRows() {
-			if row.copyRow >= 0 {
+			if row.copyRow >= offset && row.copyRow < offset+bodyHeight {
 				_, spans := m.copyPromptButton(row.name, team)
-				zones = append(zones, place(spans, teamStart+3, 1+row.copyRow)...)
+				zones = append(zones, place(spans, teamStart+3, 1+row.copyRow-offset)...)
 			}
 		}
-		if m.chat.view.Status.Open {
+		inviteRow := len(m.teamContent(team, bodyHeight)) - 1 - offset
+		if m.chat.view.Status.Open && inviteRow < bodyHeight {
 			_, spans := m.buttons(button{id: "invite-member", label: "+ Invite member"})
-			zones = append(zones, place(spans, teamStart+1, bodyHeight)...)
+			zones = append(zones, place(spans, teamStart+1, 1+inviteRow)...)
 		}
 	}
 	return zones
@@ -246,6 +248,10 @@ func (m model) hoverAt(x int, y int) string {
 			}
 		}
 	case regionTeam:
+		if m.onTeamScrollbar(x, bodyHeight) {
+			return ""
+		}
+		row += m.teamScrollOffset(bodyHeight)
 		blocks, archivedHeaderRow := m.teamLayout()
 		if row == archivedHeaderRow {
 			return archivedHoverID

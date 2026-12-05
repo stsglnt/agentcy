@@ -730,8 +730,10 @@ func (m model) teamKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "up", "k":
 		m.chat.selected = max(m.chat.selected-1, 0)
+		return m.revealSelectedMember(max(m.height-2, 1)), nil
 	case "down", "j":
 		m.chat.selected = min(m.chat.selected+1, max(len(m.slotNames())-1, 0))
+		return m.revealSelectedMember(max(m.height-2, 1)), nil
 	case "c":
 		return m.copyMemberPrompt()
 	case "r":
@@ -2361,9 +2363,76 @@ func (m model) archivedHeader(count int, width int) string {
 	return " " + headStyle.Render(title)
 }
 
-// teamView draws active members, a collapsible ARCHIVED section for retired members, and
-// open tasks.
+// teamView draws the visible part of the team panel, scrolled by teamScroll, with a
+// scrollbar in the last column while the panel is taller than its view.
 func (m model) teamView(width int, height int) []string {
+	lines := m.teamContent(width, height)
+	offset := m.teamScrollOffset(height)
+	visible := lines[offset:min(offset+height, len(lines))]
+	if len(lines) <= height || width < 2 {
+		return visible
+	}
+	bar := scrollbar(len(lines), height, offset)
+	for row := range visible {
+		visible[row] = pad(visible[row], width-1) + bar[row]
+	}
+	return visible
+}
+
+// scrollTeamToBarRow scrolls the team panel so the scrollbar thumb centers on a bar row.
+func (m model) scrollTeamToBarRow(barRow int, height int) model {
+	total := len(m.teamContent(m.teamCols, height))
+	hiddenRows := total - height
+	thumbSize := max(height*height/max(total, 1), 1)
+	track := height - thumbSize
+	if hiddenRows <= 0 || track <= 0 {
+		return m
+	}
+	thumbTop := min(max(barRow-thumbSize/2, 0), track)
+	m.teamScroll = (thumbTop*hiddenRows + track/2) / track
+	return m
+}
+
+// teamScrollOffset returns teamScroll kept in range for a team panel of height rows.
+func (m model) teamScrollOffset(height int) int {
+	hidden := len(m.teamContent(m.teamCols, height)) - height
+	return min(max(m.teamScroll, 0), max(hidden, 0))
+}
+
+// scrollTeamBy scrolls the team panel by lines, positive toward the bottom.
+func (m model) scrollTeamBy(lines int, height int) model {
+	m.teamScroll = m.teamScrollOffset(height) + lines
+	m.teamScroll = m.teamScrollOffset(height)
+	return m
+}
+
+// revealSelectedMember scrolls the team panel so the selected member block is visible.
+func (m model) revealSelectedMember(height int) model {
+	selected := m.selectedMember()
+	offset := m.teamScrollOffset(height)
+	for index, block := range m.teamRows() {
+		if block.name != selected {
+			continue
+		}
+		bottom := block.top + block.size
+		if index == 0 {
+			// The first member also brings the TEAM heading back into view.
+			offset = 0
+		} else if block.top < offset {
+			offset = block.top
+		} else if bottom > offset+height {
+			offset = bottom - height
+		}
+	}
+	m.teamScroll = offset
+	m.teamScroll = m.teamScrollOffset(height)
+	return m
+}
+
+// teamContent draws the whole team panel: active members, a collapsible ARCHIVED section
+// for retired members, and open tasks. The footer sits at the bottom of height rows, or
+// right after the members when they do not fit.
+func (m model) teamContent(width int, height int) []string {
 	members := m.chat.view.Status.Members
 	active, archived := partitionMembers(members)
 	lines := []string{" " + headStyle.Render("TEAM"), ""}

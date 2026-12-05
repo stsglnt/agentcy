@@ -4,7 +4,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// divider names what the user drags: a column divider or the transcript scrollbar.
+// divider names what the user drags: a column divider, the transcript scrollbar or the
+// team panel scrollbar.
 type divider int
 
 const (
@@ -12,6 +13,7 @@ const (
 	leftDivider
 	rightDivider
 	scrollbarDivider
+	teamScrollbarDivider
 )
 
 // wheelLines is how far one wheel step scrolls the transcript.
@@ -119,6 +121,10 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	case regionList:
 		return m.clickList(row, bodyHeight)
 	case regionTeam:
+		if m.onTeamScrollbar(mouse.X, bodyHeight) {
+			m.dragging = teamScrollbarDivider
+			return m.scrollTeamToBarRow(row, bodyHeight), nil
+		}
 		return m.clickTeam(row, bodyHeight)
 	case regionCenter:
 		if m.screen == screenSearch {
@@ -158,6 +164,7 @@ func (m model) clickList(row int, height int) (tea.Model, tea.Cmd) {
 // clickTeam selects the clicked member, copies its join prompt on the copy line, collapses
 // or expands the ARCHIVED section on its header, or opens a clicked open task in the Tasks tab.
 func (m model) clickTeam(row int, bodyHeight int) (tea.Model, tea.Cmd) {
+	row += m.teamScrollOffset(bodyHeight)
 	names := m.slotNames()
 	blocks, archivedHeaderRow := m.teamLayout()
 	if row == archivedHeaderRow {
@@ -269,6 +276,13 @@ func (m model) onDrag(mouse tea.Mouse) model {
 	return m
 }
 
+// onTeamScrollbar reports whether screen column x is on the team panel scrollbar. The
+// scrollbar is the last screen column and shows only while the panel is taller than its view.
+func (m model) onTeamScrollbar(x int, bodyHeight int) bool {
+	_, _, team := m.columnWidths()
+	return team >= 2 && x == m.width-1 && len(m.teamContent(m.teamCols, bodyHeight)) > bodyHeight
+}
+
 // scrollbarRowAt returns the transcript row of a body row when screen column x is on the
 // transcript scrollbar. The scrollbar is the last center column and shows only while the
 // transcript is taller than its view.
@@ -365,6 +379,10 @@ func (m model) onWheel(mouse tea.Mouse) (model, tea.Cmd) {
 			m.search.selected = min(max(m.search.selected+step, 0), max(len(m.search.hits)-1, 0))
 		}
 	case regionTeam:
+		bodyHeight := max(m.height-2, 1)
+		if len(m.teamContent(m.teamCols, bodyHeight)) > bodyHeight {
+			return m.scrollTeamBy(step*wheelLines, bodyHeight), nil
+		}
 		m.chat.selected = min(max(m.chat.selected+step, 0), max(len(m.slotNames())-1, 0))
 	}
 	return m, nil
