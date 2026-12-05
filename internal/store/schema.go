@@ -9,15 +9,17 @@ import (
 
 // SchemaVersion is the current workspace store version. Version 19 stores live in
 // StoresDirectory, where no older store exists, so the migrations start at version 19.
-const SchemaVersion = 23
+const SchemaVersion = 24
 
 // The first schema in StoresDirectory, the first schema with context fill, the first
-// schema with checkpoints, and the first schema with concepts.
+// schema with checkpoints, the first schema with concepts, and the first schema with
+// concept reviews bound to revisions.
 const (
-	storesSchemaVersion     = 19
-	contextSchemaVersion    = 20
-	checkpointSchemaVersion = 21
-	conceptSchemaVersion    = 22
+	storesSchemaVersion         = 19
+	contextSchemaVersion        = 20
+	checkpointSchemaVersion     = 21
+	conceptSchemaVersion        = 22
+	reviewRevisionSchemaVersion = 23
 )
 
 // LedgerSchemaVersion is the only token ledger version this package opens.
@@ -74,8 +76,13 @@ func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
 			return err
 		}
 	}
+	if current < reviewRevisionSchemaVersion {
+		if _, err := tx.ExecContext(ctx, version23Changes); err != nil {
+			return err
+		}
+	}
 	if current < SchemaVersion {
-		_, err := tx.ExecContext(ctx, version23Changes)
+		_, err := tx.ExecContext(ctx, version24Changes)
 		return err
 	}
 	return nil
@@ -163,3 +170,26 @@ CREATE TABLE concept_review (
 INSERT INTO concept_review (concept, verifier, at, revision)
 SELECT concept, verifier, at, 0 FROM concept_verification;
 DROP TABLE concept_verification;`
+
+// Version 24 keeps a fingerprint of each checked file source of a concept: the cited line
+// range, the SHA-256 of those lines, and the file size and modification time at the
+// check. The columns are NULL for a message source and for a file source the core did not
+// check. concept_fts indexes the concept text for search_concepts; its triggers keep it in
+// step with concept, and the rebuild fills it for the concepts that already exist.
+const version24Changes = `ALTER TABLE concept_source ADD COLUMN start_line INTEGER;
+ALTER TABLE concept_source ADD COLUMN end_line INTEGER;
+ALTER TABLE concept_source ADD COLUMN lines_sha256 VARCHAR;
+ALTER TABLE concept_source ADD COLUMN file_size INTEGER;
+ALTER TABLE concept_source ADD COLUMN file_modified INTEGER;
+CREATE VIRTUAL TABLE concept_fts USING fts5(title, description, tags, body, content='concept', content_rowid='id');
+CREATE TRIGGER concept_fts_insert AFTER INSERT ON concept BEGIN
+	INSERT INTO concept_fts (rowid, title, description, tags, body) VALUES (new.id, new.title, new.description, new.tags, new.body);
+END;
+CREATE TRIGGER concept_fts_update AFTER UPDATE OF title, description, tags, body ON concept BEGIN
+	INSERT INTO concept_fts (concept_fts, rowid, title, description, tags, body) VALUES ('delete', old.id, old.title, old.description, old.tags, old.body);
+	INSERT INTO concept_fts (rowid, title, description, tags, body) VALUES (new.id, new.title, new.description, new.tags, new.body);
+END;
+CREATE TRIGGER concept_fts_delete AFTER DELETE ON concept BEGIN
+	INSERT INTO concept_fts (concept_fts, rowid, title, description, tags, body) VALUES ('delete', old.id, old.title, old.description, old.tags, old.body);
+END;
+INSERT INTO concept_fts (concept_fts) VALUES ('rebuild');`

@@ -141,6 +141,9 @@ type Concept struct {
 	Sources   []ConceptSource
 	// Verified holds the times of the human's verifications, oldest first.
 	Verified []int64
+	// StaleSources holds the IDs of the checked file sources whose cited lines no longer
+	// match the repository, empty when the concept is not stale.
+	StaleSources []string
 }
 
 // ConceptSource is one piece of evidence behind a concept: a message when Message is not

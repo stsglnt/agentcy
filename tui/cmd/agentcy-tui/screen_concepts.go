@@ -280,9 +280,9 @@ func (m model) newestConcept() int {
 	return newest
 }
 
-// conceptRow draws one concept: its path, title, type, status and trust. A draft that
-// the human has not verified shows in the warning color, and the newest concept has a
-// mark.
+// conceptRow draws one concept: its path, title, type, status and trust. A stale
+// concept, and a draft that the human has not verified, show in the warning color, and
+// the newest concept has a mark.
 func (m model) conceptRow(index int, newest bool, width int) string {
 	concept := m.concepts.items[index]
 	mark := " "
@@ -291,9 +291,12 @@ func (m model) conceptRow(index int, newest bool, width int) string {
 	}
 	text := cleanLine(concept.Path) + "  " + cleanLine(concept.Title) + " · " + cleanLine(concept.Type) + " · " +
 		cleanLine(concept.Status) + " · " + cleanLine(concept.Trust)
+	if concept.Stale {
+		text += " · stale"
+	}
 	text = ansi.Truncate(text, max(width-6, 1), "…")
 	style := textStyle
-	if concept.Status == "draft" && concept.Trust != "human-reviewed" {
+	if concept.Stale || (concept.Status == "draft" && concept.Trust != "human-reviewed") {
 		style = warnStyle
 	}
 	selection := " "
@@ -319,6 +322,9 @@ func (m model) conceptDetailLines(width int) []string {
 	add(brightStyle.Render, concept.Title, "")
 	add(dimStyle.Render, concept.Path, "")
 	add(textStyle.Render, "Type: "+cleanLine(concept.Type)+" · Status: "+concept.Status+" · Trust: "+concept.Trust, "")
+	if concept.Stale {
+		add(warnStyle.Render, "Stale: the cited lines changed in "+cleanLine(strings.Join(concept.StaleSources, ", "))+". Ask the lead to update it before verifying.", "")
+	}
 	if concept.Description != nil {
 		add(textStyle.Render, "Description: "+cleanLine(*concept.Description), "")
 	}
@@ -358,7 +364,7 @@ func (m model) conceptDetailLines(width int) []string {
 }
 
 // conceptSourceLine describes one source on one line: its ID, then the message or the
-// resource and commit.
+// resource and commit, and whether the core checked a file quote against the repository.
 func conceptSourceLine(source ConceptSource) string {
 	line := "[" + cleanLine(source.ID) + "] "
 	switch {
@@ -369,6 +375,13 @@ func conceptSourceLine(source ConceptSource) string {
 	}
 	if source.Commit != nil {
 		line += " at commit " + cleanLine(*source.Commit)
+	}
+	if source.Resource != nil {
+		if source.Checked {
+			line += " · checked"
+		} else {
+			line += " · unchecked"
+		}
 	}
 	return line
 }

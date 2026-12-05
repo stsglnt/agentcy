@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func writeStoreAtVersion(t *testing.T, dataDir, workspace string, version int) {
 func TestStoreAtAnotherVersionIsRefusedAndLoggedWithTheFix(t *testing.T) {
 	dataDir := t.TempDir()
 	workspace := strings.Repeat("cd", 32)
-	writeStoreAtVersion(t, dataDir, workspace, 24)
+	writeStoreAtVersion(t, dataDir, workspace, store.SchemaVersion+1)
 	var logged bytes.Buffer
 	handler := NewHandler(newTestShared(t, dataDir, log.New(&logged, "", 0)), nil, nil)
 
@@ -53,7 +54,7 @@ func TestStoreAtAnotherVersionIsRefusedAndLoggedWithTheFix(t *testing.T) {
 		t.Fatalf("error = %v, want the rejection %q", err, "Unsupported bridge database version")
 	}
 	line := logged.String()
-	for _, want := range []string{"stores/" + workspace + ".sqlite3", "schema version 23", "upgrade agentcy"} {
+	for _, want := range []string{"stores/" + workspace + ".sqlite3", "schema version " + strconv.Itoa(store.SchemaVersion), "upgrade agentcy"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("log line %q lacks %q", line, want)
 		}

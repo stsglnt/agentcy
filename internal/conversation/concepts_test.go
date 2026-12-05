@@ -87,7 +87,7 @@ func TestWriteConceptCreatesAndListsADraft(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list as worker: %v", err)
 	}
-	if got := listed.Compact(); got != `{"concepts":[{"path":"decisions/retry","type":"Decision","title":"Retry only idempotent jobs","status":"draft","trust":"unverified","updated":1800000020}]}` {
+	if got := listed.Compact(); got != `{"concepts":[{"path":"decisions/retry","type":"Decision","title":"Retry only idempotent jobs","status":"draft","trust":"unverified","stale":false,"stale_sources":[],"updated":1800000020}]}` {
 		t.Errorf("list = %s", got)
 	}
 	if events := room.conceptEvents(t); len(events) != 1 || events[0] != "Concept decisions/retry drafted by Lead" {
@@ -223,7 +223,7 @@ func TestVerifyConceptMakesADraftStableAndTrusted(t *testing.T) {
 		field(verified, "verifications").Compact() != `[{"by":"Human","at":1800000030,"revision":1}]` {
 		t.Errorf("verified concept = %s", verified.Compact())
 	}
-	if got := strings.Join(verified.Keys(), ","); got != "path,type,title,description,body,tags,status,superseded_by,author,author_model,generated,updated,revision,trust,sources,verifications" {
+	if got := strings.Join(verified.Keys(), ","); got != "path,type,title,description,body,tags,status,superseded_by,author,author_model,generated,updated,revision,trust,stale,stale_sources,sources,verifications" {
 		t.Errorf("concept keys = %s", got)
 	}
 	again, err := room.verify(t, "decisions/retry", 1, startUnix+30)

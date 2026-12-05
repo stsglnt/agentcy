@@ -114,7 +114,7 @@ func (handler *Handler) operator(ctx context.Context, request wire.OperatorReque
 	var revoked []core.SessionTarget
 	if meta.readOnly {
 		result, err = handler.readResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-			return handler.applyOperatorRead(ctx, tx, request, unix)
+			return handler.applyOperatorRead(ctx, tx, workspace, request, unix)
 		})
 	} else {
 		result, err = handler.writeResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
@@ -194,7 +194,7 @@ func withoutStore(request wire.OperatorRequest) (core.Outcome, error) {
 }
 
 // applyOperatorRead runs one read-only operator action.
-func (handler *Handler) applyOperatorRead(ctx context.Context, tx *sql.Tx, request wire.OperatorRequest, now int64) (wire.Value, error) {
+func (handler *Handler) applyOperatorRead(ctx context.Context, tx *sql.Tx, workspace string, request wire.OperatorRequest, now int64) (wire.Value, error) {
 	switch typed := request.(type) {
 	case *wire.OperatorList:
 		return listConversations(ctx, tx, typed.Archived)
@@ -209,9 +209,9 @@ func (handler *Handler) applyOperatorRead(ctx context.Context, tx *sql.Tx, reque
 	case *wire.OperatorTasks:
 		return operatorTasks(ctx, tx, typed, now)
 	case *wire.OperatorExport:
-		return handler.operatorExport(ctx, tx, typed, now)
+		return handler.operatorExport(ctx, tx, workspace, typed, now)
 	case *wire.OperatorConcepts:
-		return operatorConcepts(ctx, tx, typed)
+		return handler.operatorConcepts(ctx, tx, workspace, typed)
 	}
 	return wire.Value{}, errUnknownOperation
 }
@@ -283,7 +283,7 @@ func (handler *Handler) applyHumanAction(ctx context.Context, tx *sql.Tx, worksp
 		res, err := reopenConversation(ctx, tx, &human.participant, typed.Note, now)
 		return res, nil, err
 	case *wire.OperatorVerifyConcept:
-		res, err := verifyConcept(ctx, tx, &human.participant, typed, now)
+		res, err := handler.verifyConcept(ctx, tx, workspace, &human.participant, typed, now)
 		return res, nil, err
 	}
 	return wire.Value{}, nil, errUnknownOperation

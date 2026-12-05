@@ -33,6 +33,11 @@ func (block *frontmatter) number(key string, value int64) {
 	block.builder.WriteString(key + ": " + strconv.FormatInt(value, 10) + "\n")
 }
 
+// flag adds a true value.
+func (block *frontmatter) flag(key string) {
+	block.builder.WriteString(key + ": true\n")
+}
+
 // null adds a null value.
 func (block *frontmatter) null(key string) {
 	block.builder.WriteString(key + ": null\n")

@@ -58,6 +58,8 @@ func (handler *Handler) member(ctx context.Context, request wire.Request, worksp
 		return handler.listClosed(ctx, typed)
 	case *wire.ReadClosed:
 		return handler.readClosed(ctx, typed)
+	case *wire.SearchConcepts:
+		return handler.searchConcepts(ctx, typed)
 	case *wire.ExportConversation:
 		return handler.memberExport(ctx, workspace, typed, unix)
 	case *wire.Launch:
@@ -130,6 +132,8 @@ func describeMemberRequest(request wire.Request) memberMeta {
 	case *wire.ListClosed:
 		return memberMeta{hint: typed.Workspace}
 	case *wire.ReadClosed:
+		return memberMeta{hint: typed.Workspace}
+	case *wire.SearchConcepts:
 		return memberMeta{hint: typed.Workspace}
 	case *wire.ExportConversation:
 		if typed.Token == nil {
@@ -298,10 +302,10 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		res, err := read(ctx, scope, member, typed)
 		return res, nil, err
 	case *wire.WriteConcept:
-		res, err := writeConcept(ctx, tx, member, typed, now)
+		res, err := handler.writeConcept(ctx, tx, workspace, member, typed, now)
 		return res, nil, err
 	case *wire.ListConcepts:
-		res, err := listConcepts(ctx, tx, member)
+		res, err := handler.listConcepts(ctx, tx, workspace, member)
 		return res, nil, err
 	case *wire.Close:
 		res, err := closeConversation(ctx, tx, member, typed.Summary, now)

@@ -40,6 +40,7 @@ func TestToolArgumentsFollowTheGoldenSignatures(t *testing.T) {
 		"export_conversation":       {&wire.ExportConversation{}, exportArguments},
 		"write_concept":             {&wire.WriteConcept{}, writeConceptArguments},
 		"list_concepts":             {&wire.ListConcepts{}, tokenArguments},
+		"search_concepts":           {&wire.SearchConcepts{}, searchConceptsArguments},
 	}
 	fresh := map[string]toolBinding{
 		"join_conversation":   {&wire.Join{}, nil},

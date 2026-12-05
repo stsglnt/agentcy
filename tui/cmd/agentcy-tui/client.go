@@ -324,6 +324,8 @@ type ConceptSource struct {
 	Resource *string `json:"resource"`
 	Excerpt  *string `json:"excerpt"`
 	Commit   *string `json:"commit"`
+	// Checked is true when the core checked the quoted lines against the repository.
+	Checked bool `json:"checked"`
 }
 
 // ConceptVerification records one human review of a concept.
@@ -335,12 +337,15 @@ type ConceptVerification struct {
 
 // ConceptSummary is the list row for a curated note. Its text is untrusted agent text.
 type ConceptSummary struct {
-	Path    string `json:"path"`
-	Type    string `json:"type"`
-	Title   string `json:"title"`
-	Status  string `json:"status"`
-	Trust   string `json:"trust"`
-	Updated int64  `json:"updated"`
+	Path   string `json:"path"`
+	Type   string `json:"type"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+	Trust  string `json:"trust"`
+	// Stale is true when a checked file source no longer matches its cited lines.
+	Stale        bool     `json:"stale"`
+	StaleSources []string `json:"stale_sources"`
+	Updated      int64    `json:"updated"`
 }
 
 // Concept is a curated note with its text, sources, and reviews.
