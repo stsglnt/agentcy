@@ -35,7 +35,7 @@ func DataDir(home string, homeSet bool) (string, error) {
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		return "", err
 	}
-	if err := checkPrivateDirectory(path); err != nil {
+	if err := CheckPrivateDirectory(path); err != nil {
 		return "", err
 	}
 	return RealPath(path, true)
@@ -48,12 +48,12 @@ func PrivateDirectory(path string) error {
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		return err
 	}
-	return checkPrivateDirectory(path)
+	return CheckPrivateDirectory(path)
 }
 
-// checkPrivateDirectory rejects a symbolic link, a non-directory, a directory owned by
+// CheckPrivateDirectory rejects a symbolic link, a non-directory, a directory owned by
 // another user, and any group or other permission bit using a single Lstat call.
-func checkPrivateDirectory(path string) error {
+func CheckPrivateDirectory(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return err

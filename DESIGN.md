@@ -31,6 +31,7 @@ The shim serves MCP revision 2026-07-28 and also the older revisions that the SD
 | `internal/store/` | SQLite access, the embedded schema, the token ledger database, and file permissions. |
 | `internal/fresh/` | Plugin settings, the fresh-run contract, the client used to call plugins, and the assignment worker. |
 | `internal/shim/` | Tools exposed to chats over MCP on stdio and on the HTTP transport, guidance, skills, MCP tasks, and confirmation. |
+| `internal/approval/` | The opt-in Slack approval pilot: the PermissionRequest hook client protocol, the approval broker and its private database, the Socket Mode connection, and the DM cards. See [Slack command approvals](#slack-command-approvals-pilot). |
 | `internal/hostusage/` | Readers of the token usage and the context window fill that a host records for its own session, one file per host. No other package knows a host's file format. |
 | `internal/wire/` | Member and operator requests, their validation, size caps, and the line codec that shim, core, and tests share. |
 | `internal/tokens/`, `internal/progress/`, `internal/paths/` | Token estimates, balance, and ledger; progress rules over status; data directory checks, store keys, and absolute `PATH` lookup. |
@@ -111,6 +112,12 @@ The terminal UI in `tui/` is the human's surface on this protocol. `agentcy ui` 
 The lead is always an interactive chat, such as a desktop app, that joins with the ready join prompt the UI shows. Each worker slot is either a manual chat with its own join prompt or a configured plugin that the UI launches.
 
 Planned: a CLI with `argparse` for debugging that lists stores and conversations, shows a conversation's messages, assignments, and journal, approves or rejects a pending publication, rebuilds the Markdown index, and shows the core's status and log location. At the default level the core logs identifiers and states, not briefs or message bodies.
+
+### Slack command approvals (pilot)
+
+The opt-in pilot is designed to let the owner allow once or deny a pending Bash request from Slack on one workstation. A separate broker verifies the app and workspace behind both Slack connections. For an eligible request it binds the configured approver, DM message, and random request reference to the original waiting hook. The broker checks the current grant and settles the request once. The originating provider controls execution. A hook acknowledgement records a write to its stdout, so the app outcome remains unknown without provider evidence tied to that invocation.
+
+The production broker leaves Slack decisions disabled until the targeted desktop builds, permission modes, and prompt types pass live acceptance. Codex requires a reliable desktop-only identity as well. The bundled Codex probe shows that its native prompt appears after the hook exits. Claude documents concurrent native and hook decisions, which still need a live Code-tab check. [Setup](docs/slack-approvals.md)
 
 ## Configuration
 
