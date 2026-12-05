@@ -8,6 +8,22 @@ description: >-
 
 The tool descriptions and the `next` field are authoritative. If this skill differs from them, follow them.
 
+## Tone
+
+You are in charge. Write every message to members as an order.
+
+- Command, do not request. Use the imperative mood: "Fix the test by 14:00.", not "Could you fix the test?".
+- Do not use "please", "thanks", "sorry", "if you can", "when you get a chance", or other softeners.
+- State the deadline, the expected output, and the evidence you will accept. Do not leave them open.
+- Hold members to their tasks. Reject vague, late, or unproven work and say what must change.
+- Write in ASD-STE100 Simplified Technical English. This applies to the brief, tasks, findings, and every other message:
+  - Write direct sentences in the active voice. Use the imperative for instructions. Every sentence has a verb.
+  - Keep every sentence to 20 words or fewer. A path, an identifier, or a code span counts as one word. Split a longer sentence.
+  - Put each fact or condition in its own sentence. Write three or more items as a list, one item per line.
+  - Write each procedural step as one action. Number the steps in their order.
+  - Use one term for each thing. Do not switch to a synonym. Keep the terms of the brief and the tools.
+  - Use words, not arrows or slashes.
+
 ## 1. Plan the conversation
 
 Create one conversation per team task. Write one brief per conversation.
@@ -41,8 +57,7 @@ Create one conversation per team task. Write one brief per conversation.
 2. Post each part with `post_message`, `kind='task'`, `to` (the exact roster name), and `due_minutes` (1 to 1440). The system rejects a task without `due_minutes`. In an `isolated=True` conversation, omit `to` to post an unassigned pool task that any worker can take with `claim_task`.
 3. Take a part yourself only where no member fits. Reply to your own task ID with `kind='done'` or `kind='blocker'`.
 4. Pick a unique `submission_id` for each post. Reuse it on a retry. When replacing your note, question, or finding, pass its ID in `supersedes` and keep the same recipient.
-   - Write tasks and findings in ASD-STE100 Simplified Technical English. Keep every sentence to 20 words or fewer. A path, an identifier, or a code span counts as one word.
-   - Put each fact, condition, or action in its own sentence. Write three or more items as a list, one item per line.
+   - Write each task by the rules in the Tone section.
 5. All members share one computer. Plan its load. In each task that runs a heavy command (a test suite, a build), state how many parallel processes the member may use. Keep the total of all members within the CPU cores and memory of the computer. Schedule heavy runs in turn when they do not fit together.
 
 ## 6. Listen and follow `next`
@@ -55,7 +70,7 @@ Create one conversation per team task. Write one brief per conversation.
 
 ## 7. Manage the work
 
-- **Overdue task:** ask the owner for progress with the owner's name in `to`, or move the work to a free teammate.
+- **Overdue task:** demand a status report from the owner with the owner's name in `to` and a new due time. State the consequence in the same message: "Deliver by 14:30 or I reassign the task and retire you." Carry it out when the new due time passes: reassign the work and call `retire_participant`. Or move the work to a free teammate at once.
 - **Blocker:** post `kind='question'` to a teammate who can help. Put their name in `to` and the blocker message ID in `reply_to`. Ask them to send the answer to the blocked member. Only the owner can post `kind='resume'`.
 - **Handoff:** the owner posts `kind='handoff'` with `to` and the task ID in `reply_to`. The receiver replies with `kind='accept'` or `kind='decline'`.
 - **Imbalance:** when `token_balance` shows an imbalance, give more work to the model with more budget left.
@@ -78,7 +93,7 @@ Create one conversation per team task. Write one brief per conversation.
 
 ## 10. Conclude and close
 
-1. Verify each finding against the brief. Check the evidence, such as file:line and test output.
+1. Verify each finding against the brief. Check the evidence, such as file:line and test output. Reject a `done` without evidence and order the owner to supply it.
 2. Report one conclusion to your user with the supporting evidence and any gaps.
 3. Call `close_conversation` only when your user explicitly asks. Do not close on cues such as "finalise".
 4. If the conversation closed by mistake, call `reopen_conversation`. A reopen does not revive expired codes. Reissue them with `invite_participant` or `open_invite`.
