@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"path/filepath"
+
+	"github.com/witseko/agentcy/internal/wire"
 )
 
 // claudeSessionVariable is the variable in which Claude Code gives its session ID to the
@@ -46,6 +48,7 @@ type claudeLine struct {
 	IsSidechain bool `json:"isSidechain"`
 	Message     struct {
 		ID    string `json:"id"`
+		Model string `json:"model"`
 		Usage *struct {
 			Input         int64 `json:"input_tokens"`
 			Output        int64 `json:"output_tokens"`
@@ -58,6 +61,7 @@ type claudeLine struct {
 // claudeResponse is one own assistant line with usage.
 type claudeResponse struct {
 	MessageID string
+	Model     string
 	Usage     Counters
 	// Sidechain is true for a subagent turn, which has its own context window.
 	Sidechain bool
@@ -83,23 +87,25 @@ func (reader *claudeReader) SessionKey() string {
 // Read sums the usage of the session's own model responses and reads the windows that
 // the status line recorded.
 func (reader *claudeReader) Read() (Reading, error) {
-	counters, err := reader.counters()
+	counters, model, err := reader.counters()
 	if err != nil {
 		return Reading{}, err
 	}
-	return Reading{Counters: counters, Limits: reader.limits()}, nil
+	return Reading{Counters: counters, Limits: reader.limits(), Model: model}, nil
 }
 
 // counters sums the usage of the session's own model responses. One response spans
 // several lines with the same message ID, so the last line of each ID counts once. The
-// context size is the input side of the last own response outside a subagent turn.
-func (reader *claudeReader) counters() (Counters, error) {
+// context size is the input side of the last own response outside a subagent turn, and
+// the model is the model of that response.
+func (reader *claudeReader) counters() (Counters, string, error) {
 	path, err := findSessionFile(reader.pattern)
 	if err != nil {
-		return Counters{}, err
+		return Counters{}, "", err
 	}
 	perMessage := map[string]Counters{}
 	var contextTokens int64
+	var model string
 	err = eachLine(path, func(line []byte) {
 		response, found := reader.ownUsage(line)
 		if !found {
@@ -109,10 +115,13 @@ func (reader *claudeReader) counters() (Counters, error) {
 		if !response.Sidechain {
 			usage := response.Usage
 			contextTokens = usage.Input + usage.CacheRead + usage.CacheCreation
+			if wire.IsModelName(response.Model) {
+				model = response.Model
+			}
 		}
 	})
 	if err != nil {
-		return Counters{}, err
+		return Counters{}, "", err
 	}
 	var total Counters
 	for _, usage := range perMessage {
@@ -122,7 +131,7 @@ func (reader *claudeReader) counters() (Counters, error) {
 		total.CacheCreation += usage.CacheCreation
 	}
 	total.ContextTokens = contextTokens
-	return total.clamped(), nil
+	return total.clamped(), model, nil
 }
 
 // limits reads the windows that the status line wrote for the session. A missing or
@@ -166,6 +175,7 @@ func (reader *claudeReader) ownUsage(line []byte) (claudeResponse, bool) {
 	}
 	return claudeResponse{
 		MessageID: parsed.Message.ID,
+		Model:     parsed.Message.Model,
 		Usage: Counters{
 			Input: usage.Input, Output: usage.Output,
 			CacheRead: usage.CacheRead, CacheCreation: usage.CacheCreation,

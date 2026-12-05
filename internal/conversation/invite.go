@@ -207,6 +207,11 @@ func storeInvitation(ctx context.Context, scope writeScope, actor *participant, 
 		// The new session starts with an empty context, so the old fill is cleared too.
 		query += ", token_hash=?, seen=?, retired=?, context_tokens=?, context_window=?, context_updated=?"
 		arguments = append(arguments, nil, nil, 0, nil, nil, nil)
+		// The new chat can run another model. It names its model in its first usage report.
+		if wanted.model == nil {
+			query += ", model=?"
+			arguments = append(arguments, nil)
+		}
 	}
 	query += " WHERE participant.id = ?"
 	if _, err := scope.tx.ExecContext(ctx, query, append(arguments, slot.id)...); err != nil {

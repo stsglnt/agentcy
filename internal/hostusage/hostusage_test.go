@@ -35,6 +35,9 @@ func TestClaudeReaderSumsOwnResponsesOnce(t *testing.T) {
 	if reading.Limits != (Limits{}) {
 		t.Fatalf("got windows %+v without a status line file", reading.Limits)
 	}
+	if reading.Model != "claude-opus-5-5" {
+		t.Fatalf("got model %q, want the model of the latest own response", reading.Model)
+	}
 }
 
 // The Codex reader takes the last running total and moves cached counts out of input.
@@ -57,6 +60,9 @@ func TestCodexReaderTakesTheLastTotal(t *testing.T) {
 	}
 	if reading.Limits != wantLimits {
 		t.Fatalf("got windows %+v, want %+v", reading.Limits, wantLimits)
+	}
+	if reading.Model != "gpt-6" {
+		t.Fatalf("got model %q, want the model of the latest turn", reading.Model)
 	}
 }
 

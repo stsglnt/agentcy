@@ -133,6 +133,9 @@ func (capture *usageCapture) report(reader hostusage.Reader, token string, membe
 		CacheReadTokens: counters.CacheRead, CacheCreationTokens: counters.CacheCreation,
 		ContextTokens: counters.ContextTokens, ContextWindow: counters.ContextWindow,
 	}
+	if reading.Model != "" {
+		request.Model = &reading.Model
+	}
 	request.FiveHourUsedPercent, request.FiveHourResetsAt = windowFields(reading.Limits.FiveHour)
 	request.WeeklyUsedPercent, request.WeeklyResetsAt = windowFields(reading.Limits.Weekly)
 	if _, err := capture.core.Exchange(ctx, request); err != nil {
