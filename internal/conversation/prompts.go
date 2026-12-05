@@ -85,7 +85,7 @@ func roleJoinTemplate(role string) string {
 	return leadJoinPrompt
 }
 
-// formatJoinPrompt prefixes a join prompt with a "[<conversation>] <name> (<role>) -
+// formatJoinPrompt prefixes a join prompt with a "[<ID tag>] <name> (<role>) -
 // <shared job>" heading and asks the agent to title its session with the heading (join_prompt in
 // repository.py). An empty template means joinPrompt.
 func formatJoinPrompt(brief string, options joinPromptOptions) string {
