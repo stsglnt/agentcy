@@ -34,6 +34,10 @@ func (bundle *bundle) curatedConcept(concept Concept) string {
 	}
 	block.sources(sources)
 	block.text("x-agentcy-trust", Trust(len(concept.Verified) > 0))
+	if len(concept.StaleSources) > 0 {
+		block.flag("x-agentcy-stale")
+		block.textList("x-agentcy-stale-sources", concept.StaleSources)
+	}
 
 	body := strings.TrimRight(concept.Body, "\n") + "\n"
 	return block.String() + body + bundle.missingFootnotes(concept)

@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
+	"github.com/witseko/agentcy/internal/evidence"
 	"github.com/witseko/agentcy/internal/export"
 	"github.com/witseko/agentcy/internal/wire"
 )
@@ -20,6 +22,7 @@ const (
 	conceptWriterOnly = "Only a lead or co-lead can write concepts"
 	conceptListOnly   = "Only a lead or co-lead can list concepts in an isolated conversation"
 	unknownConcept    = "Unknown concept"
+	staleConcept      = "Concept cites lines that changed (sources: %s). Ask the lead to update it before verifying it."
 )
 
 // maxConceptsPerConversation caps the concepts of one conversation.
@@ -41,6 +44,7 @@ type conceptVerification struct {
 // storedConcept is one concept row with its author, sources and verifications.
 type storedConcept struct {
 	id           int64
+	room         string
 	path         string
 	kind         string
 	title        string
@@ -57,6 +61,7 @@ type storedConcept struct {
 	updated      int64
 	revision     int64
 	sources      []wire.ConceptSource
+	checks       map[string]sourceCheck
 	verified     []conceptVerification
 }
 
@@ -98,7 +103,8 @@ func loadConcepts(ctx context.Context, tx *sql.Tx, room, path string) ([]*stored
 		return nil, err
 	}
 	for _, concept := range concepts {
-		if concept.sources, err = loadConceptSources(ctx, tx, concept.id); err != nil {
+		concept.room = room
+		if concept.sources, concept.checks, err = loadConceptSources(ctx, tx, concept.id); err != nil {
 			return nil, err
 		}
 		if concept.verified, err = loadConceptVerifications(ctx, tx, concept.id); err != nil {
@@ -131,28 +137,38 @@ func scanConcepts(rows *sql.Rows) ([]*storedConcept, error) {
 	return concepts, rows.Err()
 }
 
-const selectConceptSources = `SELECT source_id, message, resource, excerpt, "commit" FROM concept_source WHERE concept = ? ORDER BY rowid`
+const selectConceptSources = `SELECT source_id, message, resource, excerpt, "commit", start_line, end_line, lines_sha256, file_size, file_modified
+FROM concept_source WHERE concept = ? ORDER BY rowid`
 
-// loadConceptSources reads the sources of a concept in the order they were written.
-func loadConceptSources(ctx context.Context, tx *sql.Tx, concept int64) ([]wire.ConceptSource, error) {
+// loadConceptSources reads the sources of a concept in the order they were written, and
+// the checks of the file sources that were checked, by source ID.
+func loadConceptSources(ctx context.Context, tx *sql.Tx, concept int64) ([]wire.ConceptSource, map[string]sourceCheck, error) {
 	rows, err := tx.QueryContext(ctx, selectConceptSources, concept)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	sources := []wire.ConceptSource{}
+	checks := map[string]sourceCheck{}
 	for rows.Next() {
 		var source wire.ConceptSource
-		var message sql.NullInt64
-		var resource, excerpt, commit sql.NullString
-		if err := rows.Scan(&source.ID, &message, &resource, &excerpt, &commit); err != nil {
-			return nil, err
+		var message, startLine, endLine, fileSize, fileModified sql.NullInt64
+		var resource, excerpt, commit, linesSHA256 sql.NullString
+		if err := rows.Scan(&source.ID, &message, &resource, &excerpt, &commit, &startLine, &endLine, &linesSHA256, &fileSize, &fileModified); err != nil {
+			return nil, nil, err
 		}
 		source.Message = optionalInt(message)
 		source.Resource, source.Excerpt, source.Commit = optionalText(resource), optionalText(excerpt), optionalText(commit)
 		sources = append(sources, source)
+		if linesSHA256.Valid && resource.Valid {
+			path, _, _, _ := evidence.ParseResource(resource.String)
+			checks[source.ID] = sourceCheck{
+				path: path, startLine: int(startLine.Int64), endLine: int(endLine.Int64),
+				fingerprint: evidence.Fingerprint{LinesSHA256: linesSHA256.String, FileSize: fileSize.Int64, FileModified: fileModified.Int64},
+			}
+		}
 	}
-	return sources, rows.Err()
+	return sources, checks, rows.Err()
 }
 
 const selectConceptVerifications = `SELECT participant.label, concept_review.at, concept_review.revision
@@ -193,9 +209,10 @@ func optionalText(text sql.NullString) *string {
 	return &text.String
 }
 
-// writeConcept creates or replaces the concept at the request's path as member. A write
-// that changes nothing stored records nothing, so a retry is safe without a submission ID.
-func writeConcept(ctx context.Context, tx *sql.Tx, member *participant, request *wire.WriteConcept, now int64) (wire.Value, error) {
+// writeConcept creates or replaces the concept at the request's path as member, after it
+// checks the quoted file sources against the conversation's repository. A write that
+// changes nothing stored records nothing, so a retry is safe without a submission ID.
+func (handler *Handler) writeConcept(ctx context.Context, tx *sql.Tx, workspace string, member *participant, request *wire.WriteConcept, now int64) (wire.Value, error) {
 	if err := checkConceptWriter(member); err != nil {
 		return wire.Value{}, err
 	}
@@ -213,6 +230,10 @@ func writeConcept(ctx context.Context, tx *sql.Tx, member *participant, request 
 	if err != nil {
 		return wire.Value{}, err
 	}
+	checks, err := handler.checkConceptSources(ctx, tx, workspace, member.Room, request.Sources)
+	if err != nil {
+		return wire.Value{}, err
+	}
 	if previous != nil && sameConcept(previous, request) {
 		return conceptWriteResult(previous.path, previous.status, previous.generated, previous.updated, false), nil
 	}
@@ -224,7 +245,7 @@ func writeConcept(ctx context.Context, tx *sql.Tx, member *participant, request 
 	if err != nil {
 		return wire.Value{}, err
 	}
-	if err := storeConceptSources(ctx, tx, id, request.Sources); err != nil {
+	if err := storeConceptSources(ctx, tx, id, request.Sources, checks); err != nil {
 		return wire.Value{}, err
 	}
 	verb := "drafted"
@@ -341,7 +362,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	updateConcept = `UPDATE concept SET type = ?, title = ?, description = ?, body = ?, tags = ?, status = ?, superseded_by = ?, author = ?, author_model = ?, generated = ?, updated = ?, revision = ?
 WHERE concept.id = ?`
 	deleteConceptSources = `DELETE FROM concept_source WHERE concept = ?`
-	insertConceptSource  = `INSERT INTO concept_source (concept, source_id, message, resource, excerpt, "commit") VALUES (?, ?, ?, ?, ?, ?)`
+	insertConceptSource  = `INSERT INTO concept_source (concept, source_id, message, resource, excerpt, "commit", start_line, end_line, lines_sha256, file_size, file_modified)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 )
 
 // storeConcept inserts a new concept, or replaces every field of previous, and returns
@@ -369,13 +391,24 @@ func storeConcept(ctx context.Context, tx *sql.Tx, member *participant, request 
 	return previous.id, err
 }
 
-// storeConceptSources replaces the sources of a concept.
-func storeConceptSources(ctx context.Context, tx *sql.Tx, concept int64, sources []wire.ConceptSource) error {
+// storeConceptSources replaces the sources of a concept, with the check of each file
+// source that has one.
+func storeConceptSources(ctx context.Context, tx *sql.Tx, concept int64, sources []wire.ConceptSource, checks map[string]sourceCheck) error {
 	if _, err := tx.ExecContext(ctx, deleteConceptSources, concept); err != nil {
 		return err
 	}
 	for _, source := range sources {
-		if _, err := tx.ExecContext(ctx, insertConceptSource, concept, source.ID, source.Message, source.Resource, source.Excerpt, source.Commit); err != nil {
+		var startLine, endLine, fileSize, fileModified sql.NullInt64
+		var linesSHA256 sql.NullString
+		if check, checked := checks[source.ID]; checked {
+			startLine = sql.NullInt64{Int64: int64(check.startLine), Valid: true}
+			endLine = sql.NullInt64{Int64: int64(check.endLine), Valid: true}
+			linesSHA256 = sql.NullString{String: check.fingerprint.LinesSHA256, Valid: true}
+			fileSize = sql.NullInt64{Int64: check.fingerprint.FileSize, Valid: true}
+			fileModified = sql.NullInt64{Int64: check.fingerprint.FileModified, Valid: true}
+		}
+		if _, err := tx.ExecContext(ctx, insertConceptSource, concept, source.ID, source.Message, source.Resource, source.Excerpt, source.Commit,
+			startLine, endLine, linesSHA256, fileSize, fileModified); err != nil {
 			return err
 		}
 	}
@@ -396,7 +429,7 @@ func conceptWriteResult(path, status string, generated, updated int64, changed b
 // listConcepts serves list_concepts: a summary of each concept, sorted by path. In an
 // isolated conversation only a lead or co-lead may list them, because a concept may cite
 // any lane.
-func listConcepts(ctx context.Context, tx *sql.Tx, member *participant) (wire.Value, error) {
+func (handler *Handler) listConcepts(ctx context.Context, tx *sql.Tx, workspace string, member *participant) (wire.Value, error) {
 	if !isLeader(member.Role) {
 		isolated, err := IsRoomIsolated(ctx, tx, member.Room)
 		if err != nil {
@@ -406,7 +439,7 @@ func listConcepts(ctx context.Context, tx *sql.Tx, member *participant) (wire.Va
 			return wire.Value{}, reject(conceptListOnly)
 		}
 	}
-	summaries, err := conceptSummaries(ctx, tx, member.Room)
+	summaries, err := handler.conceptSummaries(ctx, tx, workspace, member.Room)
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -417,8 +450,13 @@ const selectConceptSummaries = `SELECT path, type, title, status, updated,
 	EXISTS (SELECT 1 FROM concept_review AS review WHERE review.concept = concept.id AND review.revision = concept.revision)
 FROM concept WHERE room = ? ORDER BY path`
 
-// conceptSummaries reads lightweight rows for a list. The room cap bounds the reply.
-func conceptSummaries(ctx context.Context, tx *sql.Tx, room string) ([]wire.Value, error) {
+// conceptSummaries reads lightweight rows for a list, with the stale state of each
+// concept. The room cap bounds the reply.
+func (handler *Handler) conceptSummaries(ctx context.Context, tx *sql.Tx, workspace, room string) ([]wire.Value, error) {
+	stale, err := handler.roomStaleSources(ctx, tx, workspace, room)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := tx.QueryContext(ctx, selectConceptSummaries, room)
 	if err != nil {
 		return nil, err
@@ -438,6 +476,7 @@ func conceptSummaries(ctx context.Context, tx *sql.Tx, room string) ([]wire.Valu
 		summary.Set("title", wire.TextValue(title))
 		summary.Set("status", wire.TextValue(status))
 		summary.Set("trust", wire.TextValue(export.Trust(verified)))
+		setStale(summary, stale[path])
 		summary.Set("updated", wire.IntValue(updated))
 		summaries = append(summaries, summary)
 	}
@@ -445,20 +484,16 @@ func conceptSummaries(ctx context.Context, tx *sql.Tx, room string) ([]wire.Valu
 }
 
 // operatorConcepts lists summaries or fetches one concept with its text and sources.
-func operatorConcepts(ctx context.Context, tx *sql.Tx, request *wire.OperatorConcepts) (wire.Value, error) {
+func (handler *Handler) operatorConcepts(ctx context.Context, tx *sql.Tx, workspace string, request *wire.OperatorConcepts) (wire.Value, error) {
 	human, err := humanActor(ctx, tx, request.Conversation)
 	if err != nil {
 		return wire.Value{}, err
 	}
 	var values []wire.Value
 	if request.Path == nil {
-		values, err = conceptSummaries(ctx, tx, human.Room)
+		values, err = handler.conceptSummaries(ctx, tx, workspace, human.Room)
 	} else {
-		var concepts []*storedConcept
-		concepts, err = loadConcepts(ctx, tx, human.Room, *request.Path)
-		for _, concept := range concepts {
-			values = append(values, conceptValue(concept))
-		}
+		values, err = handler.conceptValues(ctx, tx, workspace, human.Room, *request.Path)
 	}
 	if err != nil {
 		return wire.Value{}, err
@@ -475,8 +510,9 @@ const (
 
 // verifyConcept records the human's review of a concept at now in any state of the
 // conversation. A draft becomes stable; a deprecated concept stays deprecated. A second
-// review in the same second changes nothing.
-func verifyConcept(ctx context.Context, tx *sql.Tx, human *participant, request *wire.OperatorVerifyConcept, now int64) (wire.Value, error) {
+// review in the same second changes nothing. A stale concept cannot be verified, because
+// its text describes lines that changed.
+func (handler *Handler) verifyConcept(ctx context.Context, tx *sql.Tx, workspace string, human *participant, request *wire.OperatorVerifyConcept, now int64) (wire.Value, error) {
 	path := request.Path
 	concepts, err := loadConcepts(ctx, tx, human.Room, path)
 	if err != nil {
@@ -489,12 +525,19 @@ func verifyConcept(ctx context.Context, tx *sql.Tx, human *participant, request 
 	if request.Revision != concept.revision {
 		return wire.Value{}, reject("Concept changed. Review the current revision before verifying it.")
 	}
+	stale, err := handler.staleSources(ctx, tx, workspace, concept)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	if len(stale) > 0 {
+		return wire.Value{}, rejectf(staleConcept, strings.Join(stale, ", "))
+	}
 	inserted, err := tx.ExecContext(ctx, insertConceptVerification, concept.id, human.ID, now, concept.revision)
 	if err != nil {
 		return wire.Value{}, err
 	}
 	if added, err := inserted.RowsAffected(); err != nil || added == 0 {
-		return conceptValue(concepts[0]), err
+		return conceptValue(concepts[0], stale), err
 	}
 	if _, err := tx.ExecContext(ctx, stabilizeConcept, conceptStable, concepts[0].id, conceptDraft); err != nil {
 		return wire.Value{}, err
@@ -506,11 +549,34 @@ func verifyConcept(ctx context.Context, tx *sql.Tx, human *participant, request 
 	if err != nil {
 		return wire.Value{}, err
 	}
-	return conceptValue(concepts[0]), nil
+	return conceptValue(concepts[0], stale), nil
+}
+
+// conceptValues describes the concept at path, if any, with its stale sources.
+func (handler *Handler) conceptValues(ctx context.Context, tx *sql.Tx, workspace, room, path string) ([]wire.Value, error) {
+	concepts, err := loadConcepts(ctx, tx, room, path)
+	if err != nil {
+		return nil, err
+	}
+	values := make([]wire.Value, 0, len(concepts))
+	for _, concept := range concepts {
+		stale, err := handler.staleSources(ctx, tx, workspace, concept)
+		if err != nil {
+			return nil, err
+		}
+		values = append(values, conceptValue(concept, stale))
+	}
+	return values, nil
+}
+
+// setStale records whether a concept is stale and which sources changed.
+func setStale(value wire.Value, staleSources []string) {
+	value.Set("stale", wire.BoolValue(len(staleSources) > 0))
+	value.Set("stale_sources", wire.TextList(staleSources))
 }
 
 // conceptValue describes one concept for the operator protocol.
-func conceptValue(concept *storedConcept) wire.Value {
+func conceptValue(concept *storedConcept, staleSources []string) wire.Value {
 	value := wire.NewObject()
 	value.Set("path", wire.TextValue(concept.path))
 	value.Set("type", wire.TextValue(concept.kind))
@@ -526,6 +592,7 @@ func conceptValue(concept *storedConcept) wire.Value {
 	value.Set("updated", wire.IntValue(concept.updated))
 	value.Set("revision", wire.IntValue(concept.revision))
 	value.Set("trust", wire.TextValue(concept.trust()))
+	setStale(value, staleSources)
 	sources := make([]wire.Value, 0, len(concept.sources))
 	for _, source := range concept.sources {
 		entry := wire.NewObject()
@@ -534,6 +601,8 @@ func conceptValue(concept *storedConcept) wire.Value {
 		entry.Set("resource", optionalTextValue(source.Resource))
 		entry.Set("excerpt", optionalTextValue(source.Excerpt))
 		entry.Set("commit", optionalTextValue(source.Commit))
+		_, checked := concept.checks[source.ID]
+		entry.Set("checked", wire.BoolValue(checked))
 		sources = append(sources, entry)
 	}
 	value.Set("sources", wire.ListValue(sources))

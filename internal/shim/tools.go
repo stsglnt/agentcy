@@ -67,11 +67,12 @@ var (
 		{Name: "plugin", Field: "plugin", TypeOnly: true},
 		{Name: "relaunch", Field: "relaunch"},
 	}
-	closeArguments      = sameNames("token", "summary")
-	reopenArguments     = sameNames("token", "note")
-	listClosedArguments = sameNames("archived")
-	readClosedArguments = sameNames("conversation", "after")
-	exportArguments     = []wire.Argument{
+	closeArguments          = sameNames("token", "summary")
+	reopenArguments         = sameNames("token", "note")
+	listClosedArguments     = sameNames("archived")
+	searchConceptsArguments = sameNames("query")
+	readClosedArguments     = sameNames("conversation", "after")
+	exportArguments         = []wire.Argument{
 		{Name: "conversation", Field: "conversation"},
 		{Name: "token", Field: "token", NullIsAbsent: true},
 		{Name: "include_transcript", Field: "include_transcript"},
@@ -122,6 +123,9 @@ func (shim *shimServer) memberTools() map[string]toolFunction {
 		"claim_task":    shim.claimTask,
 		"write_concept": shim.sender(func() wire.Request { return &wire.WriteConcept{Workspace: shim.workspace} }, writeConceptArguments),
 		"list_concepts": shim.sender(func() wire.Request { return &wire.ListConcepts{Workspace: shim.workspace} }, tokenArguments),
+		"search_concepts": shim.sender(func() wire.Request {
+			return &wire.SearchConcepts{Workspace: shim.workspace, All: shim.closedFromAllStores}
+		}, searchConceptsArguments),
 	}
 }
 

@@ -86,9 +86,9 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 // version19Fixture is the sqlite_master dump of a new version 19 workspace store.
 const version19Fixture = "workspace_v19_master.jsonl"
 
-// currentFixture is the sqlite_master dump of a new version 23 workspace store: the
+// currentFixture is the sqlite_master dump of a new version 24 workspace store: the
 // version 19 schema followed by the workspace migrations.
-const currentFixture = "workspace_v23_master.jsonl"
+const currentFixture = "workspace_v24_master.jsonl"
 
 // fixtureRows reads a checked-in sqlite_master dump: the ledger one the Python core wrote
 // at commit 17eb9ce, or one of the Go workspace schemas.
@@ -147,7 +147,7 @@ func compareRows(t *testing.T, got, want [][]any) {
 	}
 }
 
-// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 23
+// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 24
 // dump and checks that it lives in a private stores directory.
 func TestNewStoreMatchesCurrentSchema(t *testing.T) {
 	directory := newDataDir(t)
@@ -334,7 +334,7 @@ func TestFullTextTriggersFire(t *testing.T) {
 // newer store, and a newer ledger.
 func TestOtherVersionsAreRefused(t *testing.T) {
 	ctx := context.Background()
-	for _, version := range []int{14, 15, 16, 17, 18, 1, 24, -1} {
+	for _, version := range []int{14, 15, 16, 17, 18, 1, SchemaVersion + 1, -1} {
 		directory := newStoresDir(t)
 		path := storePathIn(directory)
 		if _, err := openRaw(t, path).Exec("PRAGMA user_version=" + strconv.Itoa(version)); err != nil {
@@ -787,5 +787,27 @@ func TestVersion22StoreKeepsLegacyReviews(t *testing.T) {
 	}
 	if got := columnValues(t, database, "SELECT revision FROM concept"); !reflect.DeepEqual(got, []any{int64(1)}) {
 		t.Errorf("concept revision = %v, want [1]", got)
+	}
+}
+
+// TestVersion23StoreIndexesConceptsAndKeepsSourcesUnchecked migrates a version 23 store
+// with a concept: the concept enters the search index, and its file source has no
+// fingerprint.
+func TestVersion23StoreIndexesConceptsAndKeepsSourcesUnchecked(t *testing.T) {
+	directory := newStoresDir(t)
+	path := storePathIn(directory)
+	writeVersion19Store(t, path, 23, version20Changes, version21Changes, version22Changes, version23Changes,
+		"INSERT INTO concept (room, path, type, title, body, author, generated, updated) VALUES ('r1', 'decisions/retry', 'Decision', 'Retry only idempotent jobs', 'Body', 1, 5, 5)",
+		"INSERT INTO concept_source (concept, source_id, resource, excerpt) VALUES (1, 'retry-go', 'retry.go#L4', 'if !job.Idempotent {')")
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
+	if got := columnValues(t, database, "SELECT rowid FROM concept_fts WHERE concept_fts MATCH 'idempotent'"); !reflect.DeepEqual(got, []any{int64(1)}) {
+		t.Errorf("search for the migrated concept = %v, want [1]", got)
+	}
+	if got := columnValues(t, database, "SELECT lines_sha256 FROM concept_source"); !reflect.DeepEqual(got, []any{nil}) {
+		t.Errorf("migrated source fingerprint = %v, want [nil]", got)
 	}
 }

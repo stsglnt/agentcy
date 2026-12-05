@@ -433,6 +433,8 @@
           "title": "Retry only idempotent jobs",
           "status": "stable",
           "trust": "human-reviewed",
+          "stale": false,
+          "stale_sources": [],
           "updated": 1700000300
         }
       ]
@@ -466,20 +468,24 @@
       "generated": 1700000300,
       "updated": 1700000300,
       "trust": "human-reviewed",
+      "stale": false,
+      "stale_sources": [],
       "sources": [
         {
           "id": "m2",
           "message": 2,
           "resource": null,
           "excerpt": null,
-          "commit": null
+          "commit": null,
+          "checked": false
         },
         {
           "id": "retry-go",
           "message": null,
           "resource": "internal/worker/retry.go#L40-L58",
           "excerpt": "if !job.Idempotent {",
-          "commit": "abc1234"
+          "commit": "abc1234",
+          "checked": true
         }
       ],
       "verifications": [

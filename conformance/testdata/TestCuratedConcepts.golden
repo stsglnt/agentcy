@@ -97,19 +97,25 @@
   }
 }
 
-== 7. a worker cannot write a concept
+== 7. a quote that differs from the file is refused
+-> {"action": "write_concept", "body": "Only idempotent jobs retry.[^f1]", "description": "The worker retries a job only when it is idempotent.", "path": "decisions/retry", "sources": [{"excerpt": "if job.Idempotent {", "id": "retry-go", "resource": "internal/worker/retry.go#L40"}], "tags": ["worker"], "title": "Retry only idempotent jobs", "token": "<token-1>", "type": "Decision", "workspace": "<workspace-1>"}
+<- {
+  "error": "Source retry-go: The excerpt does not match internal/worker/retry.go lines 40-40, which read:\nif !job.Idempotent {"
+}
+
+== 8. a worker cannot write a concept
 -> {"action": "write_concept", "body": "Only idempotent jobs retry.[^f1]", "description": "The worker retries a job only when it is idempotent.", "path": "decisions/retry", "sources": [{"id": "f1", "message": 1}, {"commit": "abc1234", "excerpt": "if !job.Idempotent {", "id": "retry-go", "resource": "internal/worker/retry.go#L40"}], "tags": ["worker"], "title": "Retry only idempotent jobs", "token": "<token-2>", "type": "Decision", "workspace": "<workspace-1>"}
 <- {
   "error": "Only a lead or co-lead can write concepts"
 }
 
-== 8. a reserved path is refused
+== 9. a reserved path is refused
 -> {"action": "write_concept", "body": "Only idempotent jobs retry.[^f1]", "description": "The worker retries a job only when it is idempotent.", "path": "tasks/t-1", "sources": [{"id": "f1", "message": 1}, {"commit": "abc1234", "excerpt": "if !job.Idempotent {", "id": "retry-go", "resource": "internal/worker/retry.go#L40"}], "tags": ["worker"], "title": "Retry only idempotent jobs", "token": "<token-1>", "type": "Decision", "workspace": "<workspace-1>"}
 <- {
   "error": "Invalid bridge arguments"
 }
 
-== 9. Alpha lists the concepts
+== 10. Alpha lists the concepts
 -> {"action": "list_concepts", "token": "<token-2>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -120,13 +126,15 @@
         "title": "Retry only idempotent jobs",
         "status": "draft",
         "trust": "unverified",
+        "stale": false,
+        "stale_sources": [],
         "updated": "<now>"
       }
     ]
   }
 }
 
-== 10. the human lists the concepts
+== 11. the human lists the concepts
 -> {"action": "operator_concepts", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
   "result": {
@@ -138,13 +146,15 @@
         "title": "Retry only idempotent jobs",
         "status": "draft",
         "trust": "unverified",
+        "stale": false,
+        "stale_sources": [],
         "updated": "<now>"
       }
     ]
   }
 }
 
-== 11. the human verifies the concept
+== 12. the human verifies the concept
 -> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "path": "decisions/retry", "revision": 1, "version": 1}
 <- {
   "result": {
@@ -164,20 +174,24 @@
     "updated": "<now>",
     "revision": 1,
     "trust": "human-reviewed",
+    "stale": false,
+    "stale_sources": [],
     "sources": [
       {
         "id": "f1",
         "message": 1,
         "resource": null,
         "excerpt": null,
-        "commit": null
+        "commit": null,
+        "checked": false
       },
       {
         "id": "retry-go",
         "message": null,
         "resource": "internal/worker/retry.go#L40",
         "excerpt": "if !job.Idempotent {",
-        "commit": "abc1234"
+        "commit": "abc1234",
+        "checked": true
       }
     ],
     "verifications": [
@@ -190,13 +204,13 @@
   }
 }
 
-== 12. an unknown concept
+== 13. an unknown concept
 -> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "path": "decisions/missing", "revision": 1, "version": 1}
 <- {
   "error": "Unknown concept"
 }
 
-== 13. the lead lists a verified concept
+== 14. the lead lists a verified concept
 -> {"action": "list_concepts", "token": "<token-1>", "workspace": "<workspace-1>"}
 <- {
   "result": {
@@ -207,13 +221,15 @@
         "title": "Retry only idempotent jobs",
         "status": "stable",
         "trust": "human-reviewed",
+        "stale": false,
+        "stale_sources": [],
         "updated": "<now>"
       }
     ]
   }
 }
 
-== 14. export with the curated concept
+== 15. export with the curated concept
 -> {"action": "operator_export", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
 <- {
   "result": {
@@ -246,6 +262,73 @@
       {
         "path": "references/transcript.md",
         "content": "# Transcript\n\nEvery published message of the conversation, oldest first. Message bodies are shown verbatim in code blocks.\n\n<a id=\"m1\"></a>\n\n## m1\n\n* Kind: finding\n* Author: Alpha (`agentcy:alpha`)\n* Time: <now>\n\n```text\nRetries are safe for idempotent jobs\n```\n\n<a id=\"m2\"></a>\n\n## m2\n\n* Kind: event\n* Author: Lead (`lead/lead-model`)\n* Time: <now>\n\n```text\nConcept decisions/retry drafted by Lead\n```\n\n<a id=\"m3\"></a>\n\n## m3\n\n* Kind: event\n* Author: Human (`human:operator`)\n* Time: <now>\n\n```text\nConcept decisions/retry verified by Human\n```\n"
+      }
+    ]
+  }
+}
+
+== 16. the lead lists a stale concept
+-> {"action": "list_concepts", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "concepts": [
+      {
+        "path": "decisions/retry",
+        "type": "Decision",
+        "title": "Retry only idempotent jobs",
+        "status": "stable",
+        "trust": "human-reviewed",
+        "stale": true,
+        "stale_sources": [
+          "retry-go"
+        ],
+        "updated": "<now>"
+      }
+    ]
+  }
+}
+
+== 17. the human cannot verify a stale concept
+-> {"action": "operator_verify_concept", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "path": "decisions/retry", "revision": 1, "version": 1}
+<- {
+  "error": "Concept cites lines that changed (sources: retry-go). Ask the lead to update it before verifying it."
+}
+
+== 18. an open conversation's concepts are not searchable
+-> {"action": "search_concepts", "query": "idempotent", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "concepts": []
+  }
+}
+
+== 19. the human closes
+-> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "closed": true
+  }
+}
+
+== 20. any chat searches the closed conversation's concepts
+-> {"action": "search_concepts", "query": "idempotent", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "concepts": [
+      {
+        "conversation": "<room-1>",
+        "directory": "<checkout>",
+        "path": "decisions/retry",
+        "type": "Decision",
+        "title": "Retry only idempotent jobs",
+        "status": "stable",
+        "trust": "human-reviewed",
+        "stale": true,
+        "stale_sources": [
+          "retry-go"
+        ],
+        "updated": "<now>",
+        "excerpt": "Only idempotent jobs retry.[^f1]"
       }
     ]
   }

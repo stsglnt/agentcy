@@ -2,7 +2,13 @@
 
 package conformance
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
 
 // From test_operator.py and test_open_invite.py: the human adds, reissues and reinvites
 // slots, toggles the open invite and retires members.
@@ -122,11 +128,15 @@ func TestOperatorExport(t *testing.T) {
 	s.operator("export an unknown conversation", "operator_export", fields{"conversation": "0123456789abcdef01234567"})
 }
 
-// Curated concepts: the lead writes a concept, a retry with the same content changes
-// nothing, a worker cannot write, members list them, the human lists and verifies them,
-// and the export carries the curated document with its trust.
+// Curated concepts: the lead writes a concept whose file quote the core checks, a retry
+// with the same content changes nothing, a quote that differs from the file is refused, a
+// worker cannot write, members list them, the human lists and verifies them, the export
+// carries the curated document with its trust, the concept turns stale when the quoted
+// line changes, and any chat finds it by search once the conversation is closed.
 func TestCuratedConcepts(t *testing.T) {
 	s := newScenario(t)
+	retryLines := strings.Repeat("// line\n", 39) + "if !job.Idempotent {\n"
+	writeCheckoutFile(t, s.directory, "internal/worker/retry.go", retryLines)
 	created := s.operator("human creates", "operator_create", fields{"brief": "Document the work", "lead": "Lead", "invitees": []any{"Alpha"}})
 	conversation := created.text("conversation")
 	lead := s.member("lead joins with a model", "join", fields{"code": created.invitationCode("Lead"), "model": "lead/model"}).text("token")
@@ -142,6 +152,9 @@ func TestCuratedConcepts(t *testing.T) {
 	}
 	s.member("the lead writes a concept", "write_concept", concept)
 	s.member("a retry with the same content changes nothing", "write_concept", concept)
+	misquoted := copyFields(concept)
+	misquoted["sources"] = []any{fields{"id": "retry-go", "resource": "internal/worker/retry.go#L40", "excerpt": "if job.Idempotent {"}}
+	s.member("a quote that differs from the file is refused", "write_concept", misquoted)
 	workerConcept := copyFields(concept)
 	workerConcept["token"] = alpha
 	s.member("a worker cannot write a concept", "write_concept", workerConcept)
@@ -154,4 +167,27 @@ func TestCuratedConcepts(t *testing.T) {
 	s.operator("an unknown concept", "operator_verify_concept", fields{"conversation": conversation, "path": "decisions/missing", "revision": 1})
 	s.member("the lead lists a verified concept", "list_concepts", fields{"token": lead})
 	s.operator("export with the curated concept", "operator_export", fields{"conversation": conversation})
+	writeCheckoutFile(t, s.directory, "internal/worker/retry.go", strings.Repeat("// line\n", 39)+"if !job.Retryable {\n")
+	s.member("the lead lists a stale concept", "list_concepts", fields{"token": lead})
+	s.operator("the human cannot verify a stale concept", "operator_verify_concept", fields{"conversation": conversation, "path": "decisions/retry", "revision": 1})
+	s.member("an open conversation's concepts are not searchable", "search_concepts", fields{"query": "idempotent"})
+	s.operator("the human closes", "operator_close", fields{"conversation": conversation})
+	s.member("any chat searches the closed conversation's concepts", "search_concepts", fields{"query": "idempotent"})
+}
+
+// writeCheckoutFile writes content to a file of the checkout, creating its folders, with
+// a modification time apart from the previous write so a change is seen.
+func writeCheckoutFile(t *testing.T, checkout, relative, content string) {
+	t.Helper()
+	path := filepath.Join(checkout, relative)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Now().Add(time.Duration(len(content)) * time.Second)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
 }

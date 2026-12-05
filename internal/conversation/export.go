@@ -25,12 +25,12 @@ var memberExportTooLarge = fmt.Sprintf("The export exceeds the %d MiB reply limi
 // operatorExport renders one conversation of any state as an OKF bundle and returns its
 // files. The human sees every published message; held sealed proposals are not messages,
 // so they never reach the bundle.
-func (handler *Handler) operatorExport(ctx context.Context, tx *sql.Tx, request *wire.OperatorExport, now int64) (wire.Value, error) {
+func (handler *Handler) operatorExport(ctx context.Context, tx *sql.Tx, workspace string, request *wire.OperatorExport, now int64) (wire.Value, error) {
 	human, err := humanActor(ctx, tx, request.Conversation)
 	if err != nil {
 		return wire.Value{}, err
 	}
-	result, err := handler.renderExport(ctx, tx, human, nil, true, now)
+	result, err := handler.renderExport(ctx, tx, workspace, human, nil, true, now)
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -58,7 +58,7 @@ func (handler *Handler) memberExport(ctx context.Context, workspace string, requ
 			if err != nil {
 				return wire.Value{}, err
 			}
-			return handler.exportResult(ctx, tx, human, member, request.IncludeTranscript, now, memberExportTooLarge)
+			return handler.exportResult(ctx, tx, workspace, human, member, request.IncludeTranscript, now, memberExportTooLarge)
 		})
 		return core.Outcome{Result: result}, err
 	}
@@ -78,7 +78,7 @@ func (handler *Handler) memberExport(ctx context.Context, workspace string, requ
 		if err != nil {
 			return wire.Value{}, err
 		}
-		return handler.exportResult(ctx, tx, human, nil, request.IncludeTranscript, now, memberExportTooLarge)
+		return handler.exportResult(ctx, tx, workspace, human, nil, request.IncludeTranscript, now, memberExportTooLarge)
 	})
 	return core.Outcome{Result: result}, err
 }
@@ -88,8 +88,8 @@ const selectClosedConversation = `SELECT 1 FROM conversation WHERE conversation.
 // exportResult renders a conversation as seen by viewer and returns its files, or rejects
 // with tooLarge when the reply would pass the reply cap. A nil viewer sees every published
 // message. Without includeTranscript the bundle leaves out references/transcript.md.
-func (handler *Handler) exportResult(ctx context.Context, tx *sql.Tx, human *humanRoom, viewer *participant, includeTranscript bool, now int64, tooLarge string) (wire.Value, error) {
-	result, err := handler.renderExport(ctx, tx, human, viewer, includeTranscript, now)
+func (handler *Handler) exportResult(ctx context.Context, tx *sql.Tx, workspace string, human *humanRoom, viewer *participant, includeTranscript bool, now int64, tooLarge string) (wire.Value, error) {
+	result, err := handler.renderExport(ctx, tx, workspace, human, viewer, includeTranscript, now)
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -97,8 +97,8 @@ func (handler *Handler) exportResult(ctx context.Context, tx *sql.Tx, human *hum
 }
 
 // renderExport turns one read transaction into the full export payload.
-func (handler *Handler) renderExport(ctx context.Context, tx *sql.Tx, human *humanRoom, viewer *participant, includeTranscript bool, now int64) (wire.Value, error) {
-	data, err := exportData(ctx, tx, human, viewer)
+func (handler *Handler) renderExport(ctx context.Context, tx *sql.Tx, workspace string, human *humanRoom, viewer *participant, includeTranscript bool, now int64) (wire.Value, error) {
+	data, err := handler.exportData(ctx, tx, workspace, human, viewer)
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -129,7 +129,7 @@ func boundedExport(result wire.Value, tooLarge string) (wire.Value, error) {
 // tasks for the renderer. A nil viewer sees everything. A viewer that cannot manage an
 // isolated conversation sees what its own reads return, and the tasks come only from
 // those messages.
-func exportData(ctx context.Context, tx *sql.Tx, human *humanRoom, viewer *participant) (export.Conversation, error) {
+func (handler *Handler) exportData(ctx context.Context, tx *sql.Tx, workspace string, human *humanRoom, viewer *participant) (export.Conversation, error) {
 	room := human.Room
 	titleSource := human.Brief
 	if human.title.Valid && human.title.String != "" {
@@ -150,15 +150,16 @@ func exportData(ctx context.Context, tx *sql.Tx, human *humanRoom, viewer *parti
 	if data.Tasks, err = exportTasks(ctx, tx, room, visibleMessageIDs(data.Messages, viewer)); err != nil {
 		return export.Conversation{}, err
 	}
-	if data.Concepts, err = exportConcepts(ctx, tx, room, viewer); err != nil {
+	if data.Concepts, err = handler.exportConcepts(ctx, tx, workspace, room, viewer); err != nil {
 		return export.Conversation{}, err
 	}
 	return data, nil
 }
 
-// exportConcepts reads the curated concepts that viewer may export. A worker of an
-// isolated conversation gets none, because a concept may cite any lane.
-func exportConcepts(ctx context.Context, tx *sql.Tx, room string, viewer *participant) ([]export.Concept, error) {
+// exportConcepts reads the curated concepts that viewer may export, with the sources
+// whose cited lines changed. A worker of an isolated conversation gets none, because a
+// concept may cite any lane.
+func (handler *Handler) exportConcepts(ctx context.Context, tx *sql.Tx, workspace, room string, viewer *participant) ([]export.Concept, error) {
 	if viewer != nil && !canManage(viewer.Role) {
 		isolated, err := IsRoomIsolated(ctx, tx, room)
 		if err != nil || isolated {
@@ -171,7 +172,11 @@ func exportConcepts(ctx context.Context, tx *sql.Tx, room string, viewer *partic
 	}
 	concepts := make([]export.Concept, 0, len(stored))
 	for _, concept := range stored {
-		concepts = append(concepts, exportConcept(concept))
+		exported := exportConcept(concept)
+		if exported.StaleSources, err = handler.staleSources(ctx, tx, workspace, concept); err != nil {
+			return nil, err
+		}
+		concepts = append(concepts, exported)
 	}
 	return concepts, nil
 }

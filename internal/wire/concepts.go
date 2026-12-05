@@ -76,6 +76,14 @@ type ListConcepts struct {
 	Token     string
 }
 
+// SearchConcepts searches the curated concepts of closed conversations without a
+// participant token: those of the caller's store, or of every store when All is set.
+type SearchConcepts struct {
+	Workspace string
+	Query     string
+	All       bool
+}
+
 // OperatorConcepts lists summaries or loads one concept by path.
 type OperatorConcepts struct {
 	ConversationHeader
@@ -94,6 +102,9 @@ func (*WriteConcept) Action() string { return "write_concept" }
 
 // Action returns "list_concepts".
 func (*ListConcepts) Action() string { return "list_concepts" }
+
+// Action returns "search_concepts".
+func (*SearchConcepts) Action() string { return "search_concepts" }
 
 // Action returns "operator_concepts".
 func (*OperatorConcepts) Action() string { return "operator_concepts" }
@@ -136,6 +147,13 @@ func (request *WriteConcept) rule() string {
 
 func (request *ListConcepts) schema() requestSchema {
 	return requestSchema{title: "ListConcepts", fields: memberFields(&request.Workspace, &request.Token, request.Action())}
+}
+
+func (request *SearchConcepts) schema() requestSchema {
+	return requestSchema{title: "SearchConcepts", fields: append(workspaceFields(&request.Workspace, request.Action()),
+		&textField{"query", &request.Query, checkSearchQuery},
+		&boolField{key: "all", target: &request.All, omitFalse: true},
+	)}
 }
 
 func (request *OperatorConcepts) schema() requestSchema {
