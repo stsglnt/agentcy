@@ -48,6 +48,15 @@ var workspaceSpec = schemaSpec{
 	oldest:      storesSchemaVersion,
 }
 
+// ledgerSpec is the schema of the token ledger.
+var ledgerSpec = schemaSpec{
+	version:     LedgerSchemaVersion,
+	ddl:         ledgerSchema,
+	unsupported: ErrUnsupportedLedgerVersion,
+	upgrade:     upgradeLedger,
+	oldest:      firstLedgerSchemaVersion,
+}
+
 // Open returns the store of a workspace key. The first call opens the file
 // <dataDir>/stores/<key>.sqlite3, creating the private stores directory and the file at
 // SchemaVersion when they are missing and migrating the file when it is at version 19
@@ -80,7 +89,7 @@ func (registry *Registry) storePath(key string) string {
 // when it is missing. Later calls return the same *Store.
 func (registry *Registry) OpenLedger(ctx context.Context) (*Store, error) {
 	path := filepath.Join(registry.dataDir, LedgerFilename)
-	return registry.cachedOpen(ctx, path, LedgerSchemaVersion, ledgerSchema, ErrUnsupportedLedgerVersion)
+	return registry.cachedOpenSpec(ctx, path, ledgerSpec)
 }
 
 // cached returns the open store of path, if any.
@@ -89,12 +98,6 @@ func (registry *Registry) cached(path string) (*Store, bool) {
 	defer registry.mutex.Unlock()
 	store, found := registry.byPath[path]
 	return store, found
-}
-
-// cachedOpen returns the cached store of path or opens it with a schema that has no
-// migrations.
-func (registry *Registry) cachedOpen(ctx context.Context, path string, version int, schema string, unsupported error) (*Store, error) {
-	return registry.cachedOpenSpec(ctx, path, schemaSpec{version: version, ddl: schema, unsupported: unsupported})
 }
 
 // cachedOpenSpec returns the cached store of path or opens it. Concurrent first opens

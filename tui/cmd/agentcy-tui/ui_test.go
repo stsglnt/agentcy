@@ -3436,6 +3436,24 @@ func TestRotateHintOnlyForLiveMembersInOpenChats(t *testing.T) {
 	}
 }
 
+// The team panel scroll belongs to the open chat: the same chat opened again keeps it,
+// and another chat opens with its team panel at the top.
+func TestTeamPanelScrollResetsForAnotherChat(t *testing.T) {
+	m := archivedTeamModel(t)
+	m.chat.teamScroll = 5
+	same := m.chat.id
+	next, _ := m.openChatMode(same, showTail, 0)
+	m = next.(model)
+	if m.chat.teamScroll != 5 {
+		t.Fatalf("expected the same chat to keep its team scroll, got %d", m.chat.teamScroll)
+	}
+	next, _ = m.openChatMode(same+"-other", showTail, 0)
+	m = next.(model)
+	if m.chat.teamScroll != 0 {
+		t.Fatalf("expected another chat to open with its team panel at the top, got %d", m.chat.teamScroll)
+	}
+}
+
 func TestTeamPanelScrollsWhenMembersOverflow(t *testing.T) {
 	m := archivedTeamModel(t)
 	members := map[string]MemberStatus{"Human": {Role: "human", State: "human"}}

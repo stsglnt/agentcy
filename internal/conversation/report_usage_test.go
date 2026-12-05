@@ -2,9 +2,11 @@ package conversation
 
 import (
 	"database/sql"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/witseko/agentcy/internal/tokens"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -119,6 +121,28 @@ func TestReinviteReplacesTheSeatModel(t *testing.T) {
 	status = h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens["Lead"]})
 	if model := field(status, "members", "Worker", "usage", "model").Compact(); model != `"gpt-6"` {
 		t.Fatalf("seat model after the new report = %s, want \"gpt-6\"", model)
+	}
+}
+
+// After a reinvite onto another model, the ledger keeps the earlier chat's spend under
+// the earlier model and counts only the new chat's spend under the new model.
+func TestReinviteKeepsTheLedgerSpendOfTheEarlierModel(t *testing.T) {
+	h := newCacheHarness(t, wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}}, "Worker")
+	oldModel, newModel := "zai/glm-5", "gpt-6"
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: h.tokens["Worker"], InputTokens: 100, OutputTokens: 50, Model: &oldModel})
+	invited := h.member(&wire.Invite{Workspace: h.workspace, Token: h.tokens["Lead"], Name: "Worker", Reinvite: true})
+	joined := h.member(&wire.Join{Workspace: h.workspace, Code: text(invited, "code")})
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: text(joined, "token"), InputTokens: 7, OutputTokens: 3, Model: &newModel})
+	ledger, err := h.shared.Stores.OpenLedger(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spend, err := tokens.ModelSpend(h.ctx, ledger, []string{oldModel, newModel}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int64{oldModel: 150, newModel: 10}; !reflect.DeepEqual(spend, want) {
+		t.Fatalf("ledger spend = %v, want %v", spend, want)
 	}
 }
 

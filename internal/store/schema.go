@@ -23,8 +23,12 @@ const (
 	conceptEvidenceSchemaVersion = 24
 )
 
-// LedgerSchemaVersion is the only token ledger version this package opens.
-const LedgerSchemaVersion = 1
+// LedgerSchemaVersion is the current token ledger version. Version 1 is the ledger that
+// the former Python core created; upgradeLedger migrates it forward.
+const LedgerSchemaVersion = 2
+
+// firstLedgerSchemaVersion is the version of ledgerSchema, the oldest ledger this package opens.
+const firstLedgerSchemaVersion = 1
 
 // LedgerFilename is the name of the user-level token ledger inside the data directory.
 const LedgerFilename = "token_ledger.sqlite3"
@@ -209,3 +213,32 @@ ALTER TABLE participant_usage ADD COLUMN previous_input_tokens INTEGER DEFAULT 0
 ALTER TABLE participant_usage ADD COLUMN previous_output_tokens INTEGER DEFAULT 0 NOT NULL;
 ALTER TABLE participant_usage ADD COLUMN previous_cache_read_tokens INTEGER DEFAULT 0 NOT NULL;
 ALTER TABLE participant_usage ADD COLUMN previous_cache_creation_tokens INTEGER DEFAULT 0 NOT NULL;`
+
+// upgradeLedger migrates a version 1 ledger to LedgerSchemaVersion.
+func upgradeLedger(ctx context.Context, tx *sql.Tx, current int) error {
+	if current < LedgerSchemaVersion {
+		_, err := tx.ExecContext(ctx, ledgerVersion2Changes)
+		return err
+	}
+	return nil
+}
+
+// Ledger version 2 keeps one row per model of a slot, so the spend of a slot whose chats
+// ran different models stays with each model. SQLite cannot change a primary key in
+// place, so the table is copied.
+const ledgerVersion2Changes = `CREATE TABLE model_usage_v2 (
+	workspace VARCHAR NOT NULL,
+	room VARCHAR NOT NULL,
+	slot INTEGER NOT NULL,
+	model VARCHAR NOT NULL,
+	input_tokens INTEGER NOT NULL,
+	output_tokens INTEGER NOT NULL,
+	total_tokens INTEGER NOT NULL,
+	source VARCHAR NOT NULL,
+	updated INTEGER NOT NULL,
+	PRIMARY KEY (workspace, room, slot, model)
+);
+INSERT INTO model_usage_v2 SELECT workspace, room, slot, model, input_tokens, output_tokens, total_tokens, source, updated FROM model_usage;
+DROP TABLE model_usage;
+ALTER TABLE model_usage_v2 RENAME TO model_usage;
+CREATE INDEX model_usage_model_updated ON model_usage (model, updated);`

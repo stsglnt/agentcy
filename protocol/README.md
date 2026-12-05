@@ -102,7 +102,8 @@ the 17 v1 actions, and returns `{"version": "<release-version>"}`. An older core
 `operator_stores` exists only in the Go core. Like `operator_info`, it carries `version: 1` and
 `key` and takes no `directory` or extra fields. It returns `{"stores": [...]}`, the most recently
 active store first. Each entry has `key` (the store's file name without `.sqlite3`), `directory`
-(the project folder of the newest conversation that has one, or `null`), `conversations` (the
+(the project folder of the newest conversation whose folder still exists, else the newest
+recorded folder, or `null` when none is recorded), `conversations` (the
 number of conversations), and `last_activity` (the Unix time of the newest message or
 conversation, or `null` for an empty store). The core skips a store that it cannot open and logs
 it. `agentcy stores` prints this list.

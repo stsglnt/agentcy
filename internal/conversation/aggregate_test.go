@@ -5,6 +5,7 @@ package conversation
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"fmt"
 	"log"
 	"os"
@@ -133,6 +134,43 @@ func TestStoresListsTheMostRecentlyActiveFirst(t *testing.T) {
 	}
 	if strings.Count(logged.String(), "store list skipped store") != 4 {
 		t.Errorf("log %q does not name both skipped stores for both requests", logged.String())
+	}
+}
+
+// The store list names the newest project folder that still exists, so a removed
+// worktree does not hide its store, and falls back to the newest folder when none exists.
+func TestStoresSkipsAFolderThatNoLongerExists(t *testing.T) {
+	h := newCacheHarness(t, wire.Create{})
+	h.now++
+	newer := text(h.member(&wire.Create{Workspace: h.workspace, Brief: "Newer", Initiator: "Lead"}), "conversation")
+	kept, removed := t.TempDir(), filepath.Join(t.TempDir(), "removed-worktree")
+	opened, err := h.shared.Stores.Open(h.ctx, h.workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = opened.Write(h.ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE conversation SET directory = ? WHERE id = ?", kept, h.room); err != nil {
+			return err
+		}
+		_, err := tx.Exec("UPDATE conversation SET directory = ? WHERE id = ?", removed, newer)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	directoryOf := func() string {
+		result := mustOperator(t, h.handler, &wire.OperatorStores{}, h.now)
+		stores, _ := result.Get("stores")
+		return text(stores.Items[0], "directory")
+	}
+	if got := directoryOf(); got != kept {
+		t.Errorf("directory = %s, want the existing folder %s", got, kept)
+	}
+	if err := os.RemoveAll(kept); err != nil {
+		t.Fatal(err)
+	}
+	if got := directoryOf(); got != removed {
+		t.Errorf("directory = %s, want the newest folder %s when none exists", got, removed)
 	}
 }
 
