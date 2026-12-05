@@ -46,6 +46,8 @@ func (m model) zones() []zone {
 		help = m.formHelp()
 	case screenSearch:
 		help = m.searchHelp()
+	case screenWorkplaces:
+		help = m.workplacesHelp()
 	}
 	_, hintSpans := m.hintBar(help)
 	zones := place(hintSpans, 1, m.height-1)
@@ -241,6 +243,9 @@ func (m model) hoverAt(x int, y int) string {
 	case regionCenter:
 		if index, found := m.searchHitAt(row, bodyHeight); found && m.screen == screenSearch {
 			return fmt.Sprintf("hit:%d", index)
+		}
+		if index, found := m.workplaceAt(row, bodyHeight); found && m.screen == screenWorkplaces {
+			return fmt.Sprintf("workplace:%d", index)
 		}
 		if m.screen == screenChat && m.chat.tab == tabTasks {
 			if taskID, found := m.taskRowAt(row, bodyHeight); found {

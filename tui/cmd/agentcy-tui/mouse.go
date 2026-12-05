@@ -130,6 +130,9 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 		if m.screen == screenSearch {
 			return m.clickSearch(row, bodyHeight)
 		}
+		if m.screen == screenWorkplaces {
+			return m.clickWorkplace(row, bodyHeight)
+		}
 		if m.screen == screenChat && m.chat.tab == tabTasks {
 			return m.clickTasks(row, bodyHeight)
 		}
@@ -377,6 +380,8 @@ func (m model) onWheel(mouse tea.Mouse) (model, tea.Cmd) {
 			return m.scrollTranscriptBy(-step * wheelLines)
 		case screenSearch:
 			m.search.selected = min(max(m.search.selected+step, 0), max(len(m.search.hits)-1, 0))
+		case screenWorkplaces:
+			m.moveWorkplaceSelection(step)
 		}
 	case regionTeam:
 		bodyHeight := max(m.height-2, 1)

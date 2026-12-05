@@ -50,7 +50,11 @@ type fakeOperator struct {
 	invites     []InviteRequest
 	openInvites []OpenInviteRequest
 	shows       []ShowRequest
+	stores      WorkplaceList
+	storesErr   error
 }
+
+func (f *fakeOperator) Stores() (WorkplaceList, error) { return f.stores, f.storesErr }
 
 func (f *fakeOperator) Info() (CoreInfo, error) { return f.info, f.infoErr }
 

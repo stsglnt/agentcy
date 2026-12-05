@@ -228,3 +228,20 @@ func overlay(base []string, box []string, row int, col int, width int) []string 
 	}
 	return out
 }
+
+// highlightBlock draws the rows of one list entry with the selection or hover band, or
+// indented by one column when it is neither.
+func highlightBlock(block []string, selected bool, hovered bool, width int) []string {
+	drawn := make([]string, len(block))
+	for row, line := range block {
+		switch {
+		case selected:
+			drawn[row] = fill(accentStyle.Render("▎")+line, width, colorSelect)
+		case hovered:
+			drawn[row] = fill(dimStyle.Render("▎")+line, width, colorBand)
+		default:
+			drawn[row] = " " + line
+		}
+	}
+	return drawn
+}

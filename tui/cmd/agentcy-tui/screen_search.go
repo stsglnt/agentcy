@@ -104,14 +104,14 @@ func (m model) runSearch(query string) (model, tea.Cmd) {
 	client := m.client
 	return m.inform("Searching."), func() tea.Msg {
 		results, err := client.Search(request)
-		return searchedMsg{query: query, all: request.All, results: results, err: err}
+		return searchedMsg{query: query, directory: request.Directory, all: request.All, results: results, err: err}
 	}
 }
 
 // onSearched shows the results of the latest search and drops answers to older ones and to
 // the other folder scope.
 func (m model) onSearched(msg searchedMsg) model {
-	if msg.query != m.search.pending || msg.all != m.allFolders {
+	if msg.query != m.search.pending || msg.all != m.allFolders || msg.directory != m.directory {
 		return m
 	}
 	m.search.pending = ""
@@ -162,21 +162,7 @@ func (m model) searchView(width int, height int) []string {
 	terms := queryTerms(m.search.query)
 	for index := first; index < len(m.search.hits) && index < first+rows; index++ {
 		block := m.hitLines(m.search.hits[index], terms, width)
-		switch {
-		case index == m.search.selected:
-			for row, line := range block {
-				block[row] = fill(accentStyle.Render("▎")+line, width, colorSelect)
-			}
-		case m.hover == fmt.Sprintf("hit:%d", index):
-			for row, line := range block {
-				block[row] = fill(dimStyle.Render("▎")+line, width, colorBand)
-			}
-		default:
-			for row, line := range block {
-				block[row] = " " + line
-			}
-		}
-		lines = append(lines, block...)
+		lines = append(lines, highlightBlock(block, index == m.search.selected, m.hover == fmt.Sprintf("hit:%d", index), width)...)
 		lines = append(lines, "")
 	}
 	return lines

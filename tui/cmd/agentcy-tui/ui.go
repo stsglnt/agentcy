@@ -23,6 +23,8 @@ const (
 	screenChat
 	// screenSearch shows the search box and its results in the center.
 	screenSearch
+	// screenWorkplaces shows the stores of the core, one per project folder, in the center.
+	screenWorkplaces
 )
 
 const (
@@ -71,10 +73,12 @@ type (
 		err     error
 	}
 	listMsg struct {
-		archived bool
-		all      bool
-		list     ConversationList
-		err      error
+		// directory is the folder the list was asked for, which changes with the workplace.
+		directory string
+		archived  bool
+		all       bool
+		list      ConversationList
+		err       error
 	}
 	showMsg struct {
 		conversation string
@@ -135,10 +139,11 @@ type (
 		err          error
 	}
 	searchedMsg struct {
-		query   string
-		all     bool
-		results SearchResults
-		err     error
+		query     string
+		directory string
+		all       bool
+		results   SearchResults
+		err       error
 	}
 	copiedMsg struct {
 		name string
@@ -171,6 +176,7 @@ type model struct {
 	ticks        int
 	plugins      []string
 	list         listState
+	workplaces   workplacesState
 	form         formState
 	chat         chatState
 	search       searchState
@@ -292,7 +298,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pluginsMsg:
 		return m.onPlugins(msg), nil
 	case listMsg:
-		return m.onList(msg), nil
+		return m.onList(msg).openWorkplacesWhenEmpty(msg)
+	case workplacesMsg:
+		return m.onWorkplaces(msg)
+	case workplaceCheckedMsg:
+		return m.onWorkplaceChecked(msg)
 	case showMsg:
 		return m.onShow(msg)
 	case tasksMsg:
@@ -372,6 +382,8 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.formKey(msg)
 	case screenSearch:
 		return m.searchKey(msg)
+	case screenWorkplaces:
+		return m.workplacesKey(msg)
 	case screenChat:
 		if m.inviteWindow.open {
 			return m.inviteKey(msg)
@@ -434,6 +446,9 @@ func (m model) onTick() (tea.Model, tea.Cmd) {
 	}
 	if m.ticks%listRefreshTicks == 0 {
 		commands = append(commands, m.loadList())
+		if m.screen == screenWorkplaces {
+			commands = append(commands, m.loadWorkplaces())
+		}
 		if !m.offline && (!m.infoLoaded || m.ticks%(listRefreshTicks*5) == 0) {
 			commands = append(commands, m.loadInfo())
 		}
@@ -554,6 +569,8 @@ func (m model) View() tea.View {
 		body, help = column(m.formView(bodyHeight), m.width, bodyHeight), m.formHelp()
 	case screenSearch:
 		body, help = m.mainView(bodyHeight), m.searchHelp()
+	case screenWorkplaces:
+		body, help = m.mainView(bodyHeight), m.workplacesHelp()
 	default:
 		body, help = m.mainView(bodyHeight), m.mainHelp()
 	}
@@ -606,6 +623,8 @@ func (m model) mainView(height int) []string {
 		center = m.chatView(centerWidth, height)
 	case screenSearch:
 		center = m.searchView(centerWidth, height)
+	case screenWorkplaces:
+		center = m.workplacesView(centerWidth, height)
 	default:
 		center = m.homeView(centerWidth, height)
 	}
@@ -796,7 +815,7 @@ func (m model) loadList() tea.Cmd {
 	request := ListRequest{Directory: m.directory, Archived: m.list.archived, All: m.allFolders}
 	return func() tea.Msg {
 		list, err := client.List(request)
-		return listMsg{archived: request.Archived, all: request.All, list: list, err: err}
+		return listMsg{directory: request.Directory, archived: request.Archived, all: request.All, list: list, err: err}
 	}
 }
 

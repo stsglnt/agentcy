@@ -36,6 +36,8 @@ func (m model) homeKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openCores()
 	case "/", "a", "v", "e", "f":
 		return m.listAction(msg.String())
+	case "w":
+		return m.openWorkplaces()
 	case "r":
 		return m.inform("Refreshing."), tea.Batch(m.loadList(), m.loadInfo())
 	case "q":
@@ -278,7 +280,7 @@ func (m model) onList(msg listMsg) model {
 	if msg.err != nil {
 		return m.fail(msg.err)
 	}
-	if msg.archived != m.list.archived || msg.all != m.allFolders {
+	if msg.archived != m.list.archived || msg.all != m.allFolders || msg.directory != m.directory {
 		return m
 	}
 	firstLoad := !m.list.loaded
