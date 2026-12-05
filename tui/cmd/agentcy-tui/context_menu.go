@@ -579,6 +579,7 @@ func (m model) rightClickTeam(x int, y int, row int, bodyHeight int) (tea.Model,
 	if m.screen != screenChat {
 		return m.closeContextMenu(), nil
 	}
+	row += m.teamScrollOffset(bodyHeight)
 	if name, found := m.teamMemberAt(row); found {
 		member := m.chat.view.Status.Members[name]
 		if member.Role == "human" {

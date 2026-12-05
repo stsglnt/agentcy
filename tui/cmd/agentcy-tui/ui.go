@@ -197,6 +197,8 @@ type model struct {
 	dragging    divider
 	// archivedCollapsed hides the archived members of the team panel under their header.
 	archivedCollapsed bool
+	// teamScroll is how many lines of the team panel are scrolled off its top.
+	teamScroll int
 	// hover is the id of the clickable part under the pointer, or "".
 	hover string
 	// invitations holds the join codes this UI session received, by conversation and
@@ -269,6 +271,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseMotionMsg:
 		if m.dragging == scrollbarDivider {
 			return m.dragScrollbar(msg.Mouse().Y)
+		}
+		if m.dragging == teamScrollbarDivider {
+			return m.scrollTeamToBarRow(msg.Mouse().Y-1, max(m.height-2, 1)), nil
 		}
 		if m.dragging != noDivider {
 			return m.onDrag(msg.Mouse()), nil

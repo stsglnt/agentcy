@@ -3431,3 +3431,80 @@ func TestRotateHintOnlyForLiveMembersInOpenChats(t *testing.T) {
 		}
 	}
 }
+
+func TestTeamPanelScrollsWhenMembersOverflow(t *testing.T) {
+	m := archivedTeamModel(t)
+	members := map[string]MemberStatus{"Human": {Role: "human", State: "human"}}
+	for index := range 12 {
+		members[fmt.Sprintf("Worker%02d", index)] = MemberStatus{Role: "worker", State: "replied", OpenTasks: []OpenTask{{ID: int64(100 + index)}}}
+	}
+	m.chat.view.Status.Members = members
+	bodyHeight := max(m.height-2, 1)
+	if len(m.teamContent(m.teamCols, bodyHeight)) <= bodyHeight {
+		t.Fatalf("expected the team panel to overflow %d rows", bodyHeight)
+	}
+	teamX := m.width - 2
+
+	next, _ := m.Update(tea.MouseWheelMsg{X: teamX, Y: 10, Button: tea.MouseWheelDown})
+	m = next.(model)
+	if m.teamScrollOffset(bodyHeight) != wheelLines {
+		t.Fatalf("expected the wheel to scroll the team panel by %d, got %d", wheelLines, m.teamScrollOffset(bodyHeight))
+	}
+	for range 100 {
+		next, _ = m.Update(tea.MouseWheelMsg{X: teamX, Y: 10, Button: tea.MouseWheelDown})
+		m = next.(model)
+	}
+	panel := ansi.Strip(strings.Join(m.teamView(m.teamCols, bodyHeight), "\n"))
+	if !strings.Contains(panel, "OPEN TASKS") || !strings.Contains(panel, "Invite member") {
+		t.Fatalf("expected the footer visible at the bottom of the scrolled panel:\n%s", panel)
+	}
+
+	// A click on a visible task row opens that task, counted from the scrolled top.
+	lines := strings.Split(panel, "\n")
+	taskRows := m.teamTaskRows(bodyHeight)
+	offset := m.teamScrollOffset(bodyHeight)
+	last := taskRows[len(taskRows)-1]
+	if !strings.Contains(lines[last.row-offset], m.chat.tasks.numbers.label(last.id)) {
+		t.Fatalf("task row %+v is not drawn at view row %d:\n%s", last, last.row-offset, panel)
+	}
+
+	// Keyboard selection scrolls the selected member back into view.
+	next, _ = m.setChatFocus(focusTeam)
+	m = next.(model)
+	m.chat.selected = 1
+	next, _ = m.teamKey(tea.KeyPressMsg{Code: tea.KeyUp})
+	m = next.(model)
+	if m.teamScrollOffset(bodyHeight) != 0 {
+		t.Fatalf("expected selecting the first member to scroll to the top, got %d", m.teamScrollOffset(bodyHeight))
+	}
+}
+
+func TestTeamPanelScrollbarShowsAndDragsWhenMembersOverflow(t *testing.T) {
+	m := archivedTeamModel(t)
+	bodyHeight := max(m.height-2, 1)
+	fits := ansi.Strip(strings.Join(m.teamView(m.teamCols, bodyHeight), "\n"))
+	if strings.Contains(fits, "┃") {
+		t.Fatalf("expected no scrollbar while the team fits:\n%s", fits)
+	}
+	members := map[string]MemberStatus{"Human": {Role: "human", State: "human"}}
+	for index := range 12 {
+		members[fmt.Sprintf("Worker%02d", index)] = MemberStatus{Role: "worker", State: "replied"}
+	}
+	m.chat.view.Status.Members = members
+	view := m.teamView(m.teamCols, bodyHeight)
+	if !strings.HasSuffix(ansi.Strip(view[0]), "┃") || !strings.HasSuffix(ansi.Strip(view[bodyHeight-1]), "│") {
+		t.Fatalf("expected the thumb at the top of the scrollbar:\n%s", ansi.Strip(strings.Join(view, "\n")))
+	}
+
+	next, _ := m.Update(tea.MouseClickMsg{X: m.width - 1, Y: bodyHeight, Button: tea.MouseLeft})
+	m = next.(model)
+	maxScroll := len(m.teamContent(m.teamCols, bodyHeight)) - bodyHeight
+	if m.teamScrollOffset(bodyHeight) != maxScroll {
+		t.Fatalf("expected a click at the bottom of the scrollbar to scroll to %d, got %d", maxScroll, m.teamScrollOffset(bodyHeight))
+	}
+	next, _ = m.Update(tea.MouseMotionMsg{X: m.width - 1, Y: 1, Button: tea.MouseLeft})
+	m = next.(model)
+	if m.teamScrollOffset(bodyHeight) != 0 {
+		t.Fatalf("expected dragging the scrollbar to the top to scroll to 0, got %d", m.teamScrollOffset(bodyHeight))
+	}
+}
