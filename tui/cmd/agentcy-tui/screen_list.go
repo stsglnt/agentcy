@@ -36,6 +36,8 @@ func (m model) homeKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openCores()
 	case "/", "a", "v", "e", "f":
 		return m.listAction(msg.String())
+	case "w":
+		return m.openWorkplaces()
 	case "r":
 		return m.inform("Refreshing."), tea.Batch(m.loadList(), m.loadInfo())
 	case "q":
@@ -282,6 +284,10 @@ func (m model) onList(msg listMsg) model {
 		return m
 	}
 	firstLoad := !m.list.loaded
+	if m.workplaces.openWhenEmpty && firstLoad && !msg.archived && !msg.all {
+		m.workplaces.openWhenEmpty = false
+		m.workplaces.open = len(msg.list.Conversations) == 0
+	}
 	selectedID := ""
 	if item, found := m.selectedChat(); found && !firstLoad {
 		selectedID = item.Conversation

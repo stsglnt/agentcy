@@ -770,6 +770,8 @@ func (m model) chatListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openCores()
 	case "/", "a", "v", "e", "f":
 		return m.listAction(msg.String())
+	case "w":
+		return m.openWorkplaces()
 	case "esc":
 		return m.setChatFocus(focusInput)
 	case "q":
@@ -1577,6 +1579,8 @@ func partitionMembers(members map[string]MemberStatus) ([]string, []string) {
 func (m model) mainHelp() []hint {
 	mouse := hint{"ctrl+o", m.mouseHint()}
 	switch {
+	case m.showingWorkplaces():
+		return m.workplacesHelp()
 	case m.screen == screenHome:
 		return append([]hint{{"↑↓", "choose"}, {"⏎", "open"}, {"n", "new chat"}}, append(m.listHints(), mouse, hint{"q", "quit"})...)
 	case m.inviteWindow.open:
@@ -1613,9 +1617,9 @@ func (m model) archivedHint() string {
 func (m model) listHints() []hint {
 	folders := hint{"f", m.foldersHint()}
 	if m.list.archived {
-		return []hint{{"/", "search"}, {"a", "unarchive"}, {"e", "rename"}, {"v", "active chats"}, folders, {"c", "cores"}}
+		return []hint{{"/", "search"}, {"a", "unarchive"}, {"e", "rename"}, {"v", "active chats"}, folders, {"w", "workplaces"}, {"c", "cores"}}
 	}
-	return []hint{{"/", "search"}, {"a", "archive"}, {"e", "rename"}, {"v", "archived chats"}, folders, {"c", "cores"}}
+	return []hint{{"/", "search"}, {"a", "archive"}, {"e", "rename"}, {"v", "archived chats"}, folders, {"w", "workplaces"}, {"c", "cores"}}
 }
 
 // foldersHint names what the folder key shows next.

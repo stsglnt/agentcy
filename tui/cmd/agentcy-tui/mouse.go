@@ -147,6 +147,9 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 // clickList opens the clicked chat, or collapses or expands the CLOSED section on its header.
 // The buttons above and below the list are zones.
 func (m model) clickList(row int, height int) (tea.Model, tea.Cmd) {
+	if m.showingWorkplaces() {
+		return m.clickWorkplace(row, height)
+	}
 	entry, found := m.listEntryAt(row, height)
 	if !found {
 		return m, nil
@@ -360,6 +363,10 @@ func (m model) onWheel(mouse tea.Mouse) (model, tea.Cmd) {
 	}
 	switch m.regionAt(mouse.X) {
 	case regionList:
+		if m.showingWorkplaces() {
+			m.workplaces.selected = min(max(m.workplaces.selected+step, 0), max(len(m.workplaces.items)-1, 0))
+			break
+		}
 		m.moveListSelection(step)
 	case regionCenter:
 		switch m.screen {

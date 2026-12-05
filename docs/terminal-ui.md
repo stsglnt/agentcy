@@ -28,7 +28,7 @@ Or run the bridge directly in your project folder:
 /absolute/path/to/agentcy/bin/agentcy ui
 ```
 
-The command starts the core when it is not running, then opens the UI. The UI opens on the chats of the project folder. The project folder is the current folder. To use another folder, start the UI there. The option `--workspace` is gone.
+The command starts the core when it is not running, then opens the UI. The UI opens on the chats of the project folder. The project folder is the current folder. When the current folder has no chats, for example `~` or `~/.agentcy`, the UI opens on the [workplace list](#switch-workplaces) instead. The option `--workspace` is gone.
 
 ### Pin it to the GNOME dock (Linux)
 
@@ -75,6 +75,16 @@ Each member line in the team panel shows its token spend, for example `1.2M tok 
 ## Rename a chat
 
 A chat's title is the first line of its brief. To give it another title, select the chat in the chat list and press `e`, or right-click the chat or its header and choose **Rename chat**. Type a title of up to 80 characters and press `⏎`. The brief stays as it is. To use the first line of the brief again, save an empty title.
+
+## Switch workplaces
+
+A workplace is one store of the core: the chats of one project folder. Press `w` in the chat list to show the workplace list. Each entry shows the folder name, the number of chats, the time since the last activity, and the folder path.
+
+- `⏎` or a click shows the chats of the selected workplace. The UI then works in that folder, so a new chat starts there.
+- `n` opens the new chat form in the selected workplace.
+- `w` or `esc` returns to the chat list.
+
+A workplace whose folder is gone cannot open. Its chats still show among the chats of all folders.
 
 ## Show chats of all folders
 
@@ -126,6 +136,7 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | `e` | Rename the selected chat (in the chat list) |
 | `v` | Switch the chat list between active and archived chats |
 | a key shown in the footer | Switch the chat list between this folder and all folders (in the chat list) |
+| `w` | Show the workplace list, or go back to the chat list |
 | `c` | List the running cores and stop one (in the chat list) |
 
 The bottom bar shows the keys for the part that has focus.

@@ -154,23 +154,25 @@ type model struct {
 	home string
 	// allFolders shows the chats and search results of every folder instead of only the
 	// chats of directory.
-	allFolders   bool
-	version      string
-	coreVersion  string
-	coreLegacy   bool
-	infoLoaded   bool
-	clipboard    func(string) error
-	paste        func() (string, error)
-	now          func() time.Time
-	width        int
-	height       int
-	screen       screen
-	status       string
-	statusTicks  int
-	offline      bool
-	ticks        int
-	plugins      []string
-	list         listState
+	allFolders  bool
+	version     string
+	coreVersion string
+	coreLegacy  bool
+	infoLoaded  bool
+	clipboard   func(string) error
+	paste       func() (string, error)
+	now         func() time.Time
+	width       int
+	height      int
+	screen      screen
+	status      string
+	statusTicks int
+	offline     bool
+	ticks       int
+	plugins     []string
+	list        listState
+	// workplaces is the list of stores that replaces the chat list on the home screen.
+	workplaces   workplacesState
 	form         formState
 	chat         chatState
 	search       searchState
@@ -241,7 +243,7 @@ func userHome() string {
 
 // Init loads core info, plugins, and the chat list and starts the poll clock.
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.loadInfo(), m.loadPlugins(), m.loadList(), tick())
+	return tea.Batch(m.loadInfo(), m.loadPlugins(), m.loadList(), m.loadWorkplaces(), tick())
 }
 
 // Update routes one message to the handler for its type.
@@ -293,6 +295,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onPlugins(msg), nil
 	case listMsg:
 		return m.onList(msg), nil
+	case workplacesMsg:
+		return m.onWorkplaces(msg), nil
 	case showMsg:
 		return m.onShow(msg)
 	case tasksMsg:
@@ -378,6 +382,9 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m.chatKey(msg)
 	default:
+		if m.workplaces.open {
+			return m.workplacesKey(msg)
+		}
 		return m.homeKey(msg)
 	}
 }
@@ -434,6 +441,9 @@ func (m model) onTick() (tea.Model, tea.Cmd) {
 	}
 	if m.ticks%listRefreshTicks == 0 {
 		commands = append(commands, m.loadList())
+		if m.showingWorkplaces() {
+			commands = append(commands, m.loadWorkplaces())
+		}
 		if !m.offline && (!m.infoLoaded || m.ticks%(listRefreshTicks*5) == 0) {
 			commands = append(commands, m.loadInfo())
 		}
@@ -606,11 +616,19 @@ func (m model) mainView(height int) []string {
 		center = m.chatView(centerWidth, height)
 	case screenSearch:
 		center = m.searchView(centerWidth, height)
+	case screenHome:
+		if m.showingWorkplaces() {
+			center = m.workplacesHomeView(height)
+		} else {
+			center = m.homeView(centerWidth, height)
+		}
 	default:
 		center = m.homeView(centerWidth, height)
 	}
 	columns := [][]string{}
-	if listWidth > 0 {
+	if listWidth > 0 && m.showingWorkplaces() {
+		columns = append(columns, column(m.workplacesSidebarView(listWidth, height), listWidth, height))
+	} else if listWidth > 0 {
 		columns = append(columns, column(m.sidebarView(listWidth, height), listWidth, height))
 	}
 	columns = append(columns, column(center, centerWidth, height))

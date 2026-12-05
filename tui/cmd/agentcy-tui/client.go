@@ -60,6 +60,24 @@ type Operator interface {
 	Archive(request ArchiveRequest) (ArchivedConversation, error)
 	Rename(request RenameRequest) (RenamedConversation, error)
 	Search(request SearchRequest) (SearchResults, error)
+	Stores() (WorkplaceList, error)
+}
+
+// StoresRequest asks the core for its stores. It takes no fields besides the envelope.
+type StoresRequest struct{}
+
+// Workplace is one store of the core: the conversations of one project folder. Directory
+// is the project folder of its newest conversation that has one, or "" when none has.
+type Workplace struct {
+	Key           string `json:"key"`
+	Directory     string `json:"directory"`
+	Conversations int    `json:"conversations"`
+	LastActivity  *int64 `json:"last_activity"`
+}
+
+// WorkplaceList holds the stores of the core, the most recently active first.
+type WorkplaceList struct {
+	Stores []Workplace `json:"stores"`
 }
 
 // InfoRequest asks the running core daemon for its version. It takes no fields besides
@@ -569,6 +587,13 @@ func NewClient(home string) *Client {
 func bridgeHome() (string, error) {
 	home, set := os.LookupEnv(paths.HomeVariable)
 	return paths.DataDir(home, set)
+}
+
+// Stores lists the core's stores, one workplace per project folder.
+func (c *Client) Stores() (WorkplaceList, error) {
+	var result WorkplaceList
+	err := c.call("operator_stores", StoresRequest{}, &result)
+	return result, err
 }
 
 // Info returns the running core daemon's version.

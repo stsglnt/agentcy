@@ -58,7 +58,7 @@ func (m model) zones() []zone {
 		return append(zones, m.inviteZones(bodyHeight)...)
 	}
 	list, center, team := m.columnWidths()
-	if list > 0 {
+	if list > 0 && !m.showingWorkplaces() {
 		_, views := m.viewButtons()
 		_, actions := m.listButtons()
 		zones = append(zones, place(visibleSpans(views, list-1), 1, 1)...)
@@ -232,6 +232,12 @@ func (m model) hoverAt(x int, y int) string {
 	case regionRightDivider:
 		return "divider:right"
 	case regionList:
+		if m.showingWorkplaces() {
+			if index, found := m.workplaceAt(row, bodyHeight); found {
+				return fmt.Sprintf("workplace:%d", index)
+			}
+			return ""
+		}
 		if entry, found := m.listEntryAt(row, bodyHeight); found {
 			if entry == closedHeader {
 				return closedHoverID

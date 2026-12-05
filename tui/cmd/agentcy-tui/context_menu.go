@@ -474,6 +474,9 @@ func (m model) formGeneralMenuItems() []contextItem {
 
 // rightClickList opens a context menu for a conversation in the sidebar or the chat list itself.
 func (m model) rightClickList(x int, y int, row int, bodyHeight int) model {
+	if m.showingWorkplaces() {
+		return m
+	}
 	if entry, found := m.listEntryAt(row, bodyHeight); found && entry != closedHeader {
 		m.selectEntry(entry)
 		item := m.list.items[entry]
