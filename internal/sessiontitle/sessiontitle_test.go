@@ -15,7 +15,8 @@ func TestFormatPutsIDNameAndRoleBeforeSubject(t *testing.T) {
 		{"", "Reviewer", "worker", "  \n ", "Reviewer (worker)"},
 		{"", "", "", "Ship it", "Ship it"},
 		{"", "", "", "", ""},
-		{"0123abcd", "Lead", "lead", "Ship it", "[0123abcd] Lead - Ship it"},
+		{"0123456789abcdef0123abcd", "Lead", "lead", "Ship it", "[abcd] Lead - Ship it"},
+		{"abc", "Lead", "lead", "Ship it", "[abc] Lead - Ship it"},
 		{"0123abcd", "", "", "", ""},
 	}
 	for _, test := range cases {

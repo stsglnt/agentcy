@@ -184,7 +184,7 @@ func TestIncomingActionHints(t *testing.T) {
 	if got := incomingActionHint(messages[:1], "c0ffee", "Alpha", "worker"); !strings.Contains(got, "New task #3 assigned to you, due in 30 minutes") {
 		t.Errorf("task hint %q", got)
 	}
-	if got := incomingActionHint(messages[:1], "c0ffee", "Alpha", "worker"); !strings.HasSuffix(got, `set its title to "[c0ffee] Alpha (worker) - Add jitter to backoff".`) {
+	if got := incomingActionHint(messages[:1], "c0ffee", "Alpha", "worker"); !strings.HasSuffix(got, `set its title to "[ffee] Alpha (worker) - Add jitter to backoff".`) {
 		t.Errorf("task hint does not rename the session after the task: %q", got)
 	}
 	if got := incomingActionHint(messages, "c0ffee", "Bravo", "worker"); got != "Handoff #4 offered to you for task #3. Reply with reply_to=4 using kind='accept' or kind='decline'." {
@@ -206,7 +206,7 @@ func TestTaskHintUsesConversationIDFromPage(t *testing.T) {
 	if finished.Has("_conversation") {
 		t.Errorf("the page shows the private conversation field: %s", finished.Compact())
 	}
-	if got := nextOf(finished); !strings.Contains(got, `set its title to "[c0ffee] Alpha (worker) - Add jitter".`) {
+	if got := nextOf(finished); !strings.Contains(got, `set its title to "[ffee] Alpha (worker) - Add jitter".`) {
 		t.Errorf("next = %q", got)
 	}
 }

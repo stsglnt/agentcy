@@ -16,6 +16,7 @@ func TestCreateTitlesSessionsWithConversationID(t *testing.T) {
 		Invitees: []wire.Slot{{Name: "Tracer"}, {Invitation: &wire.Invitation{Name: "Pair", Role: "co-lead"}}},
 	}, startUnix)
 	id := text(created, "conversation")
+	id = id[len(id)-4:]
 	wantNext := `If your app lets you rename this session, set its title to "[` + id + `] Lead (co-lead) - Fix the retry backoff".`
 	if got := text(created, "next"); got != wantNext {
 		t.Errorf("next = %q, want %q", got, wantNext)
