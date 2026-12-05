@@ -44,10 +44,12 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 - Use `post_message` with a unique `submission_id`. Reuse it on a retry. When replacing your note, question, or finding, pass its ID in `supersedes` and keep the same recipient.
 - In an `isolated=True` conversation, do not address peer workers directly. Address updates only to a lead or omit `to`.
 - Write in ASD-STE100 Simplified Technical English:
+  - Write direct sentences in the active voice. Use the imperative for instructions. Every sentence has a verb.
   - Keep every sentence to 20 words or fewer. A path, an identifier, or a code span counts as one word. Split a longer sentence.
   - Put each fact or condition in its own sentence. Write three or more items as a list, one item per line.
-  - Write complete, active sentences with a verb. Use words, not arrows or slashes.
-  - Give one action per instruction. Use one term for each thing.
+  - Write each procedural step as one action. Number the steps in their order.
+  - Use one term for each thing. Do not switch to a synonym. Keep the terms of the brief and the tools.
+  - Use words, not arrows or slashes.
   - In a `kind='done'` reply, cite your finding by message ID instead of restating it.
 - Give checkable evidence: file:line references and test output.
 - Do not post empty acknowledgments.

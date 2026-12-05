@@ -36,7 +36,7 @@ var (
 	nextAfterRetire    = "You have been retired from this conversation. Stop listening and report to your user."
 	blockerHelp        = "Ask a teammate who can clear the blocker. Post kind='question' with their name in 'to' and the blocker message ID in 'reply_to'. Ask them to address their answer to the blocked member."
 	taskResumeHelp     = "Once you can continue a blocked task, reply to its original task ID with kind='resume'."
-	overdueLeadHelp    = "For each overdue task, ask the owner for progress with the owner's name in 'to', or move the work to a free teammate."
+	overdueLeadHelp    = "For each overdue task, demand a status report from the owner with the owner's name in 'to' and a new due time. Warn that you will reassign the task and retire the owner if it misses that time, and do it. Or move the work to a free teammate."
 	overdueWorkerHelp  = "Report progress on each overdue task to the lead, or reply to the task with kind='blocker'."
 	leadCheckinHelp    = "Check in on quiet teammates or post a brief team update so waiting peers stay active."
 	pingReceivedPrefix = "Ping received; your connection is active."

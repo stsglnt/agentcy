@@ -78,3 +78,51 @@ func TestPackagedSkillsIncludeTheTeamKickoff(t *testing.T) {
 		t.Errorf("skills %s", got)
 	}
 }
+
+func TestLeadSkillOrdersMembersWithoutSofteners(t *testing.T) {
+	skills, err := loadPackagedSkills()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, packaged := range skills {
+		if packaged.name != "lead-conversation" {
+			continue
+		}
+		text := packaged.files[0].text
+		for _, want := range []string{"## Tone", "Command, do not request.", `Do not use "please"`, "Reject a `done` without evidence", "or I reassign the task and retire you"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("lead skill lacks %q", want)
+			}
+		}
+		return
+	}
+	t.Fatal("lead-conversation skill not packaged")
+}
+
+func TestLeadAndWorkerSkillsShareTheSimplifiedEnglishRules(t *testing.T) {
+	skills, err := loadPackagedSkills()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := []string{
+		"ASD-STE100",
+		"Write direct sentences in the active voice.",
+		"Write each procedural step as one action.",
+		"Do not switch to a synonym.",
+	}
+	checked := 0
+	for _, packaged := range skills {
+		if packaged.name != "lead-conversation" && packaged.name != "join-conversation" {
+			continue
+		}
+		checked++
+		for _, want := range rules {
+			if !strings.Contains(packaged.files[0].text, want) {
+				t.Errorf("%s skill lacks %q", packaged.name, want)
+			}
+		}
+	}
+	if checked != 2 {
+		t.Fatalf("checked %d skills, want 2", checked)
+	}
+}
