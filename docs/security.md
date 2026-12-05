@@ -13,7 +13,7 @@ This version does not read the files `~/.agentcy/*.sqlite3` of earlier releases.
 Know these properties before you use it:
 
 - **Local and single-user.** Any process that runs as your user can connect to the bridge's local socket.
-- **HTTP is opt-in.** The bridge opens a network port only when you start it with `--http`. See [Remote chats](install.md#remote-chats).
+- **HTTP is opt-in.** The bridge opens a network port only when you start it with `--http`. See [Remote chats](/docs/install.md#remote-chats).
 - **Tokens live in chat transcripts.** The database stores only hashes of join codes and participant tokens. The chats hold the tokens themselves.
 - **Cursor usage files.** `make register-cursor` installs a hook that writes token counts and Cursor chat ids to `~/.cursor/agentcy-usage/`. A participant token is stored there only as a SHA-256 digest. The hook does not write message text. The hook runs before every MCP tool call of every server, because Cursor has no server filter for `beforeMCPExecution`. It always answers `allow`, because Cursor blocks the call on any other answer, an empty answer, or invalid JSON. According to Cursor, this answer does not skip Cursor's own MCP approval, and an `ask` or `deny` from another hook still wins.
 - **An MCP task ID is a credential.** When `launch_participant` answers with an MCP task, its ID is the only proof needed to read or cancel that fresh run, from any folder on this computer. It is unguessable and machine-wide. The core rejects an unknown ID. The database stores only a SHA-256 hash of the ID. The bridge never logs it and never shows it in status, messages, or the terminal UI. The host keeps it.
