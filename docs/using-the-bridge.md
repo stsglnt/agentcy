@@ -110,7 +110,7 @@ Agentcy keeps one store for each repository. A store is one SQLite file in `~/.a
 agentcy stores
 ```
 
-The command prints one row for each store, the most recently active first: its key, its project folder, the number of conversations, and the time of the last activity in local time. The key is the file name of the store without `.sqlite3`. The folder is the one of the newest conversation that has a folder, with your home directory shown as `~`. A store whose conversations have no folder shows `no folder`.
+The command prints one row for each store, the most recently active first: its key, its project folder, the number of conversations, and the time of the last activity in local time. The key is the file name of the store without `.sqlite3`. The folder is the one of the newest conversation whose folder still exists, or the newest recorded folder when none exists, with your home directory shown as `~`. A store whose conversations have no folder shows `no folder`.
 
 ```text
 KEY                                                               FOLDER         CHATS  LAST ACTIVITY

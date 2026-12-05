@@ -7,19 +7,22 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"os"
 	"slices"
 
 	"github.com/witseko/agentcy/internal/wire"
 )
 
-// selectStoreSummary reads a store's newest recorded project folder, its number of
-// conversations, and its last activity. Message IDs grow with time, so the newest message
-// is the one with the highest ID.
-const selectStoreSummary = `SELECT (SELECT conversation.directory FROM conversation WHERE conversation.directory IS NOT NULL ` +
-	`ORDER BY conversation.created IS NULL, conversation.created DESC, conversation.rowid DESC LIMIT 1), ` +
-	`(SELECT count(*) FROM conversation), ` +
+// selectStoreSummary reads a store's number of conversations and its last activity.
+// Message IDs grow with time, so the newest message is the one with the highest ID.
+const selectStoreSummary = `SELECT (SELECT count(*) FROM conversation), ` +
 	`(SELECT max(activity) FROM (SELECT (SELECT message.created FROM message ORDER BY message.id DESC LIMIT 1) AS activity ` +
 	`UNION ALL SELECT max(conversation.created) FROM conversation))`
+
+// selectStoreDirectories reads a store's recorded project folders, the folder of the
+// newest conversation first.
+const selectStoreDirectories = `SELECT conversation.directory FROM conversation WHERE conversation.directory IS NOT NULL ` +
+	`GROUP BY conversation.directory ORDER BY max(coalesce(conversation.created, -1)) DESC, max(conversation.rowid) DESC`
 
 // storeSummary is one store as operator_stores reports it.
 type storeSummary struct {
@@ -40,8 +43,12 @@ func (handler *Handler) listStores(ctx context.Context) (wire.Value, error) {
 	for _, key := range keys {
 		summary := storeSummary{key: key}
 		_, err := handler.readResult(ctx, key, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-			scanErr := tx.QueryRowContext(ctx, selectStoreSummary).Scan(&summary.directory, &summary.conversations, &summary.lastActivity)
-			return wire.Value{}, scanErr
+			if err := tx.QueryRowContext(ctx, selectStoreSummary).Scan(&summary.conversations, &summary.lastActivity); err != nil {
+				return wire.Value{}, err
+			}
+			directory, err := storeDirectory(ctx, tx)
+			summary.directory = directory
+			return wire.Value{}, err
 		})
 		if err != nil {
 			handler.logger.Printf("store list skipped store %s: %v", key, err)
@@ -68,4 +75,29 @@ func (handler *Handler) listStores(ctx context.Context) (wire.Value, error) {
 		stores = append(stores, entry)
 	}
 	return singleField("stores", wire.ListValue(stores)), nil
+}
+
+// storeDirectory returns the newest recorded project folder of a store that still exists,
+// so a removed worktree does not hide the store. When none exists it returns the newest
+// folder, and null when the store records none.
+func storeDirectory(ctx context.Context, tx *sql.Tx) (sql.NullString, error) {
+	rows, err := tx.QueryContext(ctx, selectStoreDirectories)
+	if err != nil {
+		return sql.NullString{}, err
+	}
+	defer rows.Close()
+	var newest sql.NullString
+	for rows.Next() {
+		var directory string
+		if err := rows.Scan(&directory); err != nil {
+			return sql.NullString{}, err
+		}
+		if !newest.Valid {
+			newest = sql.NullString{String: directory, Valid: true}
+		}
+		if info, statErr := os.Stat(directory); statErr == nil && info.IsDir() {
+			return sql.NullString{String: directory, Valid: true}, nil
+		}
+	}
+	return newest, rows.Err()
 }

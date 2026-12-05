@@ -92,6 +92,9 @@ type chatState struct {
 	selected         int
 	// scroll counts transcript lines hidden below the view. Zero follows the tail.
 	scroll int
+	// teamScroll is how many lines of the team panel are scrolled off its top. It belongs
+	// to the open chat, so another chat opens with its team panel at the top.
+	teamScroll int
 	// jumping asks the view to scroll to jumpTarget once the initial page has loaded.
 	// A jumpTarget of zero is the brief, at the start of the transcript.
 	jumping    bool
@@ -166,13 +169,17 @@ func (m model) openChatMode(conversation string, mode showMode, target int64) (t
 	m.screen = screenChat
 	_, center, _ := m.columnWidths()
 	var numbers taskNumbers
+	teamScroll := 0
 	if m.chat.id == conversation {
 		// Task numbers stay valid when the same chat opens again, as after a jump from the
-		// Tasks tab, so the transcript does not show message IDs while they reload.
+		// Tasks tab, so the transcript does not show message IDs while they reload. The team
+		// panel keeps its scroll too.
 		numbers = m.chat.tasks.numbers
+		teamScroll = m.chat.teamScroll
 	}
 	m.chat = newChat(conversation, center)
 	m.chat.tasks.numbers = numbers
+	m.chat.teamScroll = teamScroll
 	if mode == showStart || mode == showJump {
 		m.chat.jumping = true
 		m.chat.jumpTarget = target
@@ -2391,20 +2398,20 @@ func (m model) scrollTeamToBarRow(barRow int, height int) model {
 		return m
 	}
 	thumbTop := min(max(barRow-thumbSize/2, 0), track)
-	m.teamScroll = (thumbTop*hiddenRows + track/2) / track
+	m.chat.teamScroll = (thumbTop*hiddenRows + track/2) / track
 	return m
 }
 
 // teamScrollOffset returns teamScroll kept in range for a team panel of height rows.
 func (m model) teamScrollOffset(height int) int {
 	hidden := len(m.teamContent(m.teamCols, height)) - height
-	return min(max(m.teamScroll, 0), max(hidden, 0))
+	return min(max(m.chat.teamScroll, 0), max(hidden, 0))
 }
 
 // scrollTeamBy scrolls the team panel by lines, positive toward the bottom.
 func (m model) scrollTeamBy(lines int, height int) model {
-	m.teamScroll = m.teamScrollOffset(height) + lines
-	m.teamScroll = m.teamScrollOffset(height)
+	m.chat.teamScroll = m.teamScrollOffset(height) + lines
+	m.chat.teamScroll = m.teamScrollOffset(height)
 	return m
 }
 
@@ -2426,8 +2433,8 @@ func (m model) revealSelectedMember(height int) model {
 			offset = bottom - height
 		}
 	}
-	m.teamScroll = offset
-	m.teamScroll = m.teamScrollOffset(height)
+	m.chat.teamScroll = offset
+	m.chat.teamScroll = m.teamScrollOffset(height)
 	return m
 }
 

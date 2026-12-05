@@ -203,8 +203,6 @@ type model struct {
 	dragging    divider
 	// archivedCollapsed hides the archived members of the team panel under their header.
 	archivedCollapsed bool
-	// teamScroll is how many lines of the team panel are scrolled off its top.
-	teamScroll int
 	// hover is the id of the clickable part under the pointer, or "".
 	hover string
 	// invitations holds the join codes this UI session received, by conversation and
