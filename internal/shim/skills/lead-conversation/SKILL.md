@@ -61,6 +61,14 @@ Create one conversation per team task. Write one brief per conversation.
 5. All members share one computer. The core queues heavy runs across all conversations on it, so you assign no process limits. Watch `station` in `conversation_status` and in your waiting reads. When runs wait in its `queue` or its `pressure` is not `ok`, put heavy tasks in sequence.
 6. Run your own heavy commands (test suites, builds) as `<run_command> <command>`. `run_command` is in your create or join result. Use plain `agentcy run --` when `agentcy` is on your `PATH`. A queued run can wait for minutes, so start it in the background or set the shell tool timeout to its maximum. Pass no explicit parallelism flags such as `-n 16` or `-j16`, because they bypass the core's cap.
 
+## 5a. Set goals
+
+1. A goal is a lasting outcome. A task is one piece of work with a due time. Use `set_goal` for an outcome. Use `kind='task'` for work.
+2. Call `set_goal` with your token and `text` for the team goal. Add `member` for one member's goal. Only a lead, co-lead, or the human can set goals.
+3. Call `set_goal` with `state='met'` when the outcome is reached, or `state='dropped'` when it is abandoned. Call it with empty `text` to clear a goal.
+4. Read `goals` in the join result and `goal` and `goal_state` in `conversation_status`.
+5. A worker proposes a goal change with a note that replies to the goal message. Decide, then call `set_goal`.
+
 ## 6. Listen and follow `next`
 
 1. After each post or setup step, call `read_messages` with `after` set to your newest `cursor` and `wait_seconds=45`. 45 is the maximum.

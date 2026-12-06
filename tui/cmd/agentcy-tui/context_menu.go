@@ -642,6 +642,12 @@ func (m model) teamMemberMenuItems(name string, member MemberStatus) []contextIt
 			},
 		)
 	}
+	if isOpen && member.Role != "human" && member.State != "retired" {
+		items = append(items, contextItem{
+			id: "member:goal", label: "Edit goal…", key: "g",
+			action: func(m model) (tea.Model, tea.Cmd) { return m.startGoal(name) },
+		})
+	}
 	if member.State == "invited" && member.LaunchState == "" {
 		items = append(items, contextItem{
 			id: "member:copy-prompt", label: "Copy join prompt", key: "c",
@@ -1095,6 +1101,12 @@ func (m model) chatConversationMenuItems() []contextItem {
 		items = append(items, contextItem{
 			id: "chat:rename", label: "Rename chat…",
 			action: func(m model) (tea.Model, tea.Cmd) { return m.startRename(m.chat.id, chatTitle(m.chat.view)) },
+		})
+	}
+	if m.chat.loaded && m.chat.view.Status.Open {
+		items = append(items, contextItem{
+			id: "chat:goal", label: "Edit team goal…", key: "G",
+			action: func(m model) (tea.Model, tea.Cmd) { return m.startGoal("") },
 		})
 	}
 	if m.chat.tab == tabTasks {

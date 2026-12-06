@@ -167,6 +167,16 @@ func (request *SetRole) schema() requestSchema {
 	)}
 }
 
+// schema lists member and state after the text because both are optional.
+func (request *SetGoal) schema() requestSchema {
+	fields := append(memberFields(&request.Workspace, &request.Token, request.Action()),
+		&optionalTextField{key: "member", target: &request.Member, rule: checkLabel},
+		&textField{"text", &request.Text, checkGoalText},
+		&optionalLiteralField{"state", &request.State, GoalStates},
+	)
+	return requestSchema{title: "SetGoal", fields: fields, rule: func() string { return goalRule(request.Text, request.State) }}
+}
+
 func (request *Plugins) schema() requestSchema {
 	return requestSchema{title: "Plugins", fields: memberFields(&request.Workspace, &request.Token, request.Action())}
 }

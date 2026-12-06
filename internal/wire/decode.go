@@ -69,6 +69,7 @@ var memberRequests = map[string]func() Request{
 	"session":             func() Request { return &Session{} },
 	"retire":              func() Request { return &Retire{} },
 	"set_role":            func() Request { return &SetRole{} },
+	"set_goal":            func() Request { return &SetGoal{} },
 	"plugins":             func() Request { return &Plugins{} },
 	"open_invite":         func() Request { return &OpenInvite{} },
 	"report_usage":        func() Request { return &ReportUsage{} },

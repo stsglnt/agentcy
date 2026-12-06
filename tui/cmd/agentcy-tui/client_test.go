@@ -413,3 +413,50 @@ func TestStoresSendsOnlyTheEnvelopeAndReadsNullFolders(t *testing.T) {
 		t.Fatalf("requests = %v, want [%v]", got, want)
 	}
 }
+
+// The example file leaves out operator_set_goal, so this test checks the wire shape instead.
+func TestSetGoalSendsTheEnvelopeAndReadsTheResult(t *testing.T) {
+	core := startFakeCore(t, func(request map[string]any) string {
+		if request["text"] == "" {
+			return `{"result": {"cleared": true}}`
+		}
+		return `{"result": {"message_id": 7, "goal": {"member": "Worker", "text": "Ship it", "state": "met",` +
+			` "author": "Human", "updated": 5, "message": 7}}}`
+	})
+	client := NewClient(core.home)
+	member, state := "Worker", "met"
+
+	set, err := client.SetGoal(SetGoalRequest{
+		Directory: "/work", Conversation: "chat", Member: &member, Text: "Ship it", State: &state,
+	})
+	if err != nil || set.MessageID != 7 || set.Goal == nil || set.Goal.Member != "Worker" || set.Goal.State != "met" {
+		t.Fatalf("SetGoal() = %+v, %v", set, err)
+	}
+	cleared, err := client.SetGoal(SetGoalRequest{Directory: "/work", Conversation: "chat"})
+	if err != nil || !cleared.Cleared || cleared.Goal != nil {
+		t.Fatalf("SetGoal() clear = %+v, %v", cleared, err)
+	}
+
+	want := []map[string]any{
+		{"version": 1.0, "key": "first-key", "action": "operator_set_goal", "directory": "/work",
+			"conversation": "chat", "member": "Worker", "text": "Ship it", "state": "met"},
+		{"version": 1.0, "key": "first-key", "action": "operator_set_goal", "directory": "/work",
+			"conversation": "chat", "text": ""},
+	}
+	if got := core.recorded(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("requests = %v, want %v", got, want)
+	}
+}
+
+func TestStatusDecodesTeamAndMemberGoals(t *testing.T) {
+	var view ConversationView
+	raw := `{"result": {"conversation": "a", "status": {"open": true, "goal": "Ship it", "goal_state": "active",` +
+		` "members": {"Worker": {"role": "worker", "state": "joined", "goal": "Fix retries", "goal_state": "dropped"}}}}}`
+	if err := decodeResponse([]byte(raw), &view); err != nil {
+		t.Fatal(err)
+	}
+	worker := view.Status.Members["Worker"]
+	if view.Status.Goal != "Ship it" || view.Status.GoalState != "active" || worker.Goal != "Fix retries" || worker.GoalState != "dropped" {
+		t.Fatalf("status = %+v", view.Status)
+	}
+}

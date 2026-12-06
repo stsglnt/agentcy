@@ -93,6 +93,7 @@ type statusMember struct {
 	seen        sql.NullInt64
 	launchState sql.NullString
 	checkpoint  sql.NullInt64
+	goal        *goalRow
 	activity    authorActivity
 	openTasks   []taskSummary
 	usage       *tokens.MemberUsage
@@ -164,6 +165,7 @@ func (member *statusMember) value() wire.Value {
 	if member.checkpoint.Valid {
 		entry.Set("checkpoint", wire.IntValue(member.checkpoint.Int64))
 	}
+	statusGoalFields(entry, member.goal)
 	return entry
 }
 
@@ -282,6 +284,11 @@ func status(ctx context.Context, tx *sql.Tx, book *usageBook, member *participan
 	if err != nil {
 		return statusOutcome{}, err
 	}
+	goals, err := loadGoals(ctx, tx, member.Room)
+	if err != nil {
+		return statusOutcome{}, err
+	}
+	visibleGoals := goalsBySlot(goals, member, isolated)
 	entries := wire.NewObject()
 	var presence core.RoomPresence
 	if member.Open {
@@ -295,6 +302,7 @@ func status(ctx context.Context, tx *sql.Tx, book *usageBook, member *participan
 			entry.listening = presence.Listening(entry.id)
 			entry.connected = presence.Connected(entry.id)
 		}
+		entry.goal = visibleGoals[entry.id]
 		entries.Set(entry.label, entry.value())
 		if entry.label == member.Label {
 			own = entry
@@ -304,6 +312,7 @@ func status(ctx context.Context, tx *sql.Tx, book *usageBook, member *participan
 	result.Set("open", wire.BoolValue(member.Open))
 	result.Set("members", entries)
 	result.Set("participant", wire.TextValue(member.Label))
+	statusGoalFields(result, visibleGoals[0])
 	roundFields(result, member.Round, member.RoundDeadline)
 	if tokenState.balance != nil {
 		result.Set("token_balance", tokenState.balance.Value())

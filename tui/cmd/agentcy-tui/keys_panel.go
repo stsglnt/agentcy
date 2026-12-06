@@ -17,7 +17,7 @@ type keysPanelState struct {
 // typing reports whether keys go to a text field, so a plain ? is text and not a command.
 func (m model) typing() bool {
 	switch {
-	case m.rename.open, m.screen == screenNew, m.screen == screenSearch:
+	case m.rename.open, m.goal.open, m.screen == screenNew, m.screen == screenSearch:
 		return true
 	case m.screen == screenChat:
 		if m.chat.closing {

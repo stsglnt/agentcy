@@ -64,6 +64,8 @@ func describeOperatorRequest(request wire.OperatorRequest) operatorMeta {
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
 	case *wire.OperatorSetRole:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
+	case *wire.OperatorSetGoal:
+		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
 	case *wire.OperatorPost:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
 	case *wire.OperatorClose:
@@ -278,6 +280,11 @@ func (handler *Handler) applyHumanAction(ctx context.Context, tx *sql.Tx, worksp
 			submissionID: typed.SubmissionID, body: typed.Body, kind: typed.Kind, to: typed.To,
 			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes,
 		})
+		return res, nil, err
+	case *wire.OperatorSetGoal:
+		// The human's usage is not recorded, so the scope names no workspace.
+		scope := writeScope{tx: tx, book: handler.book, now: now}
+		res, err := setGoal(ctx, scope, &human.participant, goalChange{member: typed.Member, text: typed.Text, state: typed.State})
 		return res, nil, err
 	case *wire.OperatorReopen:
 		res, err := reopenConversation(ctx, tx, &human.participant, typed.Note, now)

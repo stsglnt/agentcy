@@ -162,6 +162,22 @@ func TestClientDrivesARealCore(t *testing.T) {
 		t.Fatalf("List() after rename = %+v, %v", listed, err)
 	}
 
+	goalState := goalMet
+	goal, err := client.SetGoal(SetGoalRequest{
+		Directory: workspace, Conversation: conversation, Text: "Ship the retry fix", State: &goalState,
+	})
+	if err != nil || goal.Goal == nil || goal.Goal.State != goalMet || goal.Goal.Text != "Ship the retry fix" {
+		t.Fatalf("SetGoal() = %+v, %v", goal, err)
+	}
+	view, err = client.Show(ShowRequest{Directory: workspace, Conversation: conversation})
+	if err != nil || view.Status.Goal != "Ship the retry fix" || view.Status.GoalState != goalMet {
+		t.Fatalf("Show() after SetGoal: goal %q %q, %v", view.Status.Goal, view.Status.GoalState, err)
+	}
+	cleared, err := client.SetGoal(SetGoalRequest{Directory: workspace, Conversation: conversation})
+	if err != nil || !cleared.Cleared {
+		t.Fatalf("SetGoal() clear = %+v, %v", cleared, err)
+	}
+
 	closed, err := client.Close(CloseRequest{Directory: workspace, Conversation: conversation, Summary: "Done."})
 	if err != nil || !closed.Closed {
 		t.Fatalf("Close() = %+v, %v", closed, err)

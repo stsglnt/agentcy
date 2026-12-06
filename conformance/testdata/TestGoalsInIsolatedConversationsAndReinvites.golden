@@ -1,0 +1,354 @@
+== 1. lead creates an isolated conversation
+-> {"action": "create", "brief": "Fix retries", "initiator": "Lead", "invitees": ["Alpha", "Bravo"], "isolated": true, "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "token": "<token-1>",
+    "invitations": {
+      "Alpha": "<code-1>",
+      "Bravo": "<code-2>"
+    },
+    "join_prompt": "[<room-tag-1>] Fix retries: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Fix retries\".",
+    "join_prompts": {
+      "Alpha": "[<room-tag-1>] Alpha (worker) - Fix retries: Use agentcy to join with <code-1>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Alpha (worker) - Fix retries\".",
+      "Bravo": "[<room-tag-1>] Bravo (worker) - Fix retries: Use agentcy to join with <code-2>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Bravo (worker) - Fix retries\"."
+    },
+    "role": "lead",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    },
+    "isolated": true,
+    "next": "If your app lets you rename this session, set its title to \"[<room-tag-1>] Lead - Fix retries\"."
+  }
+}
+
+== 2. Alpha joins
+-> {"action": "join", "code": "<code-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Alpha",
+    "role": "worker",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    },
+    "brief": "Fix retries",
+    "token": "<token-2>",
+    "messages": [],
+    "cursor": 0,
+    "more": false,
+    "isolated": true
+  }
+}
+
+== 3. Bravo joins
+-> {"action": "join", "code": "<code-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Bravo",
+    "role": "worker",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    },
+    "brief": "Fix retries",
+    "token": "<token-3>",
+    "messages": [],
+    "cursor": 0,
+    "more": false,
+    "isolated": true
+  }
+}
+
+== 4. lead sets the team goal
+-> {"action": "set_goal", "text": "Ship the retry fix", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 1,
+    "goal": {
+      "text": "Ship the retry fix",
+      "state": "active",
+      "author": "Lead",
+      "updated": "<now>",
+      "message": 1
+    }
+  }
+}
+
+== 5. lead sets the goal of Alpha
+-> {"action": "set_goal", "member": "Alpha", "text": "Fix the flaky retry test", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 2,
+    "goal": {
+      "member": "Alpha",
+      "text": "Fix the flaky retry test",
+      "state": "active",
+      "author": "Lead",
+      "updated": "<now>",
+      "message": 2
+    }
+  }
+}
+
+== 6. lead sets the goal of Bravo
+-> {"action": "set_goal", "member": "Bravo", "text": "Own the migration", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 3,
+    "goal": {
+      "member": "Bravo",
+      "text": "Own the migration",
+      "state": "active",
+      "author": "Lead",
+      "updated": "<now>",
+      "message": 3
+    }
+  }
+}
+
+== 7. Alpha reads only the team goal and its own
+-> {"action": "read", "after": 0, "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "messages": [
+      {
+        "id": 1,
+        "label": "Lead",
+        "body": "active: Ship the retry fix",
+        "kind": "goal"
+      },
+      {
+        "id": 2,
+        "label": "Lead",
+        "body": "active: Fix the flaky retry test",
+        "kind": "goal",
+        "to": "Alpha"
+      }
+    ],
+    "more": false,
+    "cursor": 2,
+    "wake": true,
+    "_conversation": "<room-1>",
+    "brief": "Fix retries",
+    "goals": {
+      "team": {
+        "text": "Ship the retry fix",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 1
+      },
+      "mine": {
+        "member": "Alpha",
+        "text": "Fix the flaky retry test",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 2
+      }
+    },
+    "role": "worker",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    },
+    "isolated": true
+  }
+}
+
+== 8. Bravo reads only the team goal and its own
+-> {"action": "read", "after": 0, "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "messages": [
+      {
+        "id": 1,
+        "label": "Lead",
+        "body": "active: Ship the retry fix",
+        "kind": "goal"
+      },
+      {
+        "id": 3,
+        "label": "Lead",
+        "body": "active: Own the migration",
+        "kind": "goal",
+        "to": "Bravo"
+      }
+    ],
+    "more": false,
+    "cursor": 3,
+    "wake": true,
+    "_conversation": "<room-1>",
+    "brief": "Fix retries",
+    "goals": {
+      "team": {
+        "text": "Ship the retry fix",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 1
+      },
+      "mine": {
+        "member": "Bravo",
+        "text": "Own the migration",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 3
+      }
+    },
+    "role": "worker",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    },
+    "isolated": true
+  }
+}
+
+== 9. Alpha status hides the goal of Bravo
+-> {"action": "status", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "open": true,
+    "members": {
+      "Lead": {
+        "role": "lead",
+        "state": "replied",
+        "idle_seconds": "<idle-seconds>",
+        "messages": 3
+      },
+      "Alpha": {
+        "role": "worker",
+        "state": "joined",
+        "idle_seconds": "<idle-seconds>",
+        "goal": "Fix the flaky retry test",
+        "goal_state": "active"
+      },
+      "Bravo": {
+        "role": "worker",
+        "state": "joined",
+        "idle_seconds": "<idle-seconds>"
+      }
+    },
+    "participant": "Alpha",
+    "goal": "Ship the retry fix",
+    "goal_state": "active",
+    "isolated": true,
+    "station": "<station>"
+  }
+}
+
+== 10. lead status shows every goal
+-> {"action": "status", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "open": true,
+    "members": {
+      "Lead": {
+        "role": "lead",
+        "state": "replied",
+        "idle_seconds": "<idle-seconds>",
+        "messages": 3
+      },
+      "Alpha": {
+        "role": "worker",
+        "state": "joined",
+        "idle_seconds": "<idle-seconds>",
+        "goal": "Fix the flaky retry test",
+        "goal_state": "active"
+      },
+      "Bravo": {
+        "role": "worker",
+        "state": "joined",
+        "idle_seconds": "<idle-seconds>",
+        "goal": "Own the migration",
+        "goal_state": "active"
+      }
+    },
+    "participant": "Lead",
+    "goal": "Ship the retry fix",
+    "goal_state": "active",
+    "isolated": true,
+    "station": "<station>"
+  }
+}
+
+== 11. lead reinvites Alpha
+-> {"action": "invite", "name": "Alpha", "reinvite": true, "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "participant": "Alpha",
+    "role": "worker",
+    "code": "<code-3>",
+    "join_prompt": "[<room-tag-1>] Alpha (worker) - Fix retries: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Alpha (worker) - Fix retries\"."
+  }
+}
+
+== 12. the reinvited Alpha joins and keeps its goal
+-> {"action": "join", "code": "<code-3>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Alpha",
+    "role": "worker",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    },
+    "brief": "Fix retries",
+    "goals": {
+      "team": {
+        "text": "Ship the retry fix",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 1
+      },
+      "mine": {
+        "member": "Alpha",
+        "text": "Fix the flaky retry test",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 2
+      }
+    },
+    "token": "<token-4>",
+    "messages": [
+      {
+        "id": 1,
+        "label": "Lead",
+        "body": "active: Ship the retry fix",
+        "kind": "goal"
+      },
+      {
+        "id": 2,
+        "label": "Lead",
+        "body": "active: Fix the flaky retry test",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 4,
+        "label": "Lead",
+        "body": "Reinvited Alpha as worker.",
+        "kind": "event"
+      }
+    ],
+    "cursor": 4,
+    "more": false,
+    "isolated": true
+  }
+}
+

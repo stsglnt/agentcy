@@ -18,6 +18,7 @@ import (
 const (
 	MaxLabelLength     = 64
 	MaxBodyLength      = 8192
+	MaxGoalLength      = 2000
 	MaxKeyLength       = 128
 	MaxDirectoryLength = 4096
 	MaxWaitSeconds     = 45
@@ -317,6 +318,22 @@ func NormalizeBody(text string) (string, *FieldError) {
 	for _, character := range stripped {
 		if unicode.Is(unicode.Cc, character) && character != '\n' && character != '\t' && character != '\r' {
 			return "", problem("Value error, Body must not contain control characters", "value_error")
+		}
+	}
+	return stripped, nil
+}
+
+// NormalizeGoalText strips a goal text and validates it: at most 2,000 code points and no
+// control or format characters, newline included. The empty text is valid, because it
+// clears a goal; the core rejects an empty text where a goal needs one.
+func NormalizeGoalText(text string) (string, *FieldError) {
+	stripped := strings.TrimSpace(text)
+	if err := CheckLength(stripped, 0, MaxGoalLength); err != nil {
+		return "", err
+	}
+	for _, character := range stripped {
+		if isHiddenCharacter(character) {
+			return "", problem("Value error, Goal must not contain control or format characters", "value_error")
 		}
 	}
 	return stripped, nil

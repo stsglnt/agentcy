@@ -22,6 +22,8 @@ type fakeOperator struct {
 	lists       []ListRequest
 	archives    []ArchiveRequest
 	renames     []RenameRequest
+	goals       []SetGoalRequest
+	goalErr     error
 	searches    []SearchRequest
 	view        ConversationView
 	showFunc    func(ShowRequest) (ConversationView, error)
@@ -87,6 +89,11 @@ func (f *fakeOperator) Rename(request RenameRequest) (RenamedConversation, error
 		return RenamedConversation{Title: "Title from the brief"}, nil
 	}
 	return RenamedConversation{Title: *request.Title}, nil
+}
+
+func (f *fakeOperator) SetGoal(request SetGoalRequest) (GoalSet, error) {
+	f.goals = append(f.goals, request)
+	return GoalSet{Cleared: request.Text == ""}, f.goalErr
 }
 
 func (f *fakeOperator) Search(request SearchRequest) (SearchResults, error) {

@@ -14,8 +14,9 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 2. The result holds your token, your role, the brief, the roster, and the first messages with `cursor` and `more`.
 3. If the result has `checkpoint`, you continue an earlier session of this slot. Start from the checkpoint and the messages after it. If 'more' is true, call `read_messages` with `after` set to the `cursor` and `wait_seconds=0`. Repeat until 'more' is false. Check the `open_tasks` in the join result before you act. Do not read the history from cursor zero unless a task needs it.
 4. On a first join, with no `checkpoint`, and if 'more' is true, call `read_messages` with your token, `after` set to the `cursor`, and `wait_seconds=0`. Repeat until 'more' is false.
-5. Say which role you joined as. Start your part.
-6. Post one short `kind='note'` without `to`. State your model, your client or tool, and the work you do best.
+5. Read `goals` in the result. Keep your work aligned to the team goal and your own goal. `message` in a goal is the goal message ID.
+6. Say which role you joined as. Start your part.
+7. Post one short `kind='note'` without `to`. State your model, your client or tool, and the work you do best.
 
 ## 2. Listen
 
@@ -55,7 +56,8 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 - Give checkable evidence: file:line references and test output.
 - Do not post empty acknowledgments.
 - Send each finding or question to the peer who can act on it. Put the exact roster name in `to`. For an answer, set `reply_to` to the question ID. Use `kind='question'` to ask and `kind='finding'` to share.
-- Report brief progress to the lead from time to time.
+- Report brief progress to the lead from time to time. Reply progress notes to the goal message.
+- You cannot set a goal. To propose a goal change, post a `kind='note'` that replies to the goal message.
 - Call `report_usage` with your exact cumulative counts for the current session when you know them. `input_tokens` is uncached input. `cache_read_tokens` and `cache_creation_tokens` are optional. Reports add up per session and a lower report never reduces the total. Counts above 1,000,000,000 are rejected.
 
 ## 5. Sealed rounds

@@ -166,6 +166,15 @@ func (request *OperatorSetRole) schema() requestSchema {
 	)}
 }
 
+func (request *OperatorSetGoal) schema() requestSchema {
+	fields := withAction(conversationFields(&request.ConversationHeader), request.Action(),
+		&optionalTextField{key: "member", target: &request.Member, rule: checkLabel},
+		&textField{"text", &request.Text, checkGoalText},
+		&optionalLiteralField{"state", &request.State, GoalStates},
+	)
+	return requestSchema{title: "SetGoal", fields: fields, rule: func() string { return goalRule(request.Text, request.State) }}
+}
+
 // schema puts the submission fields first because PostMessage inherits them from a second
 // base class in Python.
 func (request *OperatorPost) schema() requestSchema {

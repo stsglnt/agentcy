@@ -118,6 +118,15 @@ type OperatorSetRole struct {
 	Role string
 }
 
+// OperatorSetGoal sets, changes, or clears the team goal (Member nil) or the goal of one
+// member as the human. An empty Text clears the goal. A nil State means active.
+type OperatorSetGoal struct {
+	ConversationHeader
+	Member *string
+	Text   string
+	State  *string
+}
+
 // OperatorPost posts a note or question as the human, with retry protection.
 type OperatorPost struct {
 	ConversationHeader
@@ -225,6 +234,9 @@ func (*OperatorRetire) Action() string { return "operator_retire" }
 
 // Action returns "operator_set_role".
 func (*OperatorSetRole) Action() string { return "operator_set_role" }
+
+// Action returns "operator_set_goal".
+func (*OperatorSetGoal) Action() string { return "operator_set_goal" }
 
 // Action returns "operator_post".
 func (*OperatorPost) Action() string { return "operator_post" }

@@ -1282,6 +1282,78 @@
       ],
       "title": "StationRun",
       "type": "object"
+    },
+    "SetGoal": {
+      "additionalProperties": false,
+      "description": "Set, change or clear the team goal (no member) or the goal of one member as a lead or co-lead.",
+      "properties": {
+        "workspace": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Workspace",
+          "type": "string"
+        },
+        "token": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Token",
+          "type": "string"
+        },
+        "action": {
+          "const": "set_goal",
+          "title": "Action",
+          "type": "string"
+        },
+        "member": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Member"
+        },
+        "text": {
+          "description": "1 to 2000 characters without control or format characters after stripping; the empty text clears the goal.",
+          "maxLength": 2000,
+          "minLength": 0,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+          "title": "Text",
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "met",
+                "dropped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only with a non-empty text; omitted means active.",
+          "title": "State"
+        }
+      },
+      "required": [
+        "action",
+        "workspace",
+        "token",
+        "text"
+      ],
+      "title": "SetGoal",
+      "type": "object"
     }
   },
   "title": "agentcy member protocol v1",
@@ -1318,6 +1390,9 @@
     },
     {
       "$ref": "#/$defs/SetRole"
+    },
+    {
+      "$ref": "#/$defs/SetGoal"
     },
     {
       "$ref": "#/$defs/Plugins"

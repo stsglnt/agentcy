@@ -186,6 +186,7 @@ type model struct {
 	inviteWindow inviteState
 	contextMenu  contextMenuState
 	rename       renameState
+	goal         goalDialog
 	// cores is the window that lists and stops the running agentcy cores.
 	cores coresState
 	// concepts is the window that lists the curated concepts of the open chat for review.
@@ -340,6 +341,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onArchived(msg)
 	case renamedMsg:
 		return m.onRenamed(msg)
+	case goalSetMsg:
+		return m.onGoalSet(msg)
 	case searchedMsg:
 		return m.onSearched(msg), nil
 	case coresMsg:
@@ -388,6 +391,9 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.rename.open {
 		return m.renameKey(msg)
 	}
+	if m.goal.open {
+		return m.goalKey(msg)
+	}
 	switch m.screen {
 	case screenNew:
 		return m.formKey(msg)
@@ -416,6 +422,10 @@ func (m model) updateFocusedInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if m.rename.open {
 		m.rename.input, command = m.rename.input.Update(msg)
+		return m, command
+	}
+	if m.goal.open {
+		m.goal.input, command = m.goal.input.Update(msg)
 		return m, command
 	}
 	switch m.screen {
@@ -553,6 +563,9 @@ func (m *model) resizeInputs() {
 	if m.rename.open {
 		m.rename.input.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Title ")-1, 10))
 	}
+	if m.goal.open {
+		m.goal.input.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Goal  ")-1, 10))
+	}
 }
 
 // columnWidths returns the widths of the chat list, the center and the team panel. A side
@@ -591,6 +604,9 @@ func (m model) View() tea.View {
 	}
 	if m.rename.open {
 		body = m.drawRename(body)
+	}
+	if m.goal.open {
+		body = m.drawGoal(body)
 	}
 	if m.concepts.open {
 		body = m.drawConcepts(body)
@@ -642,6 +658,8 @@ func (m model) currentHelp() []hint {
 		return m.conceptsHelp()
 	case m.rename.open:
 		return []hint{{"⏎", "rename"}, {"esc", "cancel"}}
+	case m.goal.open:
+		return []hint{{"⏎", "save goal"}, {"tab", "state"}, {"esc", "cancel"}}
 	}
 	switch m.screen {
 	case screenNew:

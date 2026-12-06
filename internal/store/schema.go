@@ -9,11 +9,12 @@ import (
 
 // SchemaVersion is the current workspace store version. Version 19 stores live in
 // StoresDirectory, where no older store exists, so the migrations start at version 19.
-const SchemaVersion = 25
+const SchemaVersion = 26
 
 // The first schema in StoresDirectory, the first schema with context fill, the first
 // schema with checkpoints, the first schema with concepts, the first schema with concept
-// reviews bound to revisions, and the first schema with concept source fingerprints.
+// reviews bound to revisions, the first schema with concept source fingerprints, and the
+// first schema with per-seat token counts of earlier chats.
 const (
 	storesSchemaVersion          = 19
 	contextSchemaVersion         = 20
@@ -21,6 +22,7 @@ const (
 	conceptSchemaVersion         = 22
 	reviewRevisionSchemaVersion  = 23
 	conceptEvidenceSchemaVersion = 24
+	previousUsageSchemaVersion   = 25
 )
 
 // LedgerSchemaVersion is the current token ledger version. Version 1 is the ledger that
@@ -91,8 +93,13 @@ func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
 			return err
 		}
 	}
+	if current < previousUsageSchemaVersion {
+		if _, err := tx.ExecContext(ctx, version25Changes); err != nil {
+			return err
+		}
+	}
 	if current < SchemaVersion {
-		_, err := tx.ExecContext(ctx, version25Changes)
+		_, err := tx.ExecContext(ctx, version26Changes)
 		return err
 	}
 	return nil
@@ -213,6 +220,27 @@ ALTER TABLE participant_usage ADD COLUMN previous_input_tokens INTEGER DEFAULT 0
 ALTER TABLE participant_usage ADD COLUMN previous_output_tokens INTEGER DEFAULT 0 NOT NULL;
 ALTER TABLE participant_usage ADD COLUMN previous_cache_read_tokens INTEGER DEFAULT 0 NOT NULL;
 ALTER TABLE participant_usage ADD COLUMN previous_cache_creation_tokens INTEGER DEFAULT 0 NOT NULL;`
+
+// Version 26 keeps the current goal of a conversation: one row per slot, and slot NULL is
+// the team goal. SQLite treats NULLs as distinct in a UNIQUE constraint, so a unique index
+// on coalesce(slot, 0) keeps one team goal per conversation (no participant has ID 0).
+// message is the latest goal message of the row, so a note can reply to it. A goal stays
+// with its slot through a reinvite and a relaunch, because the row names the slot.
+const version26Changes = `CREATE TABLE goal (
+	room VARCHAR NOT NULL,
+	slot INTEGER,
+	body VARCHAR NOT NULL,
+	state VARCHAR NOT NULL DEFAULT 'active',
+	author INTEGER NOT NULL,
+	message INTEGER NOT NULL,
+	updated INTEGER NOT NULL,
+	FOREIGN KEY(room) REFERENCES conversation (id),
+	FOREIGN KEY(slot) REFERENCES participant (id),
+	FOREIGN KEY(author) REFERENCES participant (id),
+	FOREIGN KEY(message) REFERENCES message (id),
+	CONSTRAINT goal_state CHECK (state IN ('active', 'met', 'dropped'))
+);
+CREATE UNIQUE INDEX goal_room_slot ON goal (room, coalesce(slot, 0));`
 
 // upgradeLedger migrates a version 1 ledger to LedgerSchemaVersion.
 func upgradeLedger(ctx context.Context, tx *sql.Tx, current int) error {

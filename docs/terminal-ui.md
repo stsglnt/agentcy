@@ -86,6 +86,21 @@ Below these lines are the `RUNS` table (label, cores, age, folder), the `QUEUE` 
 
 Each member line in the team panel shows its token spend, for example `1.2M tok · 1.0M cached · est 3.1k`: the reported total, the cached part (cache reads plus cache creation), and the bridge estimate. The cached segment appears only when the member reported cached tokens. The line ends with `ctx 62%`, the share of the member's context window in use, when the host reports it. From 75% the line adds, for a live member of an open chat, `· r: rotate` (`ctx 80% · r: rotate`), the same fill at which the core asks the member to post a checkpoint: select the member and press `r` to replace it. Use it to see which member is close to a full context window and needs a handoff or a replacement. A reinvite or a relaunch starts the member line from zero, because it counts only the member's current chat. The member's model also follows the new chat once it reports one. The `CHAT TOKENS` footer shows the whole chat total, earlier chats of every member included, and, when any member reported cached tokens, ends its detail line with `· 4.1M cached`. Token budgets count input and output tokens only.
 
+## Set goals
+
+A goal states an outcome that lasts longer than a task. A chat has one team goal and at most one goal for each member. The human can set, change, or clear any of them while the chat is open.
+
+The chat header shows the team goal on its own row, with its state: `active`, `met`, or `dropped`. The team panel shows a member's goal under the member, with the same states. A goal that does not fit on one row is cut with `…`. A chat without a goal shows no goal row.
+
+To edit the team goal, focus the team panel and press `G`, or right-click the chat header and choose **Edit team goal**. To edit a member goal, select the member in the team panel and press `g`, or right-click the member and choose **Edit goal**. The goal window opens with the current text and state.
+
+- Type the text. A goal has up to 2,000 characters on one line.
+- Press `tab` to change the state: `active`, `met`, or `dropped`.
+- Press `⏎` to save. Save an empty text to clear the goal.
+- Press `esc` to cancel.
+
+The core rejects a change when the chat is closed, and a goal for the human or an archived member. The UI shows the core's error in a popup. Each change also appears in the chat as a message tagged `GOAL`, with the text `<state>: <text>`, or `cleared`.
+
 ## Rename a chat
 
 A chat's title is the first line of its brief. To give it another title, select the chat in the chat list and press `e`, or right-click the chat or its header and choose **Rename chat**. Type a title of up to 80 characters and press `⏎`. The brief stays as it is. To use the first line of the brief again, save an empty title.
@@ -144,6 +159,8 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | `ctrl+p` | Open the join prompts window again |
 | `ctrl+g` | Open the Concepts window to read and verify curated concepts |
 | `ctrl+x` | Close the chat, with an optional summary |
+| `g` | Edit the goal of the selected member (in the team panel) |
+| `G` | Edit the team goal (in the team panel) |
 | `ctrl+o` | Turn the mouse off so the terminal can select text, or back on |
 | `/` | Search all chats (in the chat list) |
 | `a` | Archive the selected closed chat, or move it back from the archive (in the chat list) |

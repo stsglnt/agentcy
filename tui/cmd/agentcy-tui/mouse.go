@@ -75,7 +75,7 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.rename.open || m.taskAlert.open {
+	if m.rename.open || m.goal.open || m.taskAlert.open {
 		// These dialogs are modal: only their keys act until enter or esc closes them.
 		return m, nil
 	}
