@@ -27,16 +27,20 @@ func place(spans []span, x int, y int) []zone {
 // zones lists the buttons and key hints on screen. It follows the layout the views draw:
 // row 0 is the top bar, the body starts at row 1, and the key bar is the last row.
 func (m model) zones() []zone {
+	if m.keysPanel.open {
+		_, hintSpans := m.hintBar(m.keysPanelHelp(), m.hintBarWidth())
+		return place(hintSpans, 1, m.height-1)
+	}
 	if m.contextMenu.open {
-		_, hintSpans := m.hintBar(m.contextMenuHelp())
+		_, hintSpans := m.hintBar(m.contextMenuHelp(), m.hintBarWidth())
 		return place(hintSpans, 1, m.height-1)
 	}
 	if m.cores.open {
-		_, hintSpans := m.hintBar(m.coresHelp())
+		_, hintSpans := m.hintBar(m.coresHelp(), m.hintBarWidth())
 		return place(hintSpans, 1, m.height-1)
 	}
 	if m.concepts.open {
-		_, hintSpans := m.hintBar(m.conceptsHelp())
+		_, hintSpans := m.hintBar(m.conceptsHelp(), m.hintBarWidth())
 		return place(hintSpans, 1, m.height-1)
 	}
 	bodyHeight := max(m.height-2, 1)
@@ -49,7 +53,7 @@ func (m model) zones() []zone {
 	case screenWorkplaces:
 		help = m.workplacesHelp()
 	}
-	_, hintSpans := m.hintBar(help)
+	_, hintSpans := m.hintBar(help, m.hintBarWidth())
 	zones := place(hintSpans, 1, m.height-1)
 	_, topZones := m.topBarLayout()
 	zones = append(zones, topZones...)
@@ -379,6 +383,8 @@ func hintKey(label string) (tea.KeyPressMsg, bool) {
 		return tea.KeyPressMsg{Code: tea.KeyTab}, true
 	case "esc":
 		return tea.KeyPressMsg{Code: tea.KeyEscape}, true
+	case "f1":
+		return tea.KeyPressMsg{Code: tea.KeyF1}, true
 	}
 	if letter, found := strings.CutPrefix(label, "ctrl+"); found && len(letter) == 1 {
 		return tea.KeyPressMsg{Code: rune(letter[0]), Mod: tea.ModCtrl}, true

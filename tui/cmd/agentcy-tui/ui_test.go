@@ -3530,3 +3530,53 @@ func TestTeamPanelScrollbarShowsAndDragsWhenMembersOverflow(t *testing.T) {
 		t.Fatalf("expected dragging the scrollbar to the top to scroll to 0, got %d", m.teamScrollOffset(bodyHeight))
 	}
 }
+
+func TestHintBarKeepsTheLastHintWhenNarrow(t *testing.T) {
+	hints := []hint{{"/", "search"}, {"a", "archive"}, {"v", "archived chats"}, {"w", "workplaces"}, {"q", "quit"}}
+	bar, spans := model{}.hintBar(hints, 30)
+	plain := ansi.Strip(bar)
+	if ansi.StringWidth(plain) > 30 {
+		t.Fatalf("bar %q is wider than 30 columns", plain)
+	}
+	if !strings.HasPrefix(plain, "/ search") || !strings.HasSuffix(plain, "? all keys  q quit") {
+		t.Fatalf("bar %q, want the first hints, the keys panel hint and q quit", plain)
+	}
+	last := spans[len(spans)-1]
+	if last.id != "key:q" || plain[last.x0:last.x1] != "q quit" {
+		t.Fatalf("last span %+v does not cover q quit in %q", last, plain)
+	}
+	if full, _ := (model{}).hintBar(hints, 200); ansi.Strip(full) != "/ search   a archive   v archived chats   w workplaces   q quit" {
+		t.Fatalf("wide bar %q changed", ansi.Strip(full))
+	}
+}
+
+func TestQuestionMarkListsEveryKeyOfTheScreen(t *testing.T) {
+	m := newModel(&fakeOperator{}, "/work")
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	m = next.(model)
+	if !strings.Contains(ansi.Strip(m.View().Content), "? all keys") {
+		t.Fatalf("narrow bar does not offer the keys panel:\n%s", ansi.Strip(m.View().Content))
+	}
+
+	m, _ = press(t, m, "?")
+	view := ansi.Strip(m.View().Content)
+	if !m.keysPanel.open || len(m.keysPanel.hints) != len(m.mainHelp()) || !strings.Contains(view, "workplaces") || !strings.Contains(view, "cores") {
+		t.Fatalf("keys panel open=%v does not list every key:\n%s", m.keysPanel.open, view)
+	}
+	m, command := press(t, m, "q")
+	if m.keysPanel.open || command != nil {
+		t.Fatalf("q did not just close the keys panel: open=%v command=%v", m.keysPanel.open, command)
+	}
+}
+
+func TestQuestionMarkIsTextInTheMessageLine(t *testing.T) {
+	m := chatModel(t, &fakeOperator{})
+	m = typeText(t, m, "?")
+	if m.keysPanel.open || m.chat.input.Value() != "?" {
+		t.Fatalf("? opened the panel=%v or left the input %q", m.keysPanel.open, m.chat.input.Value())
+	}
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
+	if !next.(model).keysPanel.open {
+		t.Fatal("f1 did not open the keys panel in the message line")
+	}
+}

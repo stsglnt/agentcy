@@ -138,8 +138,9 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | a key shown in the footer | Switch the chat list between this folder and all folders (in the chat list) |
 | `w` | Show the workplace list, or go back to the chat list |
 | `c` | List the running cores and stop one (in the chat list) |
+| `?` | List every key of the part that has focus. In a text field, such as the message line, use `f1` |
 
-The bottom bar shows the keys for the part that has focus.
+The bottom bar shows the keys for the part that has focus. When they do not fit, the bar keeps the first keys and the last one, and shows `? all keys` in place of the rest.
 
 ## Mouse
 
