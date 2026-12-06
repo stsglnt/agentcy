@@ -295,8 +295,9 @@ type cursorShellInput struct {
 }
 
 // cursorShellAnswer is the answer of Cursor's beforeShellExecution hook. The allow answer
-// matches the documented default passthrough and what beforeMCPExecution writes for a call
-// it lets through.
+// is what beforeMCPExecution writes for a call it lets through. Cursor's documentation
+// names these fields but does not say whether allow skips Cursor's own approval of a
+// shell command.
 type cursorShellAnswer struct {
 	Permission   string `json:"permission"`
 	UserMessage  string `json:"user_message,omitempty"`

@@ -178,7 +178,7 @@ func runWithStation(options runOptions, dependencies runDependencies) int {
 		stopHolding = holdGrant(dependencies, request, grant.cores, grant.connection)
 	} else {
 		cores, nice = fallbackCores(dependencies.cpuCount), defaultRunNice
-		fmt.Fprintf(dependencies.stderr, "agentcy run: %s, running with %d cores\n", grant.failure, cores)
+		fmt.Fprintf(dependencies.stderr, "agentcy run: %s, running with %s\n", grant.failure, coreCount(cores))
 	}
 	defer stopHolding()
 	if options.noNice {

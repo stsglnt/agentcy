@@ -457,6 +457,14 @@ func TestFailOpenRunsWithTheFallbackCap(t *testing.T) {
 	}
 }
 
+func TestCoreCountNamesOneCoreInTheSingular(t *testing.T) {
+	for cores, want := range map[int]string{1: "1 core", 2: "2 cores", 12: "12 cores"} {
+		if got := coreCount(cores); got != want {
+			t.Errorf("coreCount(%d) = %q, want %q", cores, got, want)
+		}
+	}
+}
+
 func TestFallbackCapIsAQuarterOfTheCPUsAndAtLeastOne(t *testing.T) {
 	for cpus, want := range map[int]int{16: 4, 2: 1, 1: 1, 7: 1, 8: 2} {
 		if got := fallbackCores(cpus); got != want {

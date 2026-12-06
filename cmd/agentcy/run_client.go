@@ -228,14 +228,19 @@ func replyOutcome(reply stationReply) grantResult {
 // "agentcy run: waiting for 6 cores, position 2, 12 of 12 in use (reason: cores)".
 func waitingLine(reply stationReply) string {
 	wanted := "cores"
-	switch {
-	case reply.cores == 1:
-		wanted = "1 core"
-	case reply.cores > 1:
-		wanted = fmt.Sprintf("%d cores", reply.cores)
+	if reply.cores > 0 {
+		wanted = coreCount(int(reply.cores))
 	}
 	return fmt.Sprintf("agentcy run: waiting for %s, position %d, %d of %d in use (reason: %s)",
 		wanted, reply.position, reply.granted, reply.budget, cleanCell(reply.reason))
+}
+
+// coreCount names a number of cores in words, "1 core" or "6 cores".
+func coreCount(cores int) string {
+	if cores == 1 {
+		return "1 core"
+	}
+	return fmt.Sprintf("%d cores", cores)
 }
 
 // holdGrant keeps the grant's connection open while the command runs. When the core

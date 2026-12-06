@@ -193,7 +193,8 @@ def test_run_fails_open_without_a_core() -> None:
     fallback = max(1, (os.cpu_count() or 1) // 4)
     assert finished.returncode == 0, finished.stderr
     assert finished.stdout == f"{fallback}\n"
-    assert f"agentcy run: station not reachable, running with {fallback} cores" in finished.stderr
+    cores = "1 core" if fallback == 1 else f"{fallback} cores"
+    assert f"agentcy run: station not reachable, running with {cores}\n" in finished.stderr
 
 
 def test_lead_read_shows_the_station_queue(

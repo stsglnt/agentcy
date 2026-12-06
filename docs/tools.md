@@ -73,7 +73,7 @@ The wrapper waits until the core grants cores. While it waits, it prints this li
 agentcy run: waiting for 6 cores, position 2, 12 of 12 in use (reason: cores)
 ```
 
-The reason is `cores` or `memory`. The number is the request after the core applies the default and the clamp, so a run without `--cores` shows the default request. Only an older core, whose queued line has no `cores`, gives `waiting for cores` with no number for a run without `--cores`. Queue time counts against the `due_minutes` of a task. Start the wrapper in the background when the host can, or set the timeout of the shell tool to its maximum.
+The reason is `cores` or `memory`. The number is the request after the core applies the default and the clamp, so a run without `--cores` shows the default request. A queued line without `cores` gives `waiting for cores` with no number. Queue time counts against the `due_minutes` of a task. Start the wrapper in the background when the host can, or set the timeout of the shell tool to its maximum.
 
 When `--wait-timeout` ends the wait, the wrapper prints `agentcy run: the station is busy, stopped waiting after D; retry in the background or tell the lead` and exits with 75.
 
@@ -90,14 +90,14 @@ A tool with no variable can take the literal `{cores}` in an argument. The wrapp
 
 Exit codes: the wrapper returns the exit code of the command, or 128 plus the signal number when a signal ends it. It returns 125 for a usage or internal error, 126 when it cannot run the command, 127 when it cannot find the command, and 75 when `--wait-timeout` ends the wait. It forwards SIGTERM, SIGINT, SIGHUP, and SIGQUIT to the command. On Linux the command gets SIGTERM when the wrapper dies. On macOS it does not: a command keeps running when its wrapper is killed with SIGKILL, and the core frees the grant.
 
-The wrapper fails open. If the core cannot give a grant, it prints `agentcy run: REASON, running with N cores` and runs the command with a cap of `max(1, CPU count / 4)` cores. The reason is one of these:
+The wrapper fails open. If the core cannot give a grant, it prints `agentcy run: REASON, running with N cores` (`1 core` for one) and runs the command with a cap of `max(1, CPU count / 4)` cores. The reason is one of these:
 
 - `station not reachable`: the wrapper cannot connect to the core.
 - `station has too many runs`: the core has 64 waiting runs.
 - `station refused the request`: the core rejected the request as invalid.
 - `station connection closed`, `station failed`, or `station sent an unreadable reply`: the connection ended or the core answered with an error or an unusable line, and one more try gave the same result.
 
-If the core closes the connection during the run, for example because it stopped, the command continues. The wrapper connects again with `reattach` up to 5 times, 1 second apart, so the new core counts the run at once. After 5 failed tries the command runs on without a grant.
+If the core closes the connection during the run, for example because it stopped, the command continues. The wrapper connects again with `reattach` up to 5 times, 1 second apart, so the new core counts the run at once. A try counts as done only when the core answers with a grant. After 5 failed tries, or at once when the core answers `Too many station runs` or `Invalid bridge arguments`, the command runs on without a grant.
 
 ### What the lead sees
 
