@@ -2,9 +2,11 @@ package shim
 
 import (
 	"context"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/witseko/agentcy/internal/sessiontitle"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -191,7 +193,8 @@ func (shim *shimServer) touchPresence(call toolCall, result wire.Value) {
 }
 
 // joinConversation joins, adds run_command after the core's fields when the shim has
-// one, and, when the slot joins from its checkpoint, tells the new chat how to continue.
+// one, and sets 'next': the request to title the session by the naming rule and, when the
+// slot joins from its checkpoint, how the new chat continues.
 func (shim *shimServer) joinConversation(call toolCall) (wire.Value, error) {
 	result, err := shim.send(call, &wire.Join{Workspace: shim.workspace}, joinArguments)
 	if err != nil {
@@ -200,18 +203,40 @@ func (shim *shimServer) joinConversation(call toolCall) (wire.Value, error) {
 	if shim.runCommand != "" {
 		result.Set("run_command", wire.TextValue(shim.runCommand))
 	}
-	if !result.Has("checkpoint") {
-		return result, nil
+	var notes []string
+	if rename := joinRenameRequest(result); rename != "" {
+		notes = append(notes, rename)
 	}
-	next := checkpointJoinNote
-	if more, _ := result.Get("more"); more.Truthy() {
-		next += checkpointMoreNote
+	if result.Has("checkpoint") {
+		next := checkpointJoinNote
+		if more, _ := result.Get("more"); more.Truthy() {
+			next += checkpointMoreNote
+		}
+		if moreTasks, found := result.Get("more_open_tasks"); found && moreTasks.Boolean {
+			next += " The open task preview is incomplete. Get your open task IDs with conversation_status and read each missing task with read_messages(task_id=ID) before you act."
+		}
+		notes = append(notes, next)
 	}
-	if moreTasks, found := result.Get("more_open_tasks"); found && moreTasks.Boolean {
-		next += " The open task preview is incomplete. Get your open task IDs with conversation_status and read each missing task with read_messages(task_id=ID) before you act."
+	if len(notes) > 0 {
+		result.Set("next", wire.TextValue(strings.Join(notes, " ")))
 	}
-	result.Set("next", wire.TextValue(next))
 	return result, nil
+}
+
+// joinRenameRequest asks the joined member to title its session by the naming rule. A
+// chat that takes a seat often already has a title from earlier work, and the request in
+// the join prompt is easy to miss, so the join result repeats it. It returns "" when the
+// result names no member.
+func joinRenameRequest(result wire.Value) string {
+	conversation, _ := result.Get("conversation")
+	participant, _ := result.Get("participant")
+	role, _ := result.Get("role")
+	brief, _ := result.Get("brief")
+	if participant.StringOf() == "" {
+		return ""
+	}
+	title := sessiontitle.Format(conversation.StringOf(), participant.StringOf(), role.StringOf(), brief.StringOf())
+	return "Check your session title now. " + sessiontitle.RenameRequest(title)
 }
 
 // postMessage posts and then forgets the poster's quiet waits.
