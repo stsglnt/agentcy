@@ -27,8 +27,14 @@ from test_stdio_conversation import (
 )
 
 TIMEOUT = 10
-# The RAM gate is off, so the free memory of the test machine cannot hold a run.
-STATION_CONFIG = {"total_cores": 16, "memory_min_available_percent": 0}
+# The RAM gate and the load and memory alerts are off, so the load and the free memory of
+# the test machine cannot hold a run or raise the pressure.
+STATION_CONFIG = {
+    "total_cores": 16,
+    "memory_min_available_percent": 0,
+    "memory_alert_percent": 0,
+    "load_alert_percent": 0,
+}
 WAITING_LINE = "agentcy run: waiting for 6 cores, position 1, 12 of 12 in use (reason: cores)"
 WAIT_TIMEOUT_EXIT = 75
 HOLD_SECONDS = "30"
@@ -215,7 +221,9 @@ def test_lead_read_shows_the_station_queue(
     assert [run["label"] for run in station["runs"]] == ["holder-0", "holder-1"]
     assert [(run["label"], run["cores"]) for run in station["queue"]] == [("pytest", 6)]
     assert "folder" not in station["queue"][0]
-    assert "1 heavy run" in page["next"]
+    # The operating system can still report critical memory, and the note then names the
+    # pressure and the waiting run in other words.
+    assert "1 heavy run waits" in page["next"] or "1 run waits" in page["next"]
 
 
 def test_stdio_results_carry_a_working_run_command(station_home: Path) -> None:
