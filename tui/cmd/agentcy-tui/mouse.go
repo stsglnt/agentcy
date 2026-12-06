@@ -79,6 +79,15 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 		// These dialogs are modal: only their keys act until enter or esc closes them.
 		return m, nil
 	}
+	if m.teamsWindow.open {
+		if mouse.Button != tea.MouseLeft {
+			return m, nil
+		}
+		if id := m.zoneAt(mouse.X, mouse.Y); id != "" {
+			return m.clickZone(id)
+		}
+		return m.clickTeams(mouse.X, mouse.Y-1, max(m.height-2, 1))
+	}
 	if mouse.Button == tea.MouseRight {
 		return m.onRightClick(mouse)
 	}

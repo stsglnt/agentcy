@@ -271,6 +271,31 @@ Several workers can start heavy commands at once. The core queues the commands t
 
 The budget is the total cores minus the reserve. Workers get the command as `run_command` in the join result, and a lead gets it in the `create_conversation` result, over stdio. A fresh worker gets it in its join result too. It holds the absolute path of `agentcy`, so `agentcy` need not be on the `PATH`.
 
+## Saved teams
+
+A saved team is a lead name and a list of workers. The terminal UI fills the New chat form with the default team, so you do not type the same team each time. The UI writes the file when you save a team in its Teams window. You can also edit it by hand. The file is optional and `agentcy kickoff` does not read it.
+
+Keep the file as `teams.json` in the bridge data directory (`~/.agentcy` unless `AGENTCY_HOME` is set). The file must have mode `0600`:
+
+```json
+{
+  "default": "Review trio",
+  "teams": {
+    "Review trio": {
+      "lead": "Lead",
+      "workers": [
+        {"name": "Reviewer", "plugin": "codex"},
+        {"name": "Tester"}
+      ]
+    }
+  }
+}
+```
+
+`default` is the name of the team that fills the form. It must name a team in `teams`, or be empty. A worker with `plugin` starts from that [worker plugin](#worker-plugins). A worker without `plugin` joins by a pasted prompt. If a plugin is not registered, the UI shows a notice and the worker joins by a pasted prompt.
+
+The file stores names and plugin names only. It never holds a join code or a credential. The UI rejects a file with an unknown key, too long a name, more than 16 workers, more than 32 teams, or a size above 64 KiB.
+
 ## Hooks that catch unwrapped heavy commands
 
 A worker can forget to put `agentcy run --` in front of a test suite or a build. A host hook catches the most common heavy commands before they run. The hook denies the shell call and tells the agent the wrapped form, for example `/abs/path/bin/agentcy run -- go test ./...`. The agent then runs the command again behind the wrapper. The hook knows common test runners and build tools only (`go test`, `make`, `pytest`, `cargo test`, `npm test`, `tsc`, `docker build`, and others). It lets every other command through. It also lets through a line it cannot read with confidence, such as a line with `$(...)`, backticks, a subshell, or a heredoc.
