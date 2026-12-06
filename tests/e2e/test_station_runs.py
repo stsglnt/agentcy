@@ -219,7 +219,8 @@ def test_lead_read_shows_the_station_queue(
     assert station["budget"] == 12
     assert station["granted"] == 12
     assert station["queued"] == 1
-    assert [run["label"] for run in station["runs"]] == ["holder-0", "holder-1"]
+    # The two holders start at the same time, so either can get its grant first.
+    assert sorted(run["label"] for run in station["runs"]) == ["holder-0", "holder-1"]
     assert [(run["label"], run["cores"]) for run in station["queue"]] == [("pytest", 6)]
     assert "folder" not in station["queue"][0]
     # The operating system can still report critical memory, and the note then names the
