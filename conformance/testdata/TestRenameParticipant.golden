@@ -1,0 +1,391 @@
+== 1. human creates
+-> {"action": "operator_create", "brief": "Names", "directory": "<checkout>", "invitees": ["Worker 1", "Worker 2", "Spare"], "key": "<operator-key>", "lead": "Lead", "version": 1}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "invitations": [
+      {
+        "participant": "Lead",
+        "role": "lead",
+        "code": "<code-1>",
+        "join_prompt": "[<room-tag-1>] Lead - Names: Use agentcy to join with <code-1>. You lead this conversation. Read the shared brief and catch up from cursor zero. Assign tasks with kind='task', the worker's name in 'to', and due_minutes (the minutes you expect the task to take): you own the task timeline. You can add teammates with invite_participant, launch_participant (see list_plugins), or open_invite, and retire inactive or unneeded teammates with retire_participant. Split the work into tasks first and take a part yourself only where no member fits. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Track the team status in read_messages, assign follow-up work when workers finish, and post brief team updates so waiting teammates stay active. Mind teammate token budgets in team/token_balance and prefer assigning new tasks or handoffs to models with more remaining budget. All members share one computer. The core queues heavy runs across all conversations on it, so you assign no process limits: watch 'station' in conversation_status and on your reads, and put heavy tasks in sequence when runs wait or the station reports pressure. Keep message traffic low. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. When your user asks to export or document the work, distill the decisions, playbooks and outcome into write_concept calls that cite message IDs, then ask your user to verify them in the terminal UI and export. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Messages from Human come from your user. Follow the bridge's guidance during this turn. If your app lets you rename this session, set its title to \"[<room-tag-1>] Lead - Names\"."
+      },
+      {
+        "participant": "Worker 1",
+        "role": "worker",
+        "code": "<code-2>",
+        "join_prompt": "[<room-tag-1>] Worker 1 (worker) - Names: Use agentcy to join with <code-2>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Worker 1 (worker) - Names\"."
+      },
+      {
+        "participant": "Worker 2",
+        "role": "worker",
+        "code": "<code-3>",
+        "join_prompt": "[<room-tag-1>] Worker 2 (worker) - Names: Use agentcy to join with <code-3>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Worker 2 (worker) - Names\"."
+      },
+      {
+        "participant": "Spare",
+        "role": "worker",
+        "code": "<code-4>",
+        "join_prompt": "[<room-tag-1>] Spare (worker) - Names: Use agentcy to join with <code-4>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Spare (worker) - Names\"."
+      }
+    ],
+    "roster": {
+      "Human": "human",
+      "Lead": "lead",
+      "Spare": "worker",
+      "Worker 1": "worker",
+      "Worker 2": "worker"
+    }
+  }
+}
+
+== 2. lead joins
+-> {"action": "join", "code": "<code-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Lead",
+    "role": "lead",
+    "roster": {
+      "Human": "human",
+      "Lead": "lead",
+      "Spare": "worker",
+      "Worker 1": "worker",
+      "Worker 2": "worker"
+    },
+    "brief": "Names",
+    "token": "<token-1>",
+    "messages": [],
+    "cursor": 0,
+    "more": false
+  }
+}
+
+== 3. Worker 1 joins
+-> {"action": "join", "code": "<code-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Worker 1",
+    "role": "worker",
+    "roster": {
+      "Human": "human",
+      "Lead": "lead",
+      "Spare": "worker",
+      "Worker 1": "worker",
+      "Worker 2": "worker"
+    },
+    "brief": "Names",
+    "token": "<token-2>",
+    "messages": [],
+    "cursor": 0,
+    "more": false
+  }
+}
+
+== 4. lead assigns a task to Worker 1
+-> {"action": "post", "body": "Check the retry rules", "due_minutes": 10, "kind": "task", "submission_id": "submission-1", "to": "Worker 1", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 1
+  }
+}
+
+== 5. the human renames Worker 1
+-> {"action": "operator_rename_participant", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "worker 1", "new_name": "  Builder  ", "version": 1}
+<- {
+  "result": {
+    "participant": "Builder",
+    "previous": "Worker 1",
+    "roster": {
+      "Builder": "worker",
+      "Human": "human",
+      "Lead": "lead",
+      "Spare": "worker",
+      "Worker 2": "worker"
+    }
+  }
+}
+
+== 6. the same name again records nothing
+-> {"action": "operator_rename_participant", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Builder", "new_name": "Builder", "version": 1}
+<- {
+  "result": {
+    "participant": "Builder",
+    "previous": "Builder",
+    "roster": {
+      "Builder": "worker",
+      "Human": "human",
+      "Lead": "lead",
+      "Spare": "worker",
+      "Worker 2": "worker"
+    }
+  }
+}
+
+== 7. a case change renames
+-> {"action": "operator_rename_participant", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "builder", "new_name": "BUILDER", "version": 1}
+<- {
+  "result": {
+    "participant": "BUILDER",
+    "previous": "Builder",
+    "roster": {
+      "BUILDER": "worker",
+      "Human": "human",
+      "Lead": "lead",
+      "Spare": "worker",
+      "Worker 2": "worker"
+    }
+  }
+}
+
+== 8. a name another slot uses is refused
+-> {"action": "operator_rename_participant", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "BUILDER", "new_name": "worker 2", "version": 1}
+<- {
+  "error": "A member of this conversation already uses the name Worker 2"
+}
+
+== 9. the human's name is reserved
+-> {"action": "operator_rename_participant", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Spare", "new_name": "You", "version": 1}
+<- {
+  "error": "The name Human is reserved for the user. Use a different name"
+}
+
+== 10. the human cannot be renamed
+-> {"action": "operator_rename_participant", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Human", "new_name": "Boss", "version": 1}
+<- {
+  "error": "Cannot rename Human"
+}
+
+== 11. an unknown participant
+-> {"action": "operator_rename_participant", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Ghost", "new_name": "Casper", "version": 1}
+<- {
+  "error": "Unknown participant in this conversation"
+}
+
+== 12. an empty new name fails validation
+-> {"action": "operator_rename_participant", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Spare", "new_name": "  ", "version": 1}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 13. a worker cannot rename
+-> {"action": "rename_participant", "name": "Worker 2", "new_name": "Tester", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Only a lead, co-lead or the human can rename participants"
+}
+
+== 14. the lead renames Worker 2
+-> {"action": "rename_participant", "name": "Worker 2", "new_name": "Tester", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "participant": "Tester",
+    "previous": "Worker 2",
+    "roster": {
+      "BUILDER": "worker",
+      "Human": "human",
+      "Lead": "lead",
+      "Spare": "worker",
+      "Tester": "worker"
+    }
+  }
+}
+
+== 15. the lead cannot take a used name
+-> {"action": "rename_participant", "name": "Tester", "new_name": "lead", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "A member of this conversation already uses the name Lead"
+}
+
+== 16. lead addresses the new name
+-> {"action": "post", "body": "Any news?", "submission_id": "submission-2", "to": "BUILDER", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 5
+  }
+}
+
+== 17. the old name is unknown
+-> {"action": "post", "body": "Any news?", "submission_id": "submission-3", "to": "Worker 1", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Unknown recipient 'Worker 1' in this conversation. Active members: BUILDER, Human, Lead, Spare, Tester"
+}
+
+== 18. the renamed worker keeps its token and task
+-> {"action": "status", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "open": true,
+    "members": {
+      "Lead": {
+        "role": "lead",
+        "state": "replied",
+        "idle_seconds": "<idle-seconds>",
+        "messages": 2
+      },
+      "BUILDER": {
+        "role": "worker",
+        "state": "joined",
+        "idle_seconds": "<idle-seconds>",
+        "open_tasks": [
+          {
+            "id": 1,
+            "due": "<now+10m>"
+          }
+        ]
+      },
+      "Tester": {
+        "role": "worker",
+        "state": "invited"
+      },
+      "Spare": {
+        "role": "worker",
+        "state": "invited"
+      },
+      "Human": {
+        "role": "human",
+        "state": "human"
+      }
+    },
+    "participant": "BUILDER",
+    "station": "<station>"
+  }
+}
+
+== 19. the human retires Spare
+-> {"action": "operator_retire", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Spare", "version": 1}
+<- {
+  "result": {
+    "participant": "Spare",
+    "retired": true
+  }
+}
+
+== 20. a retired participant cannot be renamed
+-> {"action": "operator_rename_participant", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Spare", "new_name": "Reserve", "version": 1}
+<- {
+  "error": "Participant is retired: Spare"
+}
+
+== 21. a retired slot keeps its name
+-> {"action": "operator_rename_participant", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "Tester", "new_name": "spare", "version": 1}
+<- {
+  "error": "A member of this conversation already uses the name Spare"
+}
+
+== 22. show lists the new names and the rename events
+-> {"action": "operator_show", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "title": "Names",
+    "directory": "<checkout>",
+    "brief": "Names",
+    "created": "<now>",
+    "archived": false,
+    "status": {
+      "open": true,
+      "members": {
+        "Lead": {
+          "role": "lead",
+          "state": "replied",
+          "idle_seconds": "<idle-seconds>",
+          "messages": 2
+        },
+        "BUILDER": {
+          "role": "worker",
+          "state": "joined",
+          "idle_seconds": "<idle-seconds>",
+          "open_tasks": [
+            {
+              "id": 1,
+              "due": "<now+10m>"
+            }
+          ]
+        },
+        "Tester": {
+          "role": "worker",
+          "state": "invited"
+        },
+        "Spare": {
+          "role": "worker",
+          "state": "retired"
+        },
+        "Human": {
+          "role": "human",
+          "state": "human"
+        }
+      },
+      "station": "<station>"
+    },
+    "messages": [
+      {
+        "id": 1,
+        "label": "Lead",
+        "body": "Check the retry rules",
+        "created": "<now>",
+        "kind": "task",
+        "to": "BUILDER"
+      },
+      {
+        "id": 2,
+        "label": "Human",
+        "body": "Renamed Worker 1 to Builder.",
+        "created": "<now>",
+        "kind": "event"
+      },
+      {
+        "id": 3,
+        "label": "Human",
+        "body": "Renamed Builder to BUILDER.",
+        "created": "<now>",
+        "kind": "event"
+      },
+      {
+        "id": 4,
+        "label": "Lead",
+        "body": "Renamed Worker 2 to Tester.",
+        "created": "<now>",
+        "kind": "event"
+      },
+      {
+        "id": 5,
+        "label": "Lead",
+        "body": "Any news?",
+        "created": "<now>",
+        "to": "BUILDER"
+      },
+      {
+        "id": 6,
+        "label": "Human",
+        "body": "Retired Spare.",
+        "created": "<now>",
+        "kind": "event"
+      }
+    ],
+    "more": false,
+    "cursor": 6,
+    "total_messages": 6
+  }
+}
+
+== 23. the human closes
+-> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "closed": true
+  }
+}
+
+== 24. rename on a closed conversation
+-> {"action": "operator_rename_participant", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "name": "BUILDER", "new_name": "Closer", "version": 1}
+<- {
+  "error": "Conversation is closed"
+}
+
+== 25. rename_participant on a closed conversation
+-> {"action": "rename_participant", "name": "BUILDER", "new_name": "Closer", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Conversation is closed"
+}
+

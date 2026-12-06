@@ -380,6 +380,42 @@
       "name": "search_concepts"
     },
     {
+      "description": "As a lead or co-lead, give an active participant a new name in an open conversation: {participant, previous, roster}. Messages, tasks, and the join code stay with the participant, and the transcript records the rename. Teammates address it by the new name from then on. Cannot rename the user, a retired participant, or use a name that another participant, retired or not, already has.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "description": "Your participant token from join_conversation or create_conversation.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          },
+          "name": {
+            "description": "The participant's current name.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "new_name": {
+            "description": "The new name.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "New Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "name",
+          "new_name"
+        ],
+        "title": "rename_participantArguments"
+      },
+      "name": "rename_participant"
+    },
+    {
       "description": "As a lead or co-lead, set, change or clear the team goal or the goal of one member. A goal states an outcome that lasts longer than a task. Omit member for the team goal. An empty text clears the goal. state is 'active' (the default), 'met' or 'dropped'. Each change is recorded as a goal message that notes can reply to. Workers cannot set goals: a worker proposes a change with a note that replies to the goal message.",
       "inputSchema": {
         "type": "object",

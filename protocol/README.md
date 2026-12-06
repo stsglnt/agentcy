@@ -74,6 +74,7 @@ when the chat that created it had none.
 | `operator_retire` | Retire a participant from an open conversation. Expires unused codes, stops writes, and cancels any active fresh run. Moves unfinished tasks to the least busy available worker (joined, invited, or launched), or to the lead when none is available. Rejects retiring the lead. |
 | `operator_set_role` | Change an active participant's role (`lead`, `co-lead`, or `worker`). Setting `lead` demotes any previous lead or co-lead to `worker` while keeping them active. |
 | `operator_set_goal` | Go core only. Set, change, or clear a goal as the human, with the fields and rules of `set_goal` (see "Goals" below). Returns the same result and wakes the room like a post. |
+| `operator_rename_participant` | Give an active participant the name `new_name`, in an open conversation. `name` matches case-insensitively. Messages, tasks, the join code, and usage follow the slot, and the transcript gets the event `Renamed <old> to <new>.` The same name changes nothing and records no event; a change of case renames. Rejects the human, a retired participant, a reserved name, and a name that another slot, retired or not, uses case-insensitively. Returns `participant` (the new name), `previous`, and `roster`. |
 | `operator_post` | Post a `note` or `question` as the human. Reuse `submission_id` on retries. The core rejects `due_minutes` here: only a lead's `task` accepts it. |
 | `operator_close` | Close the conversation. An optional summary becomes the human's message. With `deprecate_tasks: true`, every unfinished task ends as `deprecated` in the same step: each gets a `deprecate` message from the human. |
 | `operator_reopen` | Reopen a closed conversation (unarchiving it if archived). An optional note becomes the human's message. Previously expired join codes stay expired. |
@@ -185,7 +186,7 @@ Three files pin the request side of the protocol:
 
 | File | Content |
 | --- | --- |
-| [member.v1.schema.json](member.v1.schema.json) | JSON schema of the 23 request actions: the 19 generated from the models of the former Python core, plus `listen`, `ping`, `session`, and `station_run`, added by hand (see "Go core only" below and "Station" above). It shows fields, types, and limits. It cannot show the rules below, so use the cases for them. |
+| [member.v1.schema.json](member.v1.schema.json) | JSON schema of the 24 request actions: the 19 generated from the models of the former Python core, plus `listen`, `ping`, `session`, `station_run`, and `rename_participant`, added by hand (see "Go core only" below and "Station" above). It shows fields, types, and limits. It cannot show the rules below, so use the cases for them. |
 | [member.v1.cases.json](member.v1.cases.json) | Accept and reject cases, derived by running the real validator, never written by hand. |
 | `internal/wire/cases_test.go` | Replays every case against the Go validator. |
 
@@ -212,7 +213,7 @@ Rules that the schema does not show, and that the cases cover:
 - Unknown fields are rejected. A repeated key keeps its last value.
 - `create` needs an invitee or `open_invite`, and `deadline_minutes` needs `sealed`.
 
-[operator.v1.cases.json](operator.v1.cases.json) holds the same kind of cases for the 22
+[operator.v1.cases.json](operator.v1.cases.json) holds the same kind of cases for the 23
 `operator_*` actions (all but `operator_info` and `operator_stores`), and `internal/wire/operator_cases_test.go` and
 `internal/core/operatorkey_test.go` replay them against the Go validator and the core's key check. All cases use the key `fake-operator-key-0001` as the core's key. A
 case adds `error`, the string the core answers, when the core rejects the line. The order of the
@@ -288,7 +289,7 @@ command: change a case only when the rule it pins changes on purpose, and check 
 
 ### Go core only: isolated tasks and message compaction
 
-Five member actions (`claim_task`, `export_conversation`, `write_concept`, `list_concepts`, and `search_concepts`) and two optional fields on existing member actions exist only in
+Six member actions (`claim_task`, `export_conversation`, `write_concept`, `list_concepts`, `search_concepts`, and `rename_participant`) and two optional fields on existing member actions exist only in
 the Go core (`agentcy core`). All are additive so every case in [member.v1.cases.json](member.v1.cases.json)
 remains valid and older shims receive unchanged v1 responses.
 
@@ -313,8 +314,9 @@ remains valid and older shims receive unchanged v1 responses.
 | `write_concept` | `workspace` (64-hex), `token`, `path`, `type`, `title`, optional `description`, `body`, optional `tags`, optional `status` (`draft` by default, `stable`, or `deprecated`), optional `superseded_by` (a path, with `deprecated` only), `sources` (1 to 50 `{id, message}` or `{id, resource, excerpt?, commit?}`) | Create or replace the curated concept at `path`. Leads and co-leads only, in an open conversation. A file source whose `resource` ends in `#L40` or `#L40-L52` and that has an `excerpt` is checked against the repository of the conversation's project folder (the nearest folder with `.git`): the core rejects the write with the actual lines when they differ, or when the path leaves the repository, and stores a fingerprint of the lines. Other sources stay unchecked. Returns `{path, status, generated, updated, changed}`; `changed` is `false` when the stored concept already had this content. `generated` changes only when the type, title, description, or body changes. |
 | `list_concepts` | `workspace` (64-hex), `token` | Return `{concepts}`, the curated concepts of the caller's conversation in the `operator_concepts` shape. Does not wake waiting reads. In an isolated conversation, leads and co-leads only. |
 | `search_concepts` | `workspace` (64-hex), `query` (1 to 200 characters), optional `all` (bool, default `false`) | Return `{concepts}`: up to 50 curated concepts of closed conversations whose title, description, tags, or body match every query word as a prefix, in the caller's store, or in every store with `all: true`. Each hit has `conversation`, `directory`, `path`, `type`, `title`, `status`, `trust`, `stale`, `stale_sources`, `updated`, and `excerpt`. Within one store the best matches come first; with `all`, the newest. Needs no token. The stdio shim sets `all`, the HTTP bridge does not. |
+| `rename_participant` | `workspace` (64-hex), `token`, `name`, `new_name` | Give an active participant a new name, as `operator_rename_participant` does for the human, with the same rules and result. Leads and co-leads only, in an open conversation. |
 
-The shim and the fresh worker serve the MCP tool for `claim_task` (the shim also serves `export_conversation`, `write_concept`, `list_concepts`, and `search_concepts`), and the new `isolated` and `supersedes` tool arguments, from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json) and [mcp-tools.fresh-worker.additions.golden.json](mcp-tools.fresh-worker.additions.golden.json), appended to the recorded tool lists of both eras. `go test ./internal/shim` checks their limits against the wire limits.
+The shim and the fresh worker serve the MCP tool for `claim_task` (the shim also serves `export_conversation`, `write_concept`, `list_concepts`, `search_concepts`, and `rename_participant`), and the new `isolated` and `supersedes` tool arguments, from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json) and [mcp-tools.fresh-worker.additions.golden.json](mcp-tools.fresh-worker.additions.golden.json), appended to the recorded tool lists of both eras. `go test ./internal/shim` checks their limits against the wire limits.
 
 The shim applies the `descriptions` updates in its additions file to both eras. The `create_conversation` description supports creation through the configured bridge, including stdio in a VM. It also says that on a local stdio bridge the result holds `run_command`, the wrapper for heavy commands (see "Station" above).
 

@@ -184,6 +184,8 @@ func describeTokenRequest(request wire.Request) memberMeta {
 		return tokenMeta(typed.Token, typed.Workspace)
 	case *wire.SetRole:
 		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.RenameParticipant:
+		return tokenMeta(typed.Token, typed.Workspace)
 	case *wire.OpenInvite:
 		return tokenMeta(typed.Token, typed.Workspace)
 	case *wire.ReportUsage:
@@ -283,6 +285,9 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		return res, revoked, err
 	case *wire.SetRole:
 		res, err := setRole(ctx, tx, member, typed.Name, typed.Role, now)
+		return res, nil, err
+	case *wire.RenameParticipant:
+		res, err := renameParticipant(ctx, tx, member, typed.Name, typed.NewName, now)
 		return res, nil, err
 	case *wire.OpenInvite:
 		opened, err := setOpenInvite(ctx, tx, member, workspace, typed.Enabled, now)

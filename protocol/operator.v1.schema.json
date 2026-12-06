@@ -2206,6 +2206,40 @@
       "title": "RenamedConversation",
       "type": "object"
     },
+    "RenamedParticipant": {
+      "additionalProperties": false,
+      "description": "Confirm the participant's new name and previous name and return the roster.",
+      "properties": {
+        "participant": {
+          "title": "Participant",
+          "type": "string"
+        },
+        "previous": {
+          "title": "Previous",
+          "type": "string"
+        },
+        "roster": {
+          "additionalProperties": {
+            "enum": [
+              "worker",
+              "lead",
+              "co-lead",
+              "human"
+            ],
+            "type": "string"
+          },
+          "title": "Roster",
+          "type": "object"
+        }
+      },
+      "required": [
+        "participant",
+        "previous",
+        "roster"
+      ],
+      "title": "RenamedParticipant",
+      "type": "object"
+    },
     "ReopenConversation": {
       "additionalProperties": false,
       "description": "Reopen a closed conversation and record an optional note as the human's message.",
@@ -2672,6 +2706,62 @@
         "role"
       ],
       "title": "SetParticipantRole",
+      "type": "object"
+    },
+    "RenameParticipant": {
+      "additionalProperties": false,
+      "description": "Give an active participant a new name in an open conversation. Messages, tasks, and usage follow the slot.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "directory": {
+          "maxLength": 4096,
+          "pattern": "^/[^\\x00]*$",
+          "title": "Directory",
+          "type": "string"
+        },
+        "conversation": {
+          "pattern": "^[a-f0-9]{24}$",
+          "title": "Conversation",
+          "type": "string"
+        },
+        "action": {
+          "const": "operator_rename_participant",
+          "title": "Action",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "new_name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "New Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "key",
+        "directory",
+        "conversation",
+        "action",
+        "name",
+        "new_name"
+      ],
+      "title": "RenameParticipant",
       "type": "object"
     },
     "ShowConversation": {
@@ -3679,6 +3769,9 @@
     },
     {
       "$ref": "#/$defs/SetGoal"
+    },
+    {
+      "$ref": "#/$defs/RenameParticipant"
     },
     {
       "$ref": "#/$defs/PostMessage"

@@ -48,3 +48,35 @@ func TestSetRoleRejections(t *testing.T) {
 	s.operator("operator_set_role on a closed conversation", "operator_set_role", fields{"conversation": conversation, "name": "Lead", "role": "lead"})
 	s.operator("operator_retire on a closed conversation", "operator_retire", fields{"conversation": conversation, "name": "Lead"})
 }
+
+// operator_rename_participant and rename_participant give a slot a new name: messages, tasks, and addressing
+// follow the slot, and names that another slot or the human holds are refused.
+func TestRenameParticipant(t *testing.T) {
+	s := newScenario(t)
+	created := s.operator("human creates", "operator_create", fields{"brief": "Names", "lead": "Lead", "invitees": []any{"Worker 1", "Worker 2", "Spare"}})
+	conversation := created.text("conversation")
+	lead := s.member("lead joins", "join", fields{"code": created.invitationCode("Lead")}).text("token")
+	worker := s.member("Worker 1 joins", "join", fields{"code": created.invitationCode("Worker 1")}).text("token")
+	s.post("lead assigns a task to Worker 1", lead, fields{"body": "Check the retry rules", "kind": "task", "to": "Worker 1", "due_minutes": 10})
+	s.operator("the human renames Worker 1", "operator_rename_participant", fields{"conversation": conversation, "name": "worker 1", "new_name": "  Builder  "})
+	s.operator("the same name again records nothing", "operator_rename_participant", fields{"conversation": conversation, "name": "Builder", "new_name": "Builder"})
+	s.operator("a case change renames", "operator_rename_participant", fields{"conversation": conversation, "name": "builder", "new_name": "BUILDER"})
+	s.operator("a name another slot uses is refused", "operator_rename_participant", fields{"conversation": conversation, "name": "BUILDER", "new_name": "worker 2"})
+	s.operator("the human's name is reserved", "operator_rename_participant", fields{"conversation": conversation, "name": "Spare", "new_name": "You"})
+	s.operator("the human cannot be renamed", "operator_rename_participant", fields{"conversation": conversation, "name": "Human", "new_name": "Boss"})
+	s.operator("an unknown participant", "operator_rename_participant", fields{"conversation": conversation, "name": "Ghost", "new_name": "Casper"})
+	s.operator("an empty new name fails validation", "operator_rename_participant", fields{"conversation": conversation, "name": "Spare", "new_name": "  "})
+	s.member("a worker cannot rename", "rename_participant", fields{"token": worker, "name": "Worker 2", "new_name": "Tester"})
+	s.member("the lead renames Worker 2", "rename_participant", fields{"token": lead, "name": "Worker 2", "new_name": "Tester"})
+	s.member("the lead cannot take a used name", "rename_participant", fields{"token": lead, "name": "Tester", "new_name": "lead"})
+	s.post("lead addresses the new name", lead, fields{"body": "Any news?", "to": "BUILDER"})
+	s.post("the old name is unknown", lead, fields{"body": "Any news?", "to": "Worker 1"})
+	s.member("the renamed worker keeps its token and task", "status", fields{"token": worker})
+	s.operator("the human retires Spare", "operator_retire", fields{"conversation": conversation, "name": "Spare"})
+	s.operator("a retired participant cannot be renamed", "operator_rename_participant", fields{"conversation": conversation, "name": "Spare", "new_name": "Reserve"})
+	s.operator("a retired slot keeps its name", "operator_rename_participant", fields{"conversation": conversation, "name": "Tester", "new_name": "spare"})
+	s.operator("show lists the new names and the rename events", "operator_show", fields{"conversation": conversation})
+	s.operator("the human closes", "operator_close", fields{"conversation": conversation})
+	s.operator("rename on a closed conversation", "operator_rename_participant", fields{"conversation": conversation, "name": "BUILDER", "new_name": "Closer"})
+	s.member("rename_participant on a closed conversation", "rename_participant", fields{"token": lead, "name": "BUILDER", "new_name": "Closer"})
+}

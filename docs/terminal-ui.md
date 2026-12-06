@@ -75,6 +75,8 @@ To bring back a retired member, or to replace a member whose chat stopped, selec
 
 To check whether a member is still connected or wake it out of a waiting read without sending a chat message, select the member in the team panel and press `p`, right-click the member and choose **Ping member**, or type `/ping Name`. The team panel shows `listening` while a member holds an active waiting read and `connected` while its shim session stream is open.
 
+To rename a member, select it in the team panel and press `e`, or right-click it and choose **Rename member…**. Type the new name and press `⏎`. The member keeps its chat, join code, messages, and open tasks, and the transcript records the rename. Teammates address it by the new name from then on. A join prompt that the UI already shows keeps the old name in its text, but its code joins the renamed slot. You cannot rename a retired member or use a name that another member, retired or not, already has.
+
 To start a new plugin run for a worker slot whose previous run ended, type `/relaunch Name [plugin]` (the plugin name is optional when only one plugin is configured), press `l` on the member in the team panel, or right-click the member and choose **Relaunch worker…**. Relaunch keeps the slot's name, history, and open tasks; it does not replace a live manual chat or an active/unknown run.
 
 ## Verify concepts
@@ -178,7 +180,7 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | `ctrl+o` | Turn the mouse off so the terminal can select text, or back on |
 | `/` | Search all chats (in the chat list) |
 | `a` | Archive the selected closed chat, or move it back from the archive (in the chat list) |
-| `e` | Rename the selected chat (in the chat list) |
+| `e` | Rename the selected chat (in the chat list), or the selected member (in the team panel) |
 | `v` | Switch the chat list between active and archived chats |
 | a key shown in the footer | Switch the chat list between this folder and all folders (in the chat list) |
 | `ctrl+w` | Show the workplace list from any screen, or go back |

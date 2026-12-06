@@ -347,6 +347,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onRenamed(msg)
 	case goalSetMsg:
 		return m.onGoalSet(msg)
+	case memberRenamedMsg:
+		return m.onMemberRenamed(msg)
 	case searchedMsg:
 		return m.onSearched(msg), nil
 	case coresMsg:
