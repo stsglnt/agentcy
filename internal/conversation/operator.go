@@ -28,7 +28,7 @@ func invitationValue(conversation, label, role, code, brief string) wire.Value {
 	return entry
 }
 
-const selectActiveConversations = `SELECT conversation.id, ` + titleSourceColumn + `, conversation.directory, conversation.open, conversation.created, (SELECT count(*) AS count_1 
+const selectActiveConversations = `SELECT conversation.id, ` + titleSourceColumn + `, conversation.directory, conversation.open, conversation.paused_at IS NOT NULL AS paused, conversation.created, (SELECT count(*) AS count_1 
 FROM participant 
 WHERE participant.room = conversation.id AND participant.role != ? AND participant.retired = ?) AS members, (SELECT count(*) AS count_2 
 FROM participant 
@@ -48,10 +48,10 @@ func listConversations(ctx context.Context, tx *sql.Tx, archived bool) (wire.Val
 	for rows.Next() {
 		var id, source string
 		var directory sql.NullString
-		var open bool
+		var open, paused bool
 		var created sql.NullInt64
 		var members, joined int64
-		if err := rows.Scan(&id, &source, &directory, &open, &created, &members, &joined); err != nil {
+		if err := rows.Scan(&id, &source, &directory, &open, &paused, &created, &members, &joined); err != nil {
 			return wire.Value{}, err
 		}
 		entry := wire.NewObject()
@@ -59,6 +59,9 @@ func listConversations(ctx context.Context, tx *sql.Tx, archived bool) (wire.Val
 		entry.Set("title", wire.TextValue(sessionTitle(source)))
 		entry.Set("directory", nullableText(directory))
 		entry.Set("open", wire.BoolValue(open))
+		if open && paused {
+			entry.Set("paused", wire.BoolValue(true))
+		}
 		entry.Set("created", nullableInt(created))
 		entry.Set("members", wire.IntValue(members))
 		entry.Set("joined", wire.IntValue(joined))

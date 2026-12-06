@@ -129,7 +129,7 @@ func (assignments *AssignmentStore) ReportUnconfirmed(ctx context.Context, run f
 	})
 }
 
-const selectPendingRuns = `SELECT assignment.id, assignment.slot, assignment.room, assignment.plugin, assignment.invite_hash, assignment.state, assignment.deadline, assignment.round, assignment.cancel_requested, conversation.open, conversation.round AS current_round, conversation.round_deadline, participant.label, participant.retired
+const selectPendingRuns = `SELECT assignment.id, assignment.slot, assignment.room, assignment.plugin, assignment.invite_hash, assignment.state, assignment.deadline, assignment.round, assignment.cancel_requested, assignment.paused, conversation.open, conversation.round AS current_round, conversation.round_deadline, participant.label, participant.retired
 FROM assignment JOIN conversation ON conversation.id = assignment.room JOIN participant ON participant.id = assignment.slot
 WHERE assignment.state IN (?, ?, ?) ORDER BY assignment.deadline`
 
@@ -147,7 +147,7 @@ func pendingRuns(ctx context.Context, tx *sql.Tx, workspace string) ([]fresh.Run
 		var round, currentRound sql.NullString
 		var roundDeadline sql.NullInt64
 		if err := rows.Scan(&run.ID, &run.Slot, &run.Room, &run.Plugin, &run.InviteHash, &run.State, &run.Deadline,
-			&round, &run.CancelRequested, &run.Open, &currentRound, &roundDeadline, &run.Label, &run.Retired); err != nil {
+			&round, &run.CancelRequested, &run.Paused, &run.Open, &currentRound, &roundDeadline, &run.Label, &run.Retired); err != nil {
 			return nil, err
 		}
 		run.Round, run.CurrentRound, run.RoundDeadline = round.String, currentRound.String, roundDeadline.Int64

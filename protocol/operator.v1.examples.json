@@ -571,6 +571,29 @@
     "result": {"reopened": true}
   },
   {
+    "action": "operator_pause",
+    "request": {
+      "version": 1,
+      "key": "example-operator-key",
+      "action": "operator_pause",
+      "directory": "/work/repository",
+      "conversation": "0123456789abcdef01234567",
+      "note": "Pausing until the API review lands."
+    },
+    "result": {"paused": true}
+  },
+  {
+    "action": "operator_resume",
+    "request": {
+      "version": 1,
+      "key": "example-operator-key",
+      "action": "operator_resume",
+      "directory": "/work/repository",
+      "conversation": "0123456789abcdef01234567"
+    },
+    "result": {"resumed": true, "relaunched": ["Reviewer"]}
+  },
+  {
     "action": "operator_ping",
     "request": {
       "version": 1,

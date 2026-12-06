@@ -59,6 +59,8 @@ type Operator interface {
 	Post(request PostRequest) (PostedMessage, error)
 	Close(request CloseRequest) (ClosedConversation, error)
 	Reopen(request ReopenRequest) (ReopenedConversation, error)
+	Pause(request PauseRequest) (PausedConversation, error)
+	Resume(request PauseRequest) (ResumedConversation, error)
 	Archive(request ArchiveRequest) (ArchivedConversation, error)
 	Rename(request RenameRequest) (RenamedConversation, error)
 	Search(request SearchRequest) (SearchResults, error)
@@ -252,6 +254,13 @@ type ReopenRequest struct {
 	Note         string `json:"note,omitempty"`
 }
 
+// PauseRequest pauses or resumes an open conversation with an optional note.
+type PauseRequest struct {
+	Directory    string `json:"directory"`
+	Conversation string `json:"conversation"`
+	Note         string `json:"note,omitempty"`
+}
+
 // ArchiveRequest moves a closed conversation to the archive, or back to the active list.
 type ArchiveRequest struct {
 	Directory    string `json:"directory"`
@@ -310,6 +319,7 @@ type ConversationSummary struct {
 	Title        string `json:"title"`
 	Directory    string `json:"directory,omitempty"`
 	Open         bool   `json:"open"`
+	Paused       bool   `json:"paused,omitempty"`
 	Created      *int64 `json:"created"`
 	Members      int    `json:"members"`
 	Joined       int    `json:"joined"`
@@ -470,6 +480,7 @@ type MemberStatus struct {
 // ConversationStatus reports whether the conversation is open and how each member stands.
 type ConversationStatus struct {
 	Open          bool                    `json:"open"`
+	Paused        bool                    `json:"paused,omitempty"`
 	Members       map[string]MemberStatus `json:"members"`
 	OpenInvite    bool                    `json:"open_invite,omitempty"`
 	Round         string                  `json:"round,omitempty"`
@@ -577,6 +588,18 @@ type ClosedConversation struct {
 // ReopenedConversation confirms that the conversation is open again.
 type ReopenedConversation struct {
 	Reopened bool `json:"reopened"`
+}
+
+// PausedConversation confirms that the conversation is paused.
+type PausedConversation struct {
+	Paused bool `json:"paused"`
+}
+
+// ResumedConversation confirms that the conversation runs again. Relaunched names the
+// fresh runs that the pause stopped and the resume started again.
+type ResumedConversation struct {
+	Resumed    bool     `json:"resumed"`
+	Relaunched []string `json:"relaunched,omitempty"`
 }
 
 // ArchivedConversation reports whether the conversation is now in the archive.
@@ -782,6 +805,20 @@ func (c *Client) Close(request CloseRequest) (ClosedConversation, error) {
 func (c *Client) Reopen(request ReopenRequest) (ReopenedConversation, error) {
 	var result ReopenedConversation
 	err := c.call("operator_reopen", request, &result)
+	return result, err
+}
+
+// Pause pauses an open conversation.
+func (c *Client) Pause(request PauseRequest) (PausedConversation, error) {
+	var result PausedConversation
+	err := c.call("operator_pause", request, &result)
+	return result, err
+}
+
+// Resume resumes a paused conversation.
+func (c *Client) Resume(request PauseRequest) (ResumedConversation, error) {
+	var result ResumedConversation
+	err := c.call("operator_resume", request, &result)
 	return result, err
 }
 

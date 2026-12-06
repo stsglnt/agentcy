@@ -86,9 +86,9 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 // version19Fixture is the sqlite_master dump of a new version 19 workspace store.
 const version19Fixture = "workspace_v19_master.jsonl"
 
-// currentFixture is the sqlite_master dump of a new version 25 workspace store: the
+// currentFixture is the sqlite_master dump of a new version 26 workspace store: the
 // version 19 schema followed by the workspace migrations.
-const currentFixture = "workspace_v25_master.jsonl"
+const currentFixture = "workspace_v26_master.jsonl"
 
 // fixtureRows reads a checked-in sqlite_master dump: the ledger one the Python core wrote
 // at commit 17eb9ce, or one of the Go workspace schemas.
@@ -147,7 +147,7 @@ func compareRows(t *testing.T, got, want [][]any) {
 	}
 }
 
-// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 25
+// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 26
 // dump and checks that it lives in a private stores directory.
 func TestNewStoreMatchesCurrentSchema(t *testing.T) {
 	directory := newDataDir(t)
@@ -848,5 +848,29 @@ func TestVersion23StoreIndexesConceptsAndKeepsSourcesUnchecked(t *testing.T) {
 	}
 	if got := columnValues(t, database, "SELECT lines_sha256 FROM concept_source"); !reflect.DeepEqual(got, []any{nil}) {
 		t.Errorf("migrated source fingerprint = %v, want [nil]", got)
+	}
+}
+
+// TestVersion25StoreAddsPauses checks that the migration from version 25 leaves existing
+// conversations and fresh runs running and creates the pause table.
+func TestVersion25StoreAddsPauses(t *testing.T) {
+	directory := newStoresDir(t)
+	path := storePathIn(directory)
+	writeVersion19Store(t, path, 25, version20Changes, version21Changes, version22Changes, version23Changes,
+		version24Changes, version25Changes,
+		"INSERT INTO assignment (id, slot, room, plugin, invite_hash, state, deadline) VALUES ('a1', 2, 'r1', 'glm', 'hash', 'running', 100)")
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
+	if got := columnValues(t, database, "SELECT paused_at FROM conversation"); !reflect.DeepEqual(got, []any{nil}) {
+		t.Errorf("paused_at = %v, want [<nil>]", got)
+	}
+	if got := columnValues(t, database, "SELECT paused FROM assignment"); !reflect.DeepEqual(got, []any{int64(0)}) {
+		t.Errorf("assignment paused = %v, want [0]", got)
+	}
+	if _, err := database.Exec("INSERT INTO conversation_pause (room, started, ended) VALUES ('r1', 10, 20)"); err != nil {
+		t.Errorf("insert a pause: %v", err)
 	}
 }

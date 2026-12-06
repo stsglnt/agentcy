@@ -508,6 +508,9 @@ func (m model) listItemMenuItems(item ConversationSummary) []contextItem {
 			action: func(m model) (tea.Model, tea.Cmd) { return m.startRename(item.Conversation, item.Title) },
 		},
 	}
+	if item.Open {
+		items = append(items, m.pauseItem("list", item.Conversation, item.Paused))
+	}
 	if !item.Open {
 		items = append(items, contextItem{
 			id: "list:reopen", label: "Reopen chat",
@@ -1116,6 +1119,9 @@ func (m model) chatConversationMenuItems() []contextItem {
 		id: "chat:prompts", label: "Join prompts", key: "ctrl+p",
 		action: func(m model) (tea.Model, tea.Cmd) { return m.openInvite(""), nil },
 	})
+	if m.chat.loaded && m.chat.view.Status.Open {
+		items = append(items, m.pauseItem("chat", m.chat.id, m.chat.view.Status.Paused))
+	}
 	if !m.chat.loaded || m.chat.view.Status.Open {
 		items = append(items, contextItem{
 			id: "chat:close", label: "Close chat…", key: "ctrl+x",
@@ -1160,4 +1166,19 @@ func shellQuote(text string) string {
 		return text
 	}
 	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+}
+
+// pauseItem is the menu item that pauses an open chat, or resumes it when it is paused.
+// scope prefixes the item ID with the menu it belongs to.
+func (m model) pauseItem(scope, conversation string, paused bool) contextItem {
+	if paused {
+		return contextItem{
+			id: scope + ":resume", label: "Resume chat",
+			action: func(m model) (tea.Model, tea.Cmd) { return m.pauseChat(conversation, "", false) },
+		}
+	}
+	return contextItem{
+		id: scope + ":pause", label: "Pause chat",
+		action: func(m model) (tea.Model, tea.Cmd) { return m.pauseChat(conversation, "", true) },
+	}
 }

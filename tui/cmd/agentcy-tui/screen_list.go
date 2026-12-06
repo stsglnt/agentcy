@@ -339,6 +339,7 @@ func (m *model) syncOpenChatInList() {
 	for index := range m.list.items {
 		if m.list.items[index].Conversation == m.chat.id {
 			m.list.items[index].Open = m.chat.view.Status.Open
+			m.list.items[index].Paused = m.chat.view.Status.Paused
 			m.list.items[index].Members = members
 			m.list.items[index].Joined = joined
 			m.hideClosedSelection()
@@ -384,6 +385,9 @@ func (m model) sidebarView(width int, height int) []string {
 				glyph = dimStyle.Render("◌")
 			}
 			detail = glyph + dimStyle.Render(fmt.Sprintf(" %d/%d joined · %s", item.Joined, item.Members, age(item.Created, now)))
+			if item.Paused {
+				detail = warnStyle.Render("Ⅱ") + dimStyle.Render(fmt.Sprintf(" paused · %d/%d joined · %s", item.Joined, item.Members, age(item.Created, now)))
+			}
 		}
 		openHere := item.Conversation == m.chat.id && m.screen == screenChat
 		titleStyle, drawRow := brightStyle, func(row string) string { return " " + row }

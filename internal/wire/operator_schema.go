@@ -200,6 +200,18 @@ func (request *OperatorReopen) schema() requestSchema {
 	)}
 }
 
+func (request *OperatorPause) schema() requestSchema {
+	return requestSchema{title: "PauseConversation", fields: withAction(conversationFields(&request.ConversationHeader), request.Action(),
+		&optionalTextField{key: "note", target: &request.Note, rule: checkBody},
+	)}
+}
+
+func (request *OperatorResume) schema() requestSchema {
+	return requestSchema{title: "ResumeConversation", fields: withAction(conversationFields(&request.ConversationHeader), request.Action(),
+		&optionalTextField{key: "note", target: &request.Note, rule: checkBody},
+	)}
+}
+
 func (request *OperatorArchive) schema() requestSchema {
 	return requestSchema{title: "ArchiveConversation", fields: withAction(conversationFields(&request.ConversationHeader), request.Action(),
 		&boolField{key: "archived", target: &request.Archived, required: true},

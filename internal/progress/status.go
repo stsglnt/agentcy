@@ -51,7 +51,9 @@ type Member struct {
 // Status is the part of a status result that progress and guidance read. Members keep
 // the order of the core's result, which decides the order of names in guidance.
 type Status struct {
-	Open              bool
+	Open bool
+	// Paused reports an open conversation that a lead or the human paused.
+	Paused            bool
 	Participant       string
 	Members           []Member
 	Round             string
@@ -75,6 +77,7 @@ func (status Status) Member(name string) (Member, bool) {
 // truthiness follows Python, as the Python shim reads them with dict.get.
 func StatusFromValue(value wire.Value) Status {
 	open, _ := value.Get("open")
+	paused, _ := value.Get("paused")
 	participant, _ := value.Get("participant")
 	round, _ := value.Get("round")
 	submitted, _ := value.Get("proposal_submitted")
@@ -85,6 +88,7 @@ func StatusFromValue(value wire.Value) Status {
 	}
 	status := Status{
 		Open:              open.Truthy(),
+		Paused:            paused.Truthy(),
 		Participant:       participant.StringOf(),
 		Round:             round.StringOf(),
 		ProposalSubmitted: submitted.Truthy(),

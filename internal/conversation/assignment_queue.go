@@ -17,6 +17,9 @@ import (
 // fresh run is over.
 const launchEndedError = "The fresh run for this slot has ended. Pass relaunch to start a new run"
 
+// launchWhilePaused is the answer to a launch in a paused conversation.
+const launchWhilePaused = "Conversation is paused. Resume it before launching a fresh run"
+
 // queueRequest is one launch after its plugin has been resolved.
 type queueRequest struct {
 	workspace string
@@ -75,7 +78,7 @@ func findAssignment(ctx context.Context, tx *sql.Tx, room, name string) (*previo
 
 const insertAssignment = `INSERT INTO assignment (id, slot, room, plugin, invite_hash, state, deadline, round, mcp_task_hash, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-const replaceAssignment = `UPDATE assignment SET id=?, plugin=?, invite_hash=?, state=?, deadline=?, round=?, exit_code=NULL, mcp_task_hash=?, cancel_requested=0, created=?, updated=? WHERE assignment.slot = ?`
+const replaceAssignment = `UPDATE assignment SET id=?, plugin=?, invite_hash=?, state=?, deadline=?, round=?, exit_code=NULL, mcp_task_hash=?, cancel_requested=0, paused=0, created=?, updated=? WHERE assignment.slot = ?`
 
 // reservedWorker holds the worker slot and fresh join code prepared for an assignment.
 type reservedWorker struct {
@@ -242,6 +245,9 @@ func operatorQueue(ctx context.Context, tx *sql.Tx, request *wire.OperatorLaunch
 	}
 	if !human.Open {
 		return queuedLaunch{}, reject(conversationClosed)
+	}
+	if human.paused() {
+		return queuedLaunch{}, reject(launchWhilePaused)
 	}
 	previous, err := findAssignment(ctx, tx, request.Conversation, request.Name)
 	if err != nil {

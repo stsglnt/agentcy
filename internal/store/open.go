@@ -60,7 +60,7 @@ var ledgerSpec = schemaSpec{
 // Open returns the store of a workspace key. The first call opens the file
 // <dataDir>/stores/<key>.sqlite3, creating the private stores directory and the file at
 // SchemaVersion when they are missing and migrating the file when it is at version 19
-// through 23; later calls return the same *Store. A store at any other version is refused with
+// through 25; later calls return the same *Store. A store at any other version is refused with
 // ErrUnsupportedVersion.
 func (registry *Registry) Open(ctx context.Context, key string) (*Store, error) {
 	if !workspaceKeyPattern.MatchString(key) {

@@ -49,6 +49,11 @@ func closeConversation(ctx context.Context, tx *sql.Tx, member *participant, sum
 	if err := expireUnjoinedInvitesOf(ctx, tx, member.Room); err != nil {
 		return wire.Value{}, err
 	}
+	if member.paused() {
+		if err := endPause(ctx, tx, member.Room, member.PausedAt.Int64, now); err != nil {
+			return wire.Value{}, err
+		}
+	}
 	_, err := tx.ExecContext(ctx, "UPDATE conversation SET open=0, open_invite_hash=NULL, closed_at=?, close_summary=? WHERE conversation.id = ?", now, summaryID, member.Room)
 	return closed, err
 }

@@ -189,7 +189,11 @@ func statusMembers(ctx context.Context, tx *sql.Tx, room string, now int64) ([]*
 	if err != nil {
 		return nil, nil, err
 	}
-	tasksByOwner := openTasksOf(state.board, now)
+	clock, err := loadTaskClock(ctx, tx, room, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	tasksByOwner := openTasksOf(state.board, clock)
 	rows, err := tx.QueryContext(ctx, selectStatusSlots, room)
 	if err != nil {
 		return nil, nil, err
@@ -302,6 +306,10 @@ func status(ctx context.Context, tx *sql.Tx, book *usageBook, member *participan
 	}
 	result := wire.NewObject()
 	result.Set("open", wire.BoolValue(member.Open))
+	if member.paused() {
+		result.Set("paused", wire.BoolValue(true))
+		result.Set("paused_at", wire.IntValue(member.PausedAt.Int64))
+	}
 	result.Set("members", entries)
 	result.Set("participant", wire.TextValue(member.Label))
 	roundFields(result, member.Round, member.RoundDeadline)

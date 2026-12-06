@@ -295,3 +295,26 @@ func field(value wire.Value, keys ...string) wire.Value {
 	}
 	return value
 }
+
+func TestPausedConversationTellsEveryMemberToStop(t *testing.T) {
+	status := `{"open": true, "paused": true, "paused_at": 1700000000, "participant": "Lead", "members": {"Lead": {"role": "lead", "state": "replied"},
+		"Worker": {"role": "worker", "state": "joined", "open_tasks": [{"id": 4}]}}}`
+	page := finish(t, newListenState(true), `{"messages": [], "paused": true}`, status, 3, 0)
+	if nextOf(page) != nextWhilePaused || page.Has("team") || page.Has("waiting_on") {
+		t.Errorf("lead page %s", page.Compact())
+	}
+	workerStatus := strings.Replace(status, `"participant": "Lead"`, `"participant": "Worker"`, 1)
+	if next := nextOf(finish(t, newListenState(true), `{"messages": [], "paused": true}`, workerStatus, 0, 0)); next != nextWhilePaused {
+		t.Errorf("worker next = %q", next)
+	}
+}
+
+func TestPauseThatTheWaitingPageMissedNeedsAFreshPage(t *testing.T) {
+	status := progress.StatusFromValue(parse(t, `{"open": true, "paused": true, "participant": "Lead", "members": {"Lead": {"role": "lead"}}}`))
+	if !needsFreshPage(parse(t, `{"messages": []}`), status) {
+		t.Error("a page without paused did not ask for a fresh page")
+	}
+	if needsFreshPage(parse(t, `{"messages": [], "paused": true}`), status) {
+		t.Error("a paused page asked for another page")
+	}
+}

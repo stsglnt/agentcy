@@ -89,6 +89,9 @@ func checkClaimEligibility(member *participant) error {
 	if !member.Open {
 		return reject(conversationClosed)
 	}
+	if err := checkNotPaused(member); err != nil {
+		return err
+	}
 	if member.Role == roleHuman {
 		return rejectf("The %s cannot own a task", roleLabel(roleHuman))
 	}

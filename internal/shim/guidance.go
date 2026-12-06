@@ -34,6 +34,7 @@ var (
 	nextAfterMessages  = "Handle these messages and post a reply if needed (skip empty acknowledgments). If 'more' is true, read remaining pages with wait_seconds=0. Then " + listenText + "."
 	nextAfterClose     = "The conversation is closed. If 'more' is true, read the remaining pages with wait_seconds=0. Stop listening and report the outcome to your user."
 	nextAfterRetire    = "You have been retired from this conversation. Stop listening and report to your user."
+	nextWhilePaused    = "The conversation is paused. Stop listening and do not post. Tell your user where your work stands; continue only after the conversation is resumed."
 	blockerHelp        = "Ask a teammate who can clear the blocker. Post kind='question' with their name in 'to' and the blocker message ID in 'reply_to'. Ask them to address their answer to the blocked member."
 	taskResumeHelp     = "Once you can continue a blocked task, reply to its original task ID with kind='resume'."
 	overdueLeadHelp    = "For each overdue task, demand a status report from the owner with the owner's name in 'to' and a new due time. Warn that you will reassign the task and retire the owner if it misses that time, and do it. Or move the work to a free teammate."
@@ -510,6 +511,9 @@ func guidance(wait waitContext) string {
 	status := wait.status
 	if !status.Open {
 		return nextAfterClose
+	}
+	if status.Paused {
+		return nextWhilePaused
 	}
 	caller, _ := findMember(status.Members, wait.me)
 	if progress.IsRetired(caller) {

@@ -25,6 +25,8 @@ func TestToolArgumentsFollowTheGoldenSignatures(t *testing.T) {
 		"ping_participant":          {&wire.Ping{}, nameArguments},
 		"set_participant_role":      {&wire.SetRole{}, setRoleArguments},
 		"rename_participant":        {&wire.RenameParticipant{}, renameArguments},
+		"pause_conversation":        {&wire.Pause{}, pauseArguments},
+		"resume_conversation":       {&wire.Resume{}, pauseArguments},
 		"list_plugins":              {&wire.Plugins{}, tokenArguments},
 		"join_conversation":         {&wire.Join{}, joinArguments},
 		"report_usage":              {&wire.ReportUsage{}, usageArguments},

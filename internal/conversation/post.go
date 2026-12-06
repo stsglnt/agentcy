@@ -306,6 +306,9 @@ func postInRound(ctx context.Context, scope writeScope, member *participant, sub
 	if !member.Open {
 		return wire.Value{}, reject(conversationClosed)
 	}
+	if err := checkNotPaused(member); err != nil {
+		return wire.Value{}, err
+	}
 	if err := validateDueMinutes(submission.kind, submission.dueMinutes); err != nil {
 		return wire.Value{}, err
 	}

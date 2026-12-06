@@ -972,6 +972,46 @@ func (m model) onReopened(msg reopenedMsg) (tea.Model, tea.Cmd) {
 	return m, m.loadList()
 }
 
+// pauseChat sends an operator_pause or operator_resume request for an open conversation.
+func (m model) pauseChat(conversation string, note string, pause bool) (tea.Model, tea.Cmd) {
+	request := PauseRequest{Directory: m.directory, Conversation: conversation, Note: strings.TrimSpace(note)}
+	client := m.client
+	if pause {
+		return m.inform("Pausing."), func() tea.Msg {
+			_, err := client.Pause(request)
+			return pauseChangedMsg{conversation: conversation, paused: true, err: err}
+		}
+	}
+	return m.inform("Resuming."), func() tea.Msg {
+		result, err := client.Resume(request)
+		return pauseChangedMsg{conversation: conversation, relaunched: result.Relaunched, err: err}
+	}
+}
+
+// onPauseChanged reports the result of a pause or resume and refreshes the chat and list.
+func (m model) onPauseChanged(msg pauseChangedMsg) (tea.Model, tea.Cmd) {
+	if msg.err != nil {
+		return m.fail(msg.err), nil
+	}
+	switch {
+	case msg.paused:
+		m = m.showSuccess("Chat paused. Its chats stop and its fresh runs end.")
+	case len(msg.relaunched) > 0:
+		names := make([]string, len(msg.relaunched))
+		for index, name := range msg.relaunched {
+			names[index] = cleanLine(name)
+		}
+		m = m.showSuccess("Chat resumed. Relaunched " + strings.Join(names, ", ") + ".")
+	default:
+		m = m.showSuccess("Chat resumed.")
+	}
+	if m.screen == screenChat && m.chat.id == msg.conversation {
+		m, poll := m.refreshChat()
+		return m, tea.Batch(poll, m.loadList())
+	}
+	return m, m.loadList()
+}
+
 // retireSelected asks for confirmation before retiring the selected member.
 func (m model) retireSelected() (tea.Model, tea.Cmd) {
 	name := m.selectedMember()
@@ -1230,8 +1270,11 @@ func (m model) runCommand(text string) (tea.Model, tea.Cmd) {
 	case command == "/reopen":
 		m.chat.input.Reset()
 		return m.reopenChat(m.chat.id, argument)
+	case command == "/pause" || command == "/resume":
+		m.chat.input.Reset()
+		return m.pauseChat(m.chat.id, argument, command == "/pause")
 	}
-	return m.inform("Commands: /invite Name, /reinvite Name, /launch Name plugin, /relaunch Name [plugin], /ping Name, /retire Name, /lead Name, /role Name role, /budget Name tokens [model], /open-invite [off], /reopen [note]"), nil
+	return m.inform("Commands: /invite Name, /reinvite Name, /launch Name plugin, /relaunch Name [plugin], /ping Name, /retire Name, /lead Name, /role Name role, /budget Name tokens [model], /open-invite [off], /pause [note], /resume [note], /reopen [note]"), nil
 }
 
 // runRelaunchCommand parses "/relaunch Name [plugin]" and dispatches a relaunch.
@@ -1828,6 +1871,8 @@ func (m model) headerLayout(width int) headerParts {
 		parts.state = badge("ARCHIVED", colorDim)
 	case !view.Status.Open:
 		parts.state = badge("CLOSED", colorDim)
+	case view.Status.Paused:
+		parts.state = badge("PAUSED", colorWarn)
 	}
 	count := len(m.chat.messages)
 	if view.TotalMessages != nil {
@@ -1866,7 +1911,7 @@ func chatTitle(view ConversationView) string {
 }
 
 // headerButtons draws the chat actions at the right end of the header. A closed chat can
-// be reopened or moved to the archive and back.
+// be reopened or moved to the archive and back, and a paused chat resumed.
 func (m model) headerButtons() (string, []span) {
 	switch {
 	case !m.chat.loaded:
@@ -1875,6 +1920,8 @@ func (m model) headerButtons() (string, []span) {
 		return m.buttons(button{id: "reopen", label: "Reopen"}, button{id: "archive", label: "Unarchive"})
 	case !m.chat.view.Status.Open:
 		return m.buttons(button{id: "reopen", label: "Reopen"}, button{id: "archive", label: "Archive"})
+	case m.chat.view.Status.Paused:
+		return m.buttons(button{id: "resume", label: "Resume", primary: true}, button{id: "close", label: "Close chat"})
 	}
 	return m.buttons(button{id: "prompts", label: "Join prompts"}, button{id: "close", label: "Close chat"})
 }
@@ -1907,6 +1954,9 @@ func (m model) inputPreview() string {
 	text := strings.TrimSpace(m.chat.input.Value())
 	if !m.chat.view.Status.Open && m.chat.loaded {
 		return "This chat is closed. Click Reopen or type /reopen to continue it."
+	}
+	if m.chat.view.Status.Paused && text == "" {
+		return "This chat is paused: its chats cannot post. Click Resume or type /resume to continue it."
 	}
 	switch {
 	case text == "":
