@@ -128,6 +128,23 @@
     }
   },
   {
+    "action": "operator_rename_participant",
+    "request": {
+      "version": 1,
+      "key": "example-operator-key",
+      "action": "operator_rename_participant",
+      "directory": "/work/repository",
+      "conversation": "0123456789abcdef01234567",
+      "name": "Analyst",
+      "new_name": "Retry analyst"
+    },
+    "result": {
+      "participant": "Retry analyst",
+      "previous": "Analyst",
+      "roster": {"Lead": "worker", "Reviewer": "lead", "Retry analyst": "worker", "Human": "human"}
+    }
+  },
+  {
     "action": "operator_post",
     "request": {
       "version": 1,

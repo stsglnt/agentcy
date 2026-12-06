@@ -88,6 +88,7 @@ Create one conversation per team task. Write one brief per conversation.
 ## 9. Change the team
 
 - `set_participant_role` changes a role. `role='lead'` makes that member the sole lead and demotes the other leads to worker. You cannot demote the only lead.
+- `rename_participant` gives a member a new name, for example a name that says what it works on. The member keeps its chat, messages, and open tasks. Address it by the new name from then on.
 - `retire_participant` removes a member. The bridge moves that member's open tasks to the least busy available worker, or to you.
 - You cannot retire the lead. Make another member lead first.
 - `invite_participant` with `reinvite=True` brings back a retired member or replaces a member whose chat stopped. The member keeps its name and open tasks. Its previous chat loses access.

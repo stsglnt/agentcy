@@ -1200,6 +1200,51 @@
       "title": "SetRole",
       "type": "object"
     },
+    "RenameParticipant": {
+      "additionalProperties": false,
+      "description": "Give an active participant a new name in an open conversation as a lead or co-lead.",
+      "properties": {
+        "workspace": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Workspace",
+          "type": "string"
+        },
+        "token": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Token",
+          "type": "string"
+        },
+        "action": {
+          "const": "rename_participant",
+          "title": "Action",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "new_name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "New Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "workspace",
+        "token",
+        "name",
+        "new_name"
+      ],
+      "title": "RenameParticipant",
+      "type": "object"
+    },
     "Status": {
       "additionalProperties": false,
       "description": "Read the current activity of conversation members.",
@@ -1318,6 +1363,9 @@
     },
     {
       "$ref": "#/$defs/SetRole"
+    },
+    {
+      "$ref": "#/$defs/RenameParticipant"
     },
     {
       "$ref": "#/$defs/Plugins"

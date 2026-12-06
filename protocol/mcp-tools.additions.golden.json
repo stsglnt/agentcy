@@ -378,6 +378,42 @@
         "title": "search_conceptsArguments"
       },
       "name": "search_concepts"
+    },
+    {
+      "description": "As a lead or co-lead, give an active participant a new name in an open conversation: {participant, previous, roster}. Messages, tasks, and the join code stay with the participant, and the transcript records the rename. Teammates address it by the new name from then on. Cannot rename the user, a retired participant, or use a name that another participant, retired or not, already has.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "description": "Your participant token from join_conversation or create_conversation.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          },
+          "name": {
+            "description": "The participant's current name.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "new_name": {
+            "description": "The new name.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "New Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "name",
+          "new_name"
+        ],
+        "title": "rename_participantArguments"
+      },
+      "name": "rename_participant"
     }
   ]
 }

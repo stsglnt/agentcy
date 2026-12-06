@@ -54,6 +54,7 @@ type Operator interface {
 	Ping(request PingRequest) (PingResult, error)
 	Retire(request RetireRequest) (RetiredParticipant, error)
 	SetRole(request SetRoleRequest) (ParticipantRoleChanged, error)
+	RenameParticipant(request RenameParticipantRequest) (RenamedParticipant, error)
 	SetMemberBudget(request SetMemberBudgetRequest) (MemberBudgetUpdated, error)
 	Post(request PostRequest) (PostedMessage, error)
 	Close(request CloseRequest) (ClosedConversation, error)
@@ -215,6 +216,14 @@ type SetRoleRequest struct {
 	Conversation string `json:"conversation"`
 	Name         string `json:"name"`
 	Role         string `json:"role"`
+}
+
+// RenameParticipantRequest gives an active participant a new name in an open conversation.
+type RenameParticipantRequest struct {
+	Directory    string `json:"directory"`
+	Conversation string `json:"conversation"`
+	Name         string `json:"name"`
+	NewName      string `json:"new_name"`
 }
 
 // PostRequest posts a note or question as the human.
@@ -548,6 +557,13 @@ type ParticipantRoleChanged struct {
 	Roster      map[string]string `json:"roster"`
 }
 
+// RenamedParticipant confirms a participant's new and previous names and the updated roster.
+type RenamedParticipant struct {
+	Participant string            `json:"participant"`
+	Previous    string            `json:"previous"`
+	Roster      map[string]string `json:"roster"`
+}
+
 // PostedMessage holds the ID of the posted message.
 type PostedMessage struct {
 	MessageID int64 `json:"message_id"`
@@ -731,6 +747,13 @@ func (c *Client) Retire(request RetireRequest) (RetiredParticipant, error) {
 func (c *Client) SetRole(request SetRoleRequest) (ParticipantRoleChanged, error) {
 	var result ParticipantRoleChanged
 	err := c.call("operator_set_role", request, &result)
+	return result, err
+}
+
+// RenameParticipant gives an active participant a new name.
+func (c *Client) RenameParticipant(request RenameParticipantRequest) (RenamedParticipant, error) {
+	var result RenamedParticipant
+	err := c.call("operator_rename_participant", request, &result)
 	return result, err
 }
 

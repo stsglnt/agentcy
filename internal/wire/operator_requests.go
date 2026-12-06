@@ -118,6 +118,14 @@ type OperatorSetRole struct {
 	Role string
 }
 
+// OperatorRenameParticipant gives an active participant a new name in an open
+// conversation.
+type OperatorRenameParticipant struct {
+	ConversationHeader
+	Name    string
+	NewName string
+}
+
 // OperatorPost posts a note or question as the human, with retry protection.
 type OperatorPost struct {
 	ConversationHeader
@@ -225,6 +233,9 @@ func (*OperatorRetire) Action() string { return "operator_retire" }
 
 // Action returns "operator_set_role".
 func (*OperatorSetRole) Action() string { return "operator_set_role" }
+
+// Action returns "operator_rename_participant".
+func (*OperatorRenameParticipant) Action() string { return "operator_rename_participant" }
 
 // Action returns "operator_post".
 func (*OperatorPost) Action() string { return "operator_post" }

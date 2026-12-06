@@ -780,6 +780,8 @@ func (m model) teamKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.prefillLaunch()
 	case "m":
 		return m.makeLeadSelected()
+	case "e":
+		return m.renameMemberSelected()
 	case "d":
 		return m.retireSelected()
 	case "a":
@@ -1026,6 +1028,25 @@ func (m model) onRetired(msg retiredMsg) (tea.Model, tea.Cmd) {
 	m = m.showSuccess("Retired " + cleanLine(msg.participant) + ".")
 	m, poll := m.refreshChat()
 	return m, tea.Batch(poll, m.loadList())
+}
+
+// renameMemberSelected opens the rename dialog for the selected active member.
+func (m model) renameMemberSelected() (tea.Model, tea.Cmd) {
+	if m.chat.loaded && !m.chat.view.Status.Open {
+		return m.showError("This chat is closed."), nil
+	}
+	name := m.selectedMember()
+	if name == "" {
+		return m.inform("Select a member in the team panel first."), nil
+	}
+	member := m.chat.view.Status.Members[name]
+	if member.Role == "human" {
+		return m.showError("You cannot rename yourself."), nil
+	}
+	if member.State == "retired" {
+		return m.showError(cleanLine(name) + " is retired."), nil
+	}
+	return m.startRenameMember(name)
 }
 
 // makeLeadSelected promotes the selected active member to lead.
@@ -1627,7 +1648,7 @@ func (m model) mainHelp() []hint {
 		return []hint{{"⏎", "retire member"}, {"esc", "cancel"}}
 	case m.chat.focus == focusTeam:
 		return []hint{{"↑↓", "member"}, {"p", "ping"}, {"c", "copy prompt"}, {"r", "new code"}, {"i", "invite"},
-			{"l", "launch"}, {"m", "make lead"}, {"d", "retire"}, {"a", m.archivedHint()}, {"x", "close chat"}, {"tab", "chat list"}}
+			{"l", "launch"}, {"m", "make lead"}, {"e", "rename"}, {"d", "retire"}, {"a", m.archivedHint()}, {"x", "close chat"}, {"tab", "chat list"}}
 	case m.chat.focus == focusList:
 		return append([]hint{{"↑↓", "choose"}, {"⏎", "open"}, {"n", "new chat"}}, append(m.listHints(), hint{"tab", "message"}, mouse)...)
 	case m.chat.tab == tabTasks:

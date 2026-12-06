@@ -285,3 +285,60 @@ func setRole(ctx context.Context, tx *sql.Tx, actor *participant, name, requeste
 	result.Set("roster", members)
 	return result, nil
 }
+
+// renameParticipant gives an active participant of an open conversation a new name.
+// Messages, tasks, and usage point at the slot ID, so they follow the new name. Another
+// slot, retired or not, keeps its name: the new name must not match it case-insensitively.
+func renameParticipant(ctx context.Context, tx *sql.Tx, actor *participant, name, newName string, now int64) (wire.Value, error) {
+	if err := checkManager(actor, "Only a lead, co-lead or the human can rename participants"); err != nil {
+		return wire.Value{}, err
+	}
+	slots, err := roomSlots(ctx, tx, selectRoomSlotsByID, actor.Room)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	target := findSlot(slots, name)
+	if target == nil {
+		return wire.Value{}, reject(unknownParticipant)
+	}
+	if err := checkRename(slots, target, newName); err != nil {
+		return wire.Value{}, err
+	}
+	if target.label != newName {
+		if _, err := tx.ExecContext(ctx, "UPDATE participant SET label=? WHERE participant.id = ?", newName, target.id); err != nil {
+			return wire.Value{}, err
+		}
+		if err := recordEvent(ctx, tx, actor.Room, actor.ID, "Renamed "+target.label+" to "+newName+".", now); err != nil {
+			return wire.Value{}, err
+		}
+	}
+	members, err := roster(ctx, tx, actor.Room)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	result := wire.NewObject()
+	result.Set("participant", wire.TextValue(newName))
+	result.Set("previous", wire.TextValue(target.label))
+	result.Set("roster", members)
+	return result, nil
+}
+
+// checkRename rejects renaming the human or a retired participant, a reserved name, and
+// a name that another slot already uses.
+func checkRename(slots []roomSlot, target *roomSlot, newName string) error {
+	if target.role == roleHuman {
+		return rejectf("Cannot rename %s", humanLabel)
+	}
+	if target.retired {
+		return rejectf("Participant is retired: %s", target.label)
+	}
+	if err := checkName(newName); err != nil {
+		return err
+	}
+	for index := range slots {
+		if slots[index].id != target.id && sameName(slots[index].label, newName) {
+			return rejectf("A member of this conversation already uses the name %s", slots[index].label)
+		}
+	}
+	return nil
+}

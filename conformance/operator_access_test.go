@@ -11,35 +11,36 @@ import (
 // operatorExamples returns one valid request body per operator action, without the envelope.
 func operatorExamples(conversation string) map[string]fields {
 	return map[string]fields{
-		"operator_plugins":           {},
-		"operator_list":              {},
-		"operator_show":              {"conversation": conversation},
-		"operator_tasks":             {"conversation": conversation},
-		"operator_export":            {"conversation": conversation},
-		"operator_concepts":          {"conversation": conversation},
-		"operator_verify_concept":    {"conversation": conversation, "path": "decisions/retry", "revision": 1},
-		"operator_create":            {"brief": "Keyed", "lead": "Lead", "invitees": []any{"W"}},
-		"operator_invite":            {"conversation": conversation, "name": "Extra"},
-		"operator_open_invite":       {"conversation": conversation},
-		"operator_launch":            {"conversation": conversation, "name": "W", "plugin": "fixture"},
-		"operator_retire":            {"conversation": conversation, "name": "W"},
-		"operator_set_role":          {"conversation": conversation, "name": "W", "role": "co-lead"},
-		"operator_post":              {"conversation": conversation, "submission_id": "k", "body": "Hi"},
-		"operator_close":             {"conversation": conversation},
-		"operator_reopen":            {"conversation": conversation},
-		"operator_archive":           {"conversation": conversation, "archived": false},
-		"operator_rename":            {"conversation": conversation, "title": "T"},
-		"operator_search":            {"query": "keyed"},
-		"operator_set_member_budget": {"conversation": conversation, "name": "W", "token_budget": 10},
+		"operator_plugins":            {},
+		"operator_list":               {},
+		"operator_show":               {"conversation": conversation},
+		"operator_tasks":              {"conversation": conversation},
+		"operator_export":             {"conversation": conversation},
+		"operator_concepts":           {"conversation": conversation},
+		"operator_verify_concept":     {"conversation": conversation, "path": "decisions/retry", "revision": 1},
+		"operator_create":             {"brief": "Keyed", "lead": "Lead", "invitees": []any{"W"}},
+		"operator_invite":             {"conversation": conversation, "name": "Extra"},
+		"operator_open_invite":        {"conversation": conversation},
+		"operator_launch":             {"conversation": conversation, "name": "W", "plugin": "fixture"},
+		"operator_retire":             {"conversation": conversation, "name": "W"},
+		"operator_set_role":           {"conversation": conversation, "name": "W", "role": "co-lead"},
+		"operator_rename_participant": {"conversation": conversation, "name": "W", "new_name": "V"},
+		"operator_post":               {"conversation": conversation, "submission_id": "k", "body": "Hi"},
+		"operator_close":              {"conversation": conversation},
+		"operator_reopen":             {"conversation": conversation},
+		"operator_archive":            {"conversation": conversation, "archived": false},
+		"operator_rename":             {"conversation": conversation, "title": "T"},
+		"operator_search":             {"query": "keyed"},
+		"operator_set_member_budget":  {"conversation": conversation, "name": "W", "token_budget": 10},
 	}
 }
 
-// operatorActions lists the 20 operator actions in a fixed order for the transcript.
+// operatorActions lists the 22 operator actions in a fixed order for the transcript.
 var operatorActions = []string{
 	"operator_plugins", "operator_list", "operator_show", "operator_tasks", "operator_export",
 	"operator_concepts", "operator_verify_concept", "operator_create",
 	"operator_invite", "operator_open_invite", "operator_launch", "operator_retire",
-	"operator_set_role", "operator_post", "operator_close", "operator_reopen", "operator_archive",
+	"operator_set_role", "operator_rename_participant", "operator_post", "operator_close", "operator_reopen", "operator_archive",
 	"operator_rename", "operator_search", "operator_set_member_budget",
 }
 
