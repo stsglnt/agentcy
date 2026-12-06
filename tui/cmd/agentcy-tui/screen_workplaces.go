@@ -21,6 +21,11 @@ const (
 	workplaceRows = 4
 	// oldCoreWorkplaces tells the human that the running core cannot list its stores.
 	oldCoreWorkplaces = "The running core is too old to list workplaces. Stop it with c and run agentcy ui again."
+	// workplacesKey opens the workplace screen from every screen, also while the human types.
+	// It takes ctrl+w from the text fields, where alt+backspace still deletes a word.
+	workplacesKey = "ctrl+w"
+	// workplacesCrumb is the first part of the top bar breadcrumb. A click opens the screen.
+	workplacesCrumb = "Workplaces"
 )
 
 // workplacesState holds the workplace screen.
@@ -66,6 +71,19 @@ func (m model) openWorkplaces() (tea.Model, tea.Cmd) {
 	m.screen = screenWorkplaces
 	m.chat.input.Blur()
 	return m, m.loadWorkplaces()
+}
+
+// canOpenWorkplaces reports whether ctrl+w or the breadcrumb may leave the current screen
+// for the workplace screen. The new chat form and the chat's dialogs keep the human in
+// place, so leaving never drops a draft brief or skips a confirm.
+func (m model) canOpenWorkplaces() bool {
+	switch m.screen {
+	case screenNew:
+		return false
+	case screenChat:
+		return !m.chat.closing && m.chat.retiring == "" && !m.inviteWindow.open
+	}
+	return true
 }
 
 // closeWorkplaces goes back to the open chat or the chat list.
@@ -152,7 +170,7 @@ func (m model) workplacesKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.chooseWorkplace(false)
 	case "n":
 		return m.chooseWorkplace(true)
-	case "w", "esc":
+	case "w", "esc", workplacesKey:
 		return m.closeWorkplaces()
 	case "c":
 		return m.openCores()

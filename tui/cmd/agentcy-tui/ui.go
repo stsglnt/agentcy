@@ -388,6 +388,9 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.rename.open {
 		return m.renameKey(msg)
 	}
+	if msg.String() == workplacesKey && m.screen != screenWorkplaces && m.canOpenWorkplaces() {
+		return m.openWorkplaces()
+	}
 	switch m.screen {
 	case screenNew:
 		return m.formKey(msg)
@@ -737,13 +740,14 @@ func (m model) topBarLayout() (string, []zone) {
 	coresButton, spans := m.buttons(button{id: "cores", label: "Cores"})
 	buttonStart := ansi.StringWidth(right)
 	right += coresButton + " "
-	left := m.topBarLeft(m.width - ansi.StringWidth(right) - 1)
+	left, leftSpans := m.topBarLeft(m.width - ansi.StringWidth(right) - 1)
 	if left == "" {
 		return fill(right, m.width, colorBar), place(visibleSpans(spans, m.width-buttonStart), buttonStart, 0)
 	}
 	gap := m.width - ansi.StringWidth(left) - ansi.StringWidth(right)
 	buttonStart += ansi.StringWidth(left) + gap
-	return fill(left+strings.Repeat(" ", gap)+right, m.width, colorBar), place(spans, buttonStart, 0)
+	zones := append(place(leftSpans, 0, 0), place(spans, buttonStart, 0)...)
+	return fill(left+strings.Repeat(" ", gap)+right, m.width, colorBar), zones
 }
 
 // topBarCoreStatus renders the live core status, core version, and chat counter on the
@@ -782,30 +786,56 @@ func (m model) coreMismatch() bool {
 	return tuiVer != "" && coreVer != "" && tuiVer != coreVer
 }
 
-// topBarLeft renders the brand, TUI version, and the scope of the list within maxWidth
-// columns: the checkout path, or "all folders" while every folder shows. A long checkout path
-// truncates from the left before it is dropped.
-func (m model) topBarLeft(maxWidth int) string {
+// topBarLeft renders the brand, TUI version, and a breadcrumb within maxWidth columns:
+// "Workplaces / " and the scope of the list, which is the checkout path, or "all folders"
+// while every folder shows. "Workplaces" opens the workplace screen. A long checkout path
+// truncates from the left before it is dropped. It returns the line and the breadcrumb's
+// clickable span.
+func (m model) topBarLeft(maxWidth int) (string, []span) {
 	brand := " " + brightStyle.Render("agentcy")
 	if formatted := formatVersion(m.version); formatted != "" {
 		brand += " " + dimStyle.Render("tui "+formatted)
 	}
 	brandWidth := ansi.StringWidth(brand)
 	if brandWidth > maxWidth {
-		return ""
+		return "", nil
+	}
+	crumbStart := brandWidth + 2
+	if crumbStart+len(workplacesCrumb) > maxWidth {
+		return brand, nil
+	}
+	left := brand + "  " + m.workplacesCrumbText()
+	var spans []span
+	if m.screen != screenWorkplaces && m.canOpenWorkplaces() {
+		spans = []span{{id: "workplaces", x0: crumbStart, x1: crumbStart + len(workplacesCrumb)}}
 	}
 	dir := cleanLine(m.directory)
 	if m.allFolders {
 		dir = "all folders"
 	}
-	dirBudget := maxWidth - brandWidth - 2
-	if dir == "" || dirBudget < 4 {
-		return brand
+	separator := " / "
+	dirBudget := maxWidth - crumbStart - len(workplacesCrumb) - len(separator)
+	if m.screen == screenWorkplaces || dir == "" || dirBudget < 4 {
+		return left, spans
 	}
 	if dirWidth := ansi.StringWidth(dir); dirWidth > dirBudget {
 		dir = truncateLeft(dir, dirWidth, dirBudget)
 	}
-	return brand + "  " + dimStyle.Render(dir)
+	return left + dimStyle.Render(separator+dir), spans
+}
+
+// workplacesCrumbText draws the first breadcrumb part: bright on the workplace screen,
+// where the human already is, dim where it cannot open now, and a link everywhere else.
+func (m model) workplacesCrumbText() string {
+	switch {
+	case m.screen == screenWorkplaces:
+		return brightStyle.Render(workplacesCrumb)
+	case !m.canOpenWorkplaces():
+		return dimStyle.Render(workplacesCrumb)
+	case m.hover == "workplaces":
+		return buttonStyle.Render(workplacesCrumb)
+	}
+	return accentStyle.Render(workplacesCrumb)
 }
 
 // formatVersion formats a build version for display, prefixing numeric versions with "v".
