@@ -16,45 +16,46 @@ const testConversation = "0123456789abcdef01234567"
 
 // fakeOperator records requests and returns canned results.
 type fakeOperator struct {
-	list        ConversationList
-	archive     ConversationList
-	results     SearchResults
-	lists       []ListRequest
-	archives    []ArchiveRequest
-	renames     []RenameRequest
-	searches    []SearchRequest
-	view        ConversationView
-	showFunc    func(ShowRequest) (ConversationView, error)
-	showErr     error
-	tasks       TaskList
-	tasksErr    error
-	taskCalls   []TasksRequest
-	concepts    []Concept
-	conceptsErr error
-	conceptCall []ConceptsRequest
-	verifyFunc  func(VerifyConceptRequest) (Concept, error)
-	verifies    []VerifyConceptRequest
-	info        CoreInfo
-	infoErr     error
-	plugins     PluginList
-	creates     []CreateRequest
-	launches    []LaunchRequest
-	pings       []PingRequest
-	pingResult  PingResult
-	retires     []RetireRequest
-	roleChanges []SetRoleRequest
-	budgets     []SetMemberBudgetRequest
-	posts       []PostRequest
-	closes      []CloseRequest
-	reopens     []ReopenRequest
-	invites     []InviteRequest
-	openInvites []OpenInviteRequest
-	shows       []ShowRequest
-	stores      WorkplaceList
-	storesErr   error
-	station     StationView
-	stationErr  error
-	stationRuns int
+	list          ConversationList
+	archive       ConversationList
+	results       SearchResults
+	lists         []ListRequest
+	archives      []ArchiveRequest
+	renames       []RenameRequest
+	searches      []SearchRequest
+	view          ConversationView
+	showFunc      func(ShowRequest) (ConversationView, error)
+	showErr       error
+	tasks         TaskList
+	tasksErr      error
+	taskCalls     []TasksRequest
+	concepts      []Concept
+	conceptsErr   error
+	conceptCall   []ConceptsRequest
+	verifyFunc    func(VerifyConceptRequest) (Concept, error)
+	verifies      []VerifyConceptRequest
+	info          CoreInfo
+	infoErr       error
+	plugins       PluginList
+	creates       []CreateRequest
+	launches      []LaunchRequest
+	pings         []PingRequest
+	pingResult    PingResult
+	retires       []RetireRequest
+	roleChanges   []SetRoleRequest
+	memberRenames []RenameParticipantRequest
+	budgets       []SetMemberBudgetRequest
+	posts         []PostRequest
+	closes        []CloseRequest
+	reopens       []ReopenRequest
+	invites       []InviteRequest
+	openInvites   []OpenInviteRequest
+	shows         []ShowRequest
+	stores        WorkplaceList
+	storesErr     error
+	station       StationView
+	stationErr    error
+	stationRuns   int
 }
 
 func (f *fakeOperator) Stores() (WorkplaceList, error) { return f.stores, f.storesErr }
@@ -186,6 +187,11 @@ func (f *fakeOperator) Retire(request RetireRequest) (RetiredParticipant, error)
 func (f *fakeOperator) SetRole(request SetRoleRequest) (ParticipantRoleChanged, error) {
 	f.roleChanges = append(f.roleChanges, request)
 	return ParticipantRoleChanged{Participant: request.Name, Role: request.Role}, nil
+}
+
+func (f *fakeOperator) RenameParticipant(request RenameParticipantRequest) (RenamedParticipant, error) {
+	f.memberRenames = append(f.memberRenames, request)
+	return RenamedParticipant{Participant: request.NewName, Previous: request.Name}, nil
 }
 
 func (f *fakeOperator) SetMemberBudget(request SetMemberBudgetRequest) (MemberBudgetUpdated, error) {
@@ -1356,6 +1362,45 @@ func TestRetireFromTeamPanelConfirmsAndCancels(t *testing.T) {
 		t.Fatal("cached invitation was not cleared after retirement")
 	}
 	if !strings.Contains(m.popup.text, "Retired Reviewer.") {
+		t.Fatalf("unexpected status: %q", m.popup.text)
+	}
+}
+
+func TestRenameMemberFromTeamPanelSendsTheNewName(t *testing.T) {
+	fake := &fakeOperator{}
+	m := chatModel(t, fake)
+	m.invitations[testConversation] = map[string]JoinInvitation{
+		foldName("Reviewer"): {Participant: "Reviewer", Code: "W", JoinPrompt: "join W"},
+	}
+
+	m, _ = press(t, m, "tab")
+	m, _ = press(t, m, "down")
+	m, _ = press(t, m, "e")
+	if !m.rename.open || m.rename.member != "Reviewer" || m.rename.input.Value() != "Reviewer" {
+		t.Fatalf("rename open %v for %q with %q", m.rename.open, m.rename.member, m.rename.input.Value())
+	}
+	if !strings.Contains(m.View().Content, "Rename Reviewer") {
+		t.Fatal("the member rename dialog is not drawn")
+	}
+
+	// An empty name keeps the dialog open and sends nothing.
+	m.rename.input.SetValue("  ")
+	m, _ = press(t, m, "enter")
+	if !m.rename.open || len(fake.memberRenames) != 0 {
+		t.Fatalf("open %v, renames %+v", m.rename.open, fake.memberRenames)
+	}
+
+	m.rename.input.SetValue(" Checker ")
+	m, command := press(t, m, "enter")
+	m = drive(t, m, command)
+	if len(fake.memberRenames) != 1 || fake.memberRenames[0].Name != "Reviewer" ||
+		fake.memberRenames[0].NewName != "Checker" || fake.memberRenames[0].Conversation != testConversation {
+		t.Fatalf("renames = %+v", fake.memberRenames)
+	}
+	if invitation, found := m.knownInvitation("Checker"); !found || invitation.Code != "W" {
+		t.Fatalf("the join code did not move to the new name: %+v, %v", invitation, found)
+	}
+	if !strings.Contains(m.popup.text, "Renamed Reviewer to Checker.") {
 		t.Fatalf("unexpected status: %q", m.popup.text)
 	}
 }

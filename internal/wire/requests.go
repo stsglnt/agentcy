@@ -183,6 +183,14 @@ type SetRole struct {
 	Role      string
 }
 
+// RenameParticipant gives an active participant a new name in an open conversation.
+type RenameParticipant struct {
+	Workspace string
+	Token     string
+	Name      string
+	NewName   string
+}
+
 // Plugins lists the locally configured fresh-run plugins.
 type Plugins struct {
 	Workspace string
@@ -327,6 +335,9 @@ func (*Retire) Action() string { return "retire" }
 
 // Action returns "set_role".
 func (*SetRole) Action() string { return "set_role" }
+
+// Action returns "rename_participant".
+func (*RenameParticipant) Action() string { return "rename_participant" }
 
 // Action returns "plugins".
 func (*Plugins) Action() string { return "plugins" }

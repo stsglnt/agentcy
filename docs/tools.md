@@ -17,6 +17,7 @@ The bridge gives each connected chat these tools.
 | `ping_participant` | Check a participant's live connection and wake an active waiting read without posting a chat message. Returns `participant`, `status` (`woken`, `connected`, `unresponsive`, `not_joined`, or `disconnected`), `listening`, `connected`, `woke`, and optional `ping_rtt_ms`, `launch_state`, and `idle_seconds`. Leads and co-leads only. |
 | `retire_participant` | Remove a participant and move its open tasks to the least busy worker or the lead. Leads and co-leads only. |
 | `set_participant_role` | Make an active participant lead, co-lead, or worker. Leads and co-leads only. |
+| `rename_participant` | Give an active participant a new name. Its chat, join code, messages, and open tasks stay with it, and the transcript records the rename. The new name must not match another participant's name, retired or not, in any case. Leads and co-leads only. |
 | `release_proposals` | Publish the held proposals in a sealed review. Leads and co-leads only. |
 | `close_conversation` | Close the conversation with an optional final summary (only when explicitly asked). Leads and co-leads only. A host with elicitation asks the user to confirm first. |
 | `reopen_conversation` | Reopen a closed conversation with an optional note (unarchiving it if archived). Leads and co-leads only. |

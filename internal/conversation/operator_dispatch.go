@@ -64,6 +64,8 @@ func describeOperatorRequest(request wire.OperatorRequest) operatorMeta {
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
 	case *wire.OperatorSetRole:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
+	case *wire.OperatorRenameParticipant:
+		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
 	case *wire.OperatorPost:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
 	case *wire.OperatorClose:
@@ -270,6 +272,9 @@ func (handler *Handler) applyHumanAction(ctx context.Context, tx *sql.Tx, worksp
 		return res, revoked, err
 	case *wire.OperatorSetRole:
 		res, err := setRole(ctx, tx, &human.participant, typed.Name, typed.Role, now)
+		return res, nil, err
+	case *wire.OperatorRenameParticipant:
+		res, err := renameParticipant(ctx, tx, &human.participant, typed.Name, typed.NewName, now)
 		return res, nil, err
 	case *wire.OperatorPost:
 		// The human's usage is not recorded, so the scope names no workspace.

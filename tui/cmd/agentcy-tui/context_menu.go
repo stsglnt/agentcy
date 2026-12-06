@@ -692,6 +692,10 @@ func (m model) teamMemberMenuItems(name string, member MemberStatus) []contextIt
 				},
 			},
 			contextItem{
+				id: "member:rename", label: "Rename member…", key: "e",
+				action: func(m model) (tea.Model, tea.Cmd) { return m.startRenameMember(name) },
+			},
+			contextItem{
 				id: "member:retire", label: "Retire member…", key: "d",
 				action: func(m model) (tea.Model, tea.Cmd) { return m.startRetiring(name) },
 			},

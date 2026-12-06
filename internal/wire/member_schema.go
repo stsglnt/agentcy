@@ -167,6 +167,13 @@ func (request *SetRole) schema() requestSchema {
 	)}
 }
 
+func (request *RenameParticipant) schema() requestSchema {
+	return requestSchema{title: "RenameParticipant", fields: append(memberFields(&request.Workspace, &request.Token, request.Action()),
+		&textField{"name", &request.Name, checkLabel},
+		&textField{"new_name", &request.NewName, checkLabel},
+	)}
+}
+
 func (request *Plugins) schema() requestSchema {
 	return requestSchema{title: "Plugins", fields: memberFields(&request.Workspace, &request.Token, request.Action())}
 }
