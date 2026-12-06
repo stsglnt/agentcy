@@ -61,8 +61,8 @@ const (
 	memberContextNote = " %s is at %d%% context: ask for a checkpoint, then ask your user to reinvite it or reassign its task."
 )
 
-// checkpointJoinNote is the 'next' of a join that carries the slot's checkpoint. A join
-// has no other 'next'. It is not from the Python shim.
+// checkpointJoinNote is the part of a join's 'next' for a join that carries the slot's
+// checkpoint. It follows the rename request. It is not from the Python shim.
 const checkpointJoinNote = "You continue this slot from its checkpoint. Read older history only if a task needs it."
 
 // checkpointMoreNote follows checkpointJoinNote when more messages follow the checkpoint
