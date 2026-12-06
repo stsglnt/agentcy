@@ -13,10 +13,15 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/witseko/agentcy/internal/paths"
 )
 
-// claudeHookUsage is the usage line of `agentcy claude-hook`.
-const claudeHookUsage = "usage: agentcy claude-hook"
+// Usage lines of the PreToolUse hook subcommands.
+const (
+	claudeHookUsage = "usage: agentcy claude-hook"
+	codexHookUsage  = "usage: agentcy codex-hook"
+)
 
 // preToolUseInput is the part of a PreToolUse payload the hook reads.
 type preToolUseInput struct {
@@ -42,11 +47,21 @@ type preToolUseDecision struct {
 
 // runClaudeHook is `agentcy claude-hook`.
 func runClaudeHook(arguments []string) int {
+	return runPreToolUseHook("claude-hook", claudeHookUsage, arguments)
+}
+
+// runCodexHook is `agentcy codex-hook`.
+func runCodexHook(arguments []string) int {
+	return runPreToolUseHook("codex-hook", codexHookUsage, arguments)
+}
+
+// runPreToolUseHook validates arguments and runs the shared PreToolUse handler.
+func runPreToolUseHook(name, usage string, arguments []string) int {
 	if len(arguments) > 0 {
-		fmt.Fprintf(os.Stderr, "%s\nagentcy claude-hook: error: unrecognized arguments: %s\n", claudeHookUsage, strings.Join(arguments, " "))
+		fmt.Fprintf(os.Stderr, "%s\nagentcy %s: error: unrecognized arguments: %s\n", usage, name, strings.Join(arguments, " "))
 		return exitUsage
 	}
-	return handlePreToolUseHook(os.Stdin, os.Stdout, hookRunCommand(ownExecutable()))
+	return handlePreToolUseHook(os.Stdin, os.Stdout, paths.RunCommand(ownExecutable()))
 }
 
 // handlePreToolUseHook reads one PreToolUse payload from stdin and writes a deny answer to

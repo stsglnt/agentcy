@@ -26,7 +26,7 @@ const stationResult = `{` + stationSnapshot + `,` +
 func testStation() StationView {
 	used := int64(88)
 	return StationView{
-		Station: Station{
+		Snapshot: Station{
 			Cores: 16, Budget: 12, Granted: 9, Queued: 1, Pressure: "high", PressureReasons: []string{"memory"},
 			CPU:    StationCPU{Load1: 9.8, Load5: 7.1, LoadPercent: 61, UsedPercent: &used},
 			Memory: StationMemory{TotalMB: 32768, AvailableMB: 3174, AvailablePercent: 9, SwapUsedMB: 5734, SwapTotalMB: 7168},
@@ -95,8 +95,8 @@ func TestShowDecodesTheStationObjectOrItsAbsence(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := withStation.Status.Station; got == nil || !reflect.DeepEqual(*got, testStation().Station) {
-		t.Fatalf("station = %+v, want %+v", got, testStation().Station)
+	if got := withStation.Status.Station; got == nil || !reflect.DeepEqual(*got, testStation().Snapshot) {
+		t.Fatalf("station = %+v, want %+v", got, testStation().Snapshot)
 	}
 	if without.Status.Station != nil {
 		t.Fatalf("station = %+v, want none for a closed chat", without.Status.Station)
@@ -104,7 +104,7 @@ func TestShowDecodesTheStationObjectOrItsAbsence(t *testing.T) {
 }
 
 func TestStationLineShowsCoresQueueLoadAndFreeRAM(t *testing.T) {
-	station := testStation().Station
+	station := testStation().Snapshot
 	station.Pressure, station.PressureReasons = "ok", []string{}
 
 	lines := stationLines(&station, 80)
@@ -129,7 +129,7 @@ func TestStationLineLeavesOutAnEmptyQueueAndAMissingRAMReading(t *testing.T) {
 }
 
 func TestStationLineWarnsUnderPressureWithItsReasons(t *testing.T) {
-	station := testStation().Station
+	station := testStation().Snapshot
 	station.PressureReasons = []string{"cpu", "memory"}
 
 	lines := stationLines(&station, 100)
@@ -144,7 +144,7 @@ func TestStationLineIsAbsentWithoutAStationAndFitsANarrowPanel(t *testing.T) {
 	if lines := stationLines(nil, 40); lines != nil {
 		t.Fatalf("lines = %q, want none without a station", lines)
 	}
-	station := testStation().Station
+	station := testStation().Snapshot
 	lines := stationLines(&station, minSideWidth)
 	assertLinesFit(t, lines, minSideWidth)
 	if len(lines) != 2 {
@@ -154,7 +154,7 @@ func TestStationLineIsAbsentWithoutAStationAndFitsANarrowPanel(t *testing.T) {
 
 func TestTeamFooterShowsTheStationLine(t *testing.T) {
 	m := archivedTeamModel(t)
-	station := testStation().Station
+	station := testStation().Snapshot
 	m.chat.view.Status.Station = &station
 
 	footer, _ := m.teamFooter(m.teamCols)
@@ -348,9 +348,9 @@ func TestStationTextFromTheCoreIsCleaned(t *testing.T) {
 	view.Processes[0].Command = "evil\x07cmd"
 	view.PressureReasons = []string{"memory\x1b]0;title\x07"}
 	m := stationModel(t, &fakeOperator{station: view}, 160, 40)
-	m.chat.view.Status.Station = &view.Station
+	m.chat.view.Status.Station = &view.Snapshot
 
-	content := m.View().Content + strings.Join(stationLines(&view.Station, 200), "")
+	content := m.View().Content + strings.Join(stationLines(&view.Snapshot, 200), "")
 
 	for _, raw := range []string{"\x1b[31m", "\x07", "\x1b]0;"} {
 		if strings.Contains(content, raw) {

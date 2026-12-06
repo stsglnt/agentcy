@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/witseko/agentcy/internal/paths"
 )
 
 const testRunCommand = "/opt/agentcy/bin/agentcy run --"
@@ -176,8 +178,8 @@ func TestHookRunCommandQuotesThePath(t *testing.T) {
 		"":                         "",
 	}
 	for executable, expected := range cases {
-		if got := hookRunCommand(executable); got != expected {
-			t.Errorf("hookRunCommand(%q) = %q, want %q", executable, got, expected)
+		if got := paths.RunCommand(executable); got != expected {
+			t.Errorf("paths.RunCommand(%q) = %q, want %q", executable, got, expected)
 		}
 	}
 }

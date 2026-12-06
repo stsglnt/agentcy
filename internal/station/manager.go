@@ -12,9 +12,10 @@ const (
 	maxWaiting = 64
 )
 
-// The reasons a waiting request gives.
+// The reasons a waiting request or pressure alert gives.
 const (
 	ReasonCores  = "cores"
+	ReasonCPU    = "cpu"
 	ReasonMemory = "memory"
 )
 
@@ -173,9 +174,9 @@ func (limits limits) requestCores(requested int) int {
 // Reattach request is granted at once even over budget. It returns ErrTooManyRuns at
 // the 64 running or 64 waiting bound.
 func (manager *Manager) Request(spec RunSpec, now time.Time) (*Ticket, error) {
+	limits := manager.limits()
 	manager.mutex.Lock()
 	defer manager.mutex.Unlock()
-	limits := manager.limits()
 	ticket := &Ticket{
 		manager:   manager,
 		cores:     limits.requestCores(spec.Cores),
@@ -202,9 +203,10 @@ func (manager *Manager) Request(spec RunSpec, now time.Time) (*Ticket, error) {
 
 // Poll re-evaluates the queue head: the RAM gate and its maximum wait.
 func (manager *Manager) Poll(now time.Time) {
+	limits := manager.limits()
 	manager.mutex.Lock()
 	defer manager.mutex.Unlock()
-	manager.admitLocked(manager.limits(), now)
+	manager.admitLocked(limits, now)
 }
 
 // Release frees a grant or removes a waiter, then admits what now fits. It is
@@ -213,6 +215,7 @@ func (manager *Manager) Release(ticket *Ticket, now time.Time) {
 	if ticket == nil {
 		return
 	}
+	limits := manager.limits()
 	manager.mutex.Lock()
 	defer manager.mutex.Unlock()
 	switch ticket.state {
@@ -224,7 +227,7 @@ func (manager *Manager) Release(ticket *Ticket, now time.Time) {
 		return
 	}
 	ticket.state = ticketReleased
-	manager.admitLocked(manager.limits(), now)
+	manager.admitLocked(limits, now)
 }
 
 // Busy reports whether any run holds a grant or waits.

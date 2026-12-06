@@ -28,7 +28,7 @@ func runCursorHook(arguments []string) int {
 		return exitUsage
 	}
 	if arguments[0] == cursorHookShell {
-		return runCursorShellHook(os.Stdin, os.Stdout, hookRunCommand(ownExecutable()))
+		return runCursorShellHook(os.Stdin, os.Stdout, paths.RunCommand(ownExecutable()))
 	}
 	if _, err := os.Stdout.Write(hostusage.HandleCursorHook(os.Environ(), os.Stdin, arguments[0])); err != nil {
 		return fail(err)
@@ -294,10 +294,9 @@ type cursorShellInput struct {
 	Command string `json:"command"`
 }
 
-// cursorShellAnswer is the answer of the shell hook. Unverified: these field names come
-// from memory and were not checked against Cursor's hook documentation as of 2026-12-06.
-// The allow answer is byte for byte what the beforeMCPExecution hook writes for a call it
-// lets through, so both hooks follow the existing register-cursor format.
+// cursorShellAnswer is the answer of Cursor's beforeShellExecution hook. The allow answer
+// matches the documented default passthrough and what beforeMCPExecution writes for a call
+// it lets through.
 type cursorShellAnswer struct {
 	Permission   string `json:"permission"`
 	UserMessage  string `json:"user_message,omitempty"`

@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/witseko/agentcy/internal/station"
 )
 
 const (
@@ -161,7 +162,7 @@ func stationLines(station *Station, width int) []string {
 // underPressure reports whether a pressure level asks for attention. An empty level comes
 // from a core that sent none and counts as ok.
 func underPressure(pressure string) bool {
-	return pressure != "" && pressure != "ok"
+	return pressure != "" && pressure != station.PressureOK
 }
 
 // cleanReasons joins the pressure reasons for drawing.
@@ -194,7 +195,7 @@ func (m model) stationView(width int, height int) []string {
 		return append(lines, " "+dimStyle.Render("Loading."))
 	}
 	view := m.station.view
-	lines = append(lines, stationSummary(view.Station, inner)...)
+	lines = append(lines, stationSummary(view.Snapshot, inner)...)
 	runs := stationRunsTable(view.Runs, m.home, inner)
 	queue := stationQueueTable(view.Queue, inner)
 	processes := stationProcessTable(view.Processes, inner)
@@ -220,16 +221,16 @@ func fitSection(section []string, room int) []string {
 
 // stationSummary draws the CORES, LOAD, RAM and SWAP lines and, under pressure, the
 // PRESSURE line, each cut to width.
-func stationSummary(station Station, width int) []string {
+func stationSummary(snapshot Station, width int) []string {
 	cells := min(stationMaxBarCells, max(width/4, 5))
-	coresText := fmt.Sprintf(" %d/%d in use, %d total, %d queued", station.Granted, station.Budget, station.Cores, station.Queued)
-	cores := meter(percentOf(int64(station.Granted), int64(station.Budget)), cells) + coresText
+	coresText := fmt.Sprintf(" %d/%d in use, %d total, %d queued", snapshot.Granted, snapshot.Budget, snapshot.Cores, snapshot.Queued)
+	cores := meter(percentOf(int64(snapshot.Granted), int64(snapshot.Budget)), cells) + coresText
 	load := fmt.Sprintf("1 min %.1f, 5 min %.1f (%d%% of %d cores)",
-		station.CPU.Load1, station.CPU.Load5, station.CPU.LoadPercent, station.Cores)
-	if station.CPU.UsedPercent != nil {
-		load += fmt.Sprintf(", CPU %d%%", *station.CPU.UsedPercent)
+		snapshot.CPU.Load1, snapshot.CPU.Load5, snapshot.CPU.LoadPercent, snapshot.Cores)
+	if snapshot.CPU.UsedPercent != nil {
+		load += fmt.Sprintf(", CPU %d%%", *snapshot.CPU.UsedPercent)
 	}
-	memory := station.Memory
+	memory := snapshot.Memory
 	ram := "n/a"
 	if memory.TotalMB > 0 {
 		used := memory.TotalMB - memory.AvailableMB
@@ -246,13 +247,13 @@ func stationSummary(station Station, width int) []string {
 			fmt.Sprintf(" %.1f of %.1f GB", gigabytes(memory.SwapUsedMB), gigabytes(memory.SwapTotalMB))
 		lines = append(lines, summaryLine("SWAP", swap, width))
 	}
-	if underPressure(station.Pressure) {
-		text := "PRESSURE " + cleanLine(station.Pressure)
-		if len(station.PressureReasons) > 0 {
-			text += ": " + cleanReasons(station.PressureReasons)
+	if underPressure(snapshot.Pressure) {
+		text := "PRESSURE " + cleanLine(snapshot.Pressure)
+		if len(snapshot.PressureReasons) > 0 {
+			text += ": " + cleanReasons(snapshot.PressureReasons)
 		}
 		style := warnStyle
-		if station.Pressure == "critical" {
+		if snapshot.Pressure == station.PressureCritical {
 			style = errorStyle
 		}
 		lines = append(lines, " "+style.Render(ansi.Truncate(text, width, "…")))

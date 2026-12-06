@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/witseko/agentcy/internal/paths"
 	"github.com/witseko/agentcy/internal/wire"
 	"github.com/witseko/agentcy/protocol"
 )
@@ -44,7 +45,7 @@ func NewFreshWorkerServer(workspace, code string, core Exchanger, dialSession Se
 		presence:  newPresenceTracker(workspace, dialSession, false),
 		signer:    signer,
 		// The fresh worker always runs on stdio beside the core, so the path is local.
-		runCommand: runCommandFor(executable),
+		runCommand: paths.RunCommand(executable),
 	}
 	worker := &freshWorker{shim: shim, code: code}
 	shim.tools = map[string]toolFunction{

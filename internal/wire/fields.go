@@ -287,6 +287,26 @@ func NormalizeLabel(text string) (string, *FieldError) {
 	return stripped, nil
 }
 
+// SanitizeLabel fits text to the NormalizeLabel wire rule: drops hidden characters,
+// converts to NFKC normal form, trims whitespace, and truncates to MaxLabelLength code
+// points. When nothing valid remains, it returns fallback.
+func SanitizeLabel(text, fallback string) string {
+	visible := strings.Map(func(character rune) rune {
+		if isHiddenCharacter(character) {
+			return -1
+		}
+		return character
+	}, text)
+	label := strings.TrimSpace(norm.NFKC.String(visible))
+	if runes := []rune(label); len(runes) > MaxLabelLength {
+		label = strings.TrimSpace(string(runes[:MaxLabelLength]))
+	}
+	if normalized, problem := NormalizeLabel(label); problem == nil {
+		return normalized
+	}
+	return fallback
+}
+
 // NormalizeBody strips a message text and validates it like models.Body: 1 to 8192 code
 // points and no control characters other than newline, tab, and carriage return.
 func NormalizeBody(text string) (string, *FieldError) {

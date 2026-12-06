@@ -43,6 +43,7 @@ func TestCapEnvironment(t *testing.T) {
 		{"makeflags bare --jobs becomes -jN", []string{"MAKEFLAGS=--jobs"}, "MAKEFLAGS", "-j4"},
 		{"makeflags with jobserver", []string{"MAKEFLAGS= -j16 --jobserver-auth=3,4"}, "MAKEFLAGS", "-j4 --jobserver-auth=3,4"},
 		{"makeflags first-word bundle is unchanged", []string{"MAKEFLAGS=kj16 --jobserver-auth=3,4"}, "MAKEFLAGS", "kj16 --jobserver-auth=3,4"},
+		{"goflags repeated -p= all capped", []string{"GOFLAGS=-p=2 -p=16"}, "GOFLAGS", "-p=2 -p=4"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

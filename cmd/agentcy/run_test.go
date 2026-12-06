@@ -104,7 +104,7 @@ func grantedLine(cores string) string {
 
 // queuedLine is a queued reply line.
 func queuedLine(position, reason string) string {
-	return `{"result":{"state":"queued","position":` + position + `,"reason":"` + reason + `","budget":12,"granted":12}}`
+	return `{"result":{"state":"queued","position":` + position + `,"reason":"` + reason + `","cores":6,"budget":12,"granted":12}}`
 }
 
 // grantAndHold grants cores and keeps the connection open, like the core.
@@ -243,12 +243,12 @@ func TestCleanLabelFitsTheWireRule(t *testing.T) {
 		"ｊｅｓｔ":                   "jest",
 	}
 	for input, want := range cases {
-		got := cleanLabel(input)
+		got := wire.SanitizeLabel(input, fallbackLabel)
 		if got != want {
-			t.Errorf("cleanLabel(%q) = %q, want %q", input, got, want)
+			t.Errorf("wire.SanitizeLabel(%q) = %q, want %q", input, got, want)
 		}
 		if _, problem := wire.NormalizeLabel(got); problem != nil {
-			t.Errorf("cleanLabel(%q) = %q breaks the wire rule: %v", input, got, problem)
+			t.Errorf("wire.SanitizeLabel(%q) = %q breaks the wire rule: %v", input, got, problem)
 		}
 	}
 }
@@ -273,44 +273,23 @@ func TestRunDirectoryFallsBackToTheRootForAFolderTheWireRejects(t *testing.T) {
 }
 
 func TestWaitingLineText(t *testing.T) {
-	six, twenty, one := int64(6), int64(20), int64(1)
-	reply := stationReply{state: "queued", position: 2, reason: "cores", budget: 12, granted: 12}
 	cases := []struct {
-		requested *int64
-		want      string
+		cores int64
+		want  string
 	}{
-		{&six, "agentcy run: waiting for 6 cores, position 2, 12 of 12 in use (reason: cores)"},
-		{&twenty, "agentcy run: waiting for 12 cores, position 2, 12 of 12 in use (reason: cores)"},
-		{&one, "agentcy run: waiting for 1 core, position 2, 12 of 12 in use (reason: cores)"},
-		{nil, "agentcy run: waiting for cores, position 2, 12 of 12 in use (reason: cores)"},
-	}
-	for _, test := range cases {
-		if got := waitingLine(test.requested, reply); got != test.want {
-			t.Errorf("waitingLine = %q, want %q", got, test.want)
-		}
-	}
-	reply.reason = "memory\x1b[2J"
-	if got := waitingLine(&six, reply); !strings.HasSuffix(got, "(reason: memory[2J)") {
-		t.Errorf("waitingLine = %q, want the reason without the escape character", got)
-	}
-}
-
-func TestWaitingLineUsesTheCoresOfTheReply(t *testing.T) {
-	six := int64(6)
-	cases := []struct {
-		requested *int64
-		cores     int64
-		want      string
-	}{
-		{nil, 5, "agentcy run: waiting for 5 cores, position 2, 12 of 12 in use (reason: cores)"},
-		{&six, 6, "agentcy run: waiting for 6 cores, position 2, 12 of 12 in use (reason: cores)"},
-		{nil, 1, "agentcy run: waiting for 1 core, position 2, 12 of 12 in use (reason: cores)"},
+		{6, "agentcy run: waiting for 6 cores, position 2, 12 of 12 in use (reason: cores)"},
+		{1, "agentcy run: waiting for 1 core, position 2, 12 of 12 in use (reason: cores)"},
+		{0, "agentcy run: waiting for cores, position 2, 12 of 12 in use (reason: cores)"},
 	}
 	for _, test := range cases {
 		reply := stationReply{state: "queued", position: 2, reason: "cores", cores: test.cores, budget: 12, granted: 12}
-		if got := waitingLine(test.requested, reply); got != test.want {
+		if got := waitingLine(reply); got != test.want {
 			t.Errorf("waitingLine = %q, want %q", got, test.want)
 		}
+	}
+	reply := stationReply{state: "queued", position: 2, reason: "memory\x1b[2J", cores: 6, budget: 12, granted: 12}
+	if got := waitingLine(reply); !strings.HasSuffix(got, "(reason: memory[2J)") {
+		t.Errorf("waitingLine = %q, want the reason without the escape character", got)
 	}
 }
 
@@ -407,7 +386,7 @@ func TestWaitingLineRepeatsWhileTheRunWaits(t *testing.T) {
 	dependencies := testRun(t, fake, &childRecorder{}, &stderr)
 	dependencies.reminderInterval = 20 * time.Millisecond
 	runWithStation(toolOptions(), dependencies)
-	if lines := strings.Count(stderr.String(), "agentcy run: waiting for cores, position 1"); lines < 3 {
+	if lines := strings.Count(stderr.String(), "agentcy run: waiting for 6 cores, position 1"); lines < 3 {
 		t.Errorf("waiting line printed %d times, want the first line and reminders:\n%s", lines, stderr.String())
 	}
 }
@@ -447,7 +426,7 @@ func TestFailOpenRunsWithTheFallbackCap(t *testing.T) {
 		"invalid arguments": {[]stationScript{replyAndClose(`{"error":"Invalid bridge arguments"}`)},
 			"agentcy run: station refused the request, running with 4 cores\n", 1},
 		"closed twice while queued": {[]stationScript{replyAndClose(queuedLine("1", "cores")), replyAndClose()},
-			"agentcy run: waiting for cores, position 1, 12 of 12 in use (reason: cores)\n" +
+			"agentcy run: waiting for 6 cores, position 1, 12 of 12 in use (reason: cores)\n" +
 				"agentcy run: station connection closed, running with 4 cores\n", 2},
 		"unknown error twice": {[]stationScript{replyAndClose(`{"error":"Core operation failed"}`), replyAndClose(`{"error":"Core operation failed"}`)},
 			"agentcy run: station failed, running with 4 cores\n", 2},
@@ -501,7 +480,7 @@ func TestAClosedConnectionWhileQueuedIsRetriedOnce(t *testing.T) {
 }
 
 func TestALostGrantIsReattachedWhileTheCommandRuns(t *testing.T) {
-	fake := &fakeStation{scripts: []stationScript{replyAndClose(grantedLine("6")), holdUntilClosed}}
+	fake := &fakeStation{scripts: []stationScript{replyAndClose(grantedLine("6")), grantAndHold("6")}}
 	var stderr bytes.Buffer
 	dependencies := testRun(t, fake, &childRecorder{}, &stderr)
 	dependencies.runChild = func(childSpec) int {
@@ -519,6 +498,30 @@ func TestALostGrantIsReattachedWhileTheCommandRuns(t *testing.T) {
 	want := `{"action":"station_run","cores":6,"label":"suite","directory":"/work/project","reattach":true}`
 	if got := fake.request(t, 1).Compact(); got != want {
 		t.Errorf("reattach request %s, want %s", got, want)
+	}
+}
+
+func TestARejectedReattachStopsReconnecting(t *testing.T) {
+	fake := &fakeStation{scripts: []stationScript{
+		replyAndClose(grantedLine("6")),
+		replyAndClose(`{"error":"Too many station runs"}`),
+	}}
+	var stderr bytes.Buffer
+	dependencies := testRun(t, fake, &childRecorder{}, &stderr)
+	dependencies.runChild = func(childSpec) int {
+		deadline := time.Now().Add(5 * time.Second)
+		for fake.requestCount() < 2 && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		// Give the holder time to prove it does not reconnect again after refusal.
+		time.Sleep(30 * time.Millisecond)
+		return 0
+	}
+	if status := runWithStation(toolOptions(), dependencies); status != 0 {
+		t.Errorf("status %d, want 0", status)
+	}
+	if got := fake.connectionCount(); got != 2 {
+		t.Errorf("connections = %d, want 2 (initial grant + single refused reattach)", got)
 	}
 }
 

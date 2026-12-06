@@ -100,18 +100,21 @@ func capNumber(value string, cores int) string {
 	return strconv.Itoa(cores)
 }
 
-// capGoFlags lowers an existing "-p=K" flag above cores, or appends "-p=cores"
+// capGoFlags lowers every existing "-p=K" flag above cores, or appends "-p=cores"
 // when the value has none. All other flags keep their order.
 func capGoFlags(value string, cores int) string {
 	flags := strings.Fields(value)
+	found := false
 	for index, flag := range flags {
-		limit, isParallel := strings.CutPrefix(flag, "-p=")
-		if isParallel {
+		if limit, isParallel := strings.CutPrefix(flag, "-p="); isParallel {
 			flags[index] = "-p=" + capNumber(limit, cores)
-			return strings.Join(flags, " ")
+			found = true
 		}
 	}
-	return strings.Join(append(flags, "-p="+strconv.Itoa(cores)), " ")
+	if !found {
+		flags = append(flags, "-p="+strconv.Itoa(cores))
+	}
+	return strings.Join(flags, " ")
 }
 
 // capMakeFlags lowers a jobs flag above cores, or a bare one, to "-jN". It

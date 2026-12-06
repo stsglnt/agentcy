@@ -9,6 +9,7 @@ package main
 import (
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -158,25 +159,15 @@ func isAssignment(word string) bool {
 
 // ruleMatches reports whether program and arguments match rule.
 func ruleMatches(rule heavyRule, program string, arguments []string) bool {
-	if !containsWord(rule.programs, program) || len(arguments) < len(rule.arguments) {
+	if !slices.Contains(rule.programs, program) || len(arguments) < len(rule.arguments) {
 		return false
 	}
 	for position, accepted := range rule.arguments {
-		if !containsWord(accepted, arguments[position]) {
+		if !slices.Contains(accepted, arguments[position]) {
 			return false
 		}
 	}
 	return true
-}
-
-// containsWord reports whether words holds word.
-func containsWord(words []string, word string) bool {
-	for _, candidate := range words {
-		if candidate == word {
-			return true
-		}
-	}
-	return false
 }
 
 // lineScanner splits a shell command line into simple commands. It knows quotes,
@@ -326,17 +317,6 @@ func (scanner *lineScanner) endCommand(end int) {
 // maxHookInputBytes bounds the hook payload a host sends on standard input. A shell
 // command larger than this is let through unchecked.
 const maxHookInputBytes = 1 << 20
-
-// hookRunCommand returns the wrapper command a hook tells the agent to use: the path of
-// this agentcy, quoted for a shell when needed, followed by " run --". It returns "" when
-// the path cannot be used, and the hooks then let every command through.
-func hookRunCommand(executable string) string {
-	quoted, err := hookExecutable(executable)
-	if err != nil {
-		return ""
-	}
-	return quoted + " run --"
-}
 
 // readHookInput reads one hook payload from input. It returns false when the payload is
 // empty, larger than maxHookInputBytes, or cannot be read.

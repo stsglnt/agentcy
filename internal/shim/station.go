@@ -3,17 +3,8 @@ package shim
 import (
 	"fmt"
 
-	"github.com/witseko/agentcy/internal/paths"
+	"github.com/witseko/agentcy/internal/station"
 	"github.com/witseko/agentcy/internal/wire"
-)
-
-// The station values of the core's status that the shim reads.
-const (
-	stationPressureOK       = "ok"
-	stationPressureHigh     = "high"
-	stationPressureCritical = "critical"
-	stationReasonCPU        = "cpu"
-	stationReasonMemory     = "memory"
 )
 
 // The bands of the station notes. A higher band notes again; band 0 forgets the key.
@@ -36,18 +27,6 @@ const (
 	stationBothNote   = " The computer is short of CPU and memory (load at %d percent of its cores, %d percent of memory free).%s Do not start more heavy work; put heavy tasks in sequence."
 	stationQueueNote  = " %s for cores. Put heavy tasks in sequence so members do not sit waiting."
 )
-
-// runCommandFor returns the wrapper command of the join and create results: executable,
-// quoted for a shell by paths.ShellQuotedExecutable, followed by " run --". It returns ""
-// when that function refuses executable. hookRunCommand in cmd/agentcy uses the same
-// quoting, so the hooks and the results give the same string.
-func runCommandFor(executable string) string {
-	quoted, ok := paths.ShellQuotedExecutable(executable)
-	if !ok {
-		return ""
-	}
-	return quoted + " run --"
-}
 
 // compactStation returns the lead's copy of the status's station: budget, granted,
 // queued, pressure, pressure_reasons, cpu.load_percent, memory.available_percent, and
@@ -74,17 +53,17 @@ func compactStation(statusValue wire.Value) (wire.Value, bool) {
 }
 
 // stationActive reports a station with a run, a queue, or pressure.
-func stationActive(station wire.Value) bool {
-	runs, _ := station.Get("runs")
-	queue, _ := station.Get("queue")
-	return runs.Len() > 0 || queue.Len() > 0 || stationPressure(station) != stationPressureOK
+func stationActive(snapshot wire.Value) bool {
+	runs, _ := snapshot.Get("runs")
+	queue, _ := snapshot.Get("queue")
+	return runs.Len() > 0 || queue.Len() > 0 || stationPressure(snapshot) != station.PressureOK
 }
 
 // stationPressure returns the station's pressure level, ok when absent.
-func stationPressure(station wire.Value) string {
-	pressure, found := station.Get("pressure")
+func stationPressure(snapshot wire.Value) string {
+	pressure, found := snapshot.Get("pressure")
 	if !found || pressure.StringOf() == "" {
-		return stationPressureOK
+		return station.PressureOK
 	}
 	return pressure.StringOf()
 }
@@ -116,12 +95,12 @@ func compactEntries(station wire.Value, key, secondsField string) wire.Value {
 // The pressure note comes again after the pressure returns to ok, the queue note after
 // the queue empties.
 func stationNote(statusValue wire.Value, caller listener) string {
-	station, found := statusValue.Get("station")
-	if !found || station.Kind != wire.Object {
+	snapshot, found := statusValue.Get("station")
+	if !found || snapshot.Kind != wire.Object {
 		return ""
 	}
-	pressure := stationPressure(station)
-	queued, _ := intField(station, "queued")
+	pressure := stationPressure(snapshot)
+	queued, _ := intField(snapshot, "queued")
 	enteredPressure := caller.state.enteredBand(caller.digest+stationPressureKey, pressureBand(pressure))
 	queueBand := int64(0)
 	if queued > 0 {
@@ -129,9 +108,9 @@ func stationNote(statusValue wire.Value, caller listener) string {
 	}
 	enteredQueue := caller.state.enteredBand(caller.digest+stationQueueKey, queueBand)
 	if enteredPressure {
-		return pressureNote(station, queued)
+		return pressureNote(snapshot, queued)
 	}
-	if enteredQueue && pressure == stationPressureOK {
+	if enteredQueue && pressure == station.PressureOK {
 		return fmt.Sprintf(stationQueueNote, waitingRuns(queued, "heavy run waits", "heavy runs wait"))
 	}
 	return ""
@@ -140,9 +119,9 @@ func stationNote(statusValue wire.Value, caller listener) string {
 // pressureBand returns the band of a pressure level: 0 for ok or an unknown level.
 func pressureBand(pressure string) int64 {
 	switch pressure {
-	case stationPressureHigh:
+	case station.PressureHigh:
 		return stationBandHigh
-	case stationPressureCritical:
+	case station.PressureCritical:
 		return stationBandCritical
 	}
 	return 0
@@ -150,15 +129,15 @@ func pressureBand(pressure string) int64 {
 
 // pressureNote names the resources under pressure with their numbers and the waiting
 // runs.
-func pressureNote(station wire.Value, queued int64) string {
-	reasons, _ := station.Get("pressure_reasons")
+func pressureNote(snapshot wire.Value, queued int64) string {
+	reasons, _ := snapshot.Get("pressure_reasons")
 	cpu, memory := false, false
 	for _, reason := range reasons.Items {
-		cpu = cpu || reason.StringOf() == stationReasonCPU
-		memory = memory || reason.StringOf() == stationReasonMemory
+		cpu = cpu || reason.StringOf() == station.ReasonCPU
+		memory = memory || reason.StringOf() == station.ReasonMemory
 	}
-	cpuValue, _ := station.Get("cpu")
-	memoryValue, _ := station.Get("memory")
+	cpuValue, _ := snapshot.Get("cpu")
+	memoryValue, _ := snapshot.Get("memory")
 	loadPercent, _ := intField(cpuValue, "load_percent")
 	freePercent, _ := intField(memoryValue, "available_percent")
 	waiting := ""
@@ -170,8 +149,10 @@ func pressureNote(station wire.Value, queued int64) string {
 		return fmt.Sprintf(stationBothNote, loadPercent, freePercent, waiting)
 	case cpu:
 		return fmt.Sprintf(stationCPUNote, loadPercent, waiting)
-	default:
+	case memory:
 		return fmt.Sprintf(stationMemoryNote, freePercent, waiting)
+	default:
+		return ""
 	}
 }
 

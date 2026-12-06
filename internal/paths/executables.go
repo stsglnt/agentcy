@@ -70,6 +70,16 @@ func ShellQuotedExecutable(executable string) (string, bool) {
 	return executable, true
 }
 
+// RunCommand returns the wrapper prefix for heavy commands: executable quoted for a shell
+// followed by " run --", or "" when ShellQuotedExecutable refuses executable.
+func RunCommand(executable string) string {
+	quoted, ok := ShellQuotedExecutable(executable)
+	if !ok {
+		return ""
+	}
+	return quoted + " run --"
+}
+
 // IsExecutableFile reports whether path, after following symbolic links, is a regular
 // file that the current user may execute.
 func IsExecutableFile(path string) bool {

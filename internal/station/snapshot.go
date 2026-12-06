@@ -22,27 +22,90 @@ const (
 	PressureCritical = "critical"
 )
 
+// CPU is the cpu object of a station snapshot. UsedPercent is set on Linux only, once the
+// core has a previous reading.
+type CPU struct {
+	Load1       float64 `json:"load1"`
+	Load5       float64 `json:"load5"`
+	LoadPercent int64   `json:"load_percent"`
+	UsedPercent *int64  `json:"used_percent,omitempty"`
+}
+
+// Memory is the memory object of a station snapshot, in MB. A TotalMB of 0 means not
+// available.
+type Memory struct {
+	TotalMB          int64 `json:"total_mb"`
+	AvailableMB      int64 `json:"available_mb"`
+	AvailablePercent int64 `json:"available_percent"`
+	SwapUsedMB       int64 `json:"swap_used_mb"`
+	SwapTotalMB      int64 `json:"swap_total_mb"`
+}
+
+// RunEntry is one heavy command that holds a grant of cores.
+type RunEntry struct {
+	Label      string `json:"label"`
+	Folder     string `json:"folder"`
+	Cores      int    `json:"cores"`
+	AgeSeconds int64  `json:"age_seconds"`
+}
+
+// QueueEntry is one heavy command that waits for cores or memory, in queue order.
+type QueueEntry struct {
+	Label          string `json:"label"`
+	Folder         string `json:"folder"`
+	Cores          int    `json:"cores"`
+	WaitingSeconds int64  `json:"waiting_seconds"`
+	Reason         string `json:"reason"`
+}
+
+// Snapshot is the wire shape of the `station` object in conversation status and
+// operator_station.
+type Snapshot struct {
+	Cores           int          `json:"cores"`
+	Budget          int          `json:"budget"`
+	Granted         int          `json:"granted"`
+	Queued          int          `json:"queued"`
+	Pressure        string       `json:"pressure"`
+	PressureReasons []string     `json:"pressure_reasons"`
+	CPU             CPU          `json:"cpu"`
+	Memory          Memory       `json:"memory"`
+	Runs            []RunEntry   `json:"runs"`
+	Queue           []QueueEntry `json:"queue"`
+}
+
+// View is the wire shape of the operator_station result: Snapshot with the busiest
+// processes appended.
+type View struct {
+	Snapshot
+	Processes []Process `json:"processes"`
+}
+
 // Snapshot returns the ordered `station` object: cores, budget, granted, queued,
 // pressure, pressure_reasons, cpu, memory, runs and queue. On Linux cpu also carries
 // used_percent once a previous reading exists.
 func (manager *Manager) Snapshot(now time.Time) wire.Value {
-	manager.mutex.Lock()
-	defer manager.mutex.Unlock()
 	limits := manager.limits()
 	sample := manager.sampler.Sample(now)
 	level, reasons := pressure(sample, limits)
 
+	manager.mutex.Lock()
+	granted := manager.grantedLocked()
+	queued := len(manager.waiting)
+	runs := manager.runsValueLocked(now)
+	queue := manager.queueValueLocked(now)
+	manager.mutex.Unlock()
+
 	value := wire.NewObject()
 	value.Set("cores", wire.IntValue(int64(limits.cores)))
 	value.Set("budget", wire.IntValue(int64(limits.budget)))
-	value.Set("granted", wire.IntValue(int64(manager.grantedLocked())))
-	value.Set("queued", wire.IntValue(int64(len(manager.waiting))))
+	value.Set("granted", wire.IntValue(int64(granted)))
+	value.Set("queued", wire.IntValue(int64(queued)))
 	value.Set("pressure", wire.TextValue(level))
 	value.Set("pressure_reasons", wire.TextList(reasons))
 	value.Set("cpu", cpuValue(sample, limits))
 	value.Set("memory", memoryValue(sample))
-	value.Set("runs", manager.runsValueLocked(now))
-	value.Set("queue", manager.queueValueLocked(now))
+	value.Set("runs", runs)
+	value.Set("queue", queue)
 	return value
 }
 
@@ -53,10 +116,10 @@ func pressure(sample Sample, limits limits) (string, []string) {
 	memoryLevel := memoryPressure(sample, limits)
 	reasons := []string{}
 	if cpuLevel != PressureOK {
-		reasons = append(reasons, "cpu")
+		reasons = append(reasons, ReasonCPU)
 	}
 	if memoryLevel != PressureOK {
-		reasons = append(reasons, "memory")
+		reasons = append(reasons, ReasonMemory)
 	}
 	if cpuLevel == PressureCritical || memoryLevel == PressureCritical {
 		return PressureCritical, reasons

@@ -12,69 +12,12 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/witseko/agentcy/internal/station"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
 // stationUsage is the usage line of `agentcy station`.
 const stationUsage = "usage: agentcy station"
-
-// stationCPU is the cpu object of operator_station.
-type stationCPU struct {
-	Load1       float64 `json:"load1"`
-	Load5       float64 `json:"load5"`
-	LoadPercent int64   `json:"load_percent"`
-	// UsedPercent is only present on Linux, after a first reading.
-	UsedPercent *int64 `json:"used_percent"`
-}
-
-// stationMemory is the memory object of operator_station. A total of 0 means unknown.
-type stationMemory struct {
-	TotalMB          int64 `json:"total_mb"`
-	AvailableMB      int64 `json:"available_mb"`
-	AvailablePercent int64 `json:"available_percent"`
-	SwapUsedMB       int64 `json:"swap_used_mb"`
-	SwapTotalMB      int64 `json:"swap_total_mb"`
-}
-
-// stationRunEntry is one run that holds cores.
-type stationRunEntry struct {
-	Label      string `json:"label"`
-	Folder     string `json:"folder"`
-	Cores      int64  `json:"cores"`
-	AgeSeconds int64  `json:"age_seconds"`
-}
-
-// stationQueueEntry is one run that waits for cores.
-type stationQueueEntry struct {
-	Label          string `json:"label"`
-	Folder         string `json:"folder"`
-	Cores          int64  `json:"cores"`
-	WaitingSeconds int64  `json:"waiting_seconds"`
-	Reason         string `json:"reason"`
-}
-
-// stationProcess is one row of the process table.
-type stationProcess struct {
-	PID        int64   `json:"pid"`
-	CPUPercent float64 `json:"cpu_percent"`
-	MemoryMB   int64   `json:"memory_mb"`
-	Command    string  `json:"command"`
-}
-
-// stationSnapshot is the operator_station result.
-type stationSnapshot struct {
-	Cores           int64               `json:"cores"`
-	Budget          int64               `json:"budget"`
-	Granted         int64               `json:"granted"`
-	Queued          int64               `json:"queued"`
-	Pressure        string              `json:"pressure"`
-	PressureReasons []string            `json:"pressure_reasons"`
-	CPU             stationCPU          `json:"cpu"`
-	Memory          stationMemory       `json:"memory"`
-	Runs            []stationRunEntry   `json:"runs"`
-	Queue           []stationQueueEntry `json:"queue"`
-	Processes       []stationProcess    `json:"processes"`
-}
 
 // runStation prints the station load of the core, starting the core when it is not
 // running.
@@ -107,24 +50,24 @@ func runStation(arguments []string) int {
 // line, a RAM line, and tables of the runs, the queue, and the processes. home, when
 // set, is shown as "~" at the start of a folder.
 func printStation(ctx context.Context, client operatorCaller, home string, output io.Writer) error {
-	var snapshot stationSnapshot
-	if err := client.Call(ctx, "operator_station", struct{}{}, &snapshot); err != nil {
+	var view station.View
+	if err := client.Call(ctx, "operator_station", struct{}{}, &view); err != nil {
 		return err
 	}
-	fmt.Fprintln(output, stationSummary(snapshot))
-	fmt.Fprintln(output, stationCPULine(snapshot))
-	fmt.Fprintln(output, stationMemoryLine(snapshot.Memory))
-	if err := printStationRuns(output, snapshot.Runs, home); err != nil {
+	fmt.Fprintln(output, stationSummary(view.Snapshot))
+	fmt.Fprintln(output, stationCPULine(view.Snapshot))
+	fmt.Fprintln(output, stationMemoryLine(view.Memory))
+	if err := printStationRuns(output, view.Runs, home); err != nil {
 		return err
 	}
-	if err := printStationQueue(output, snapshot.Queue, home); err != nil {
+	if err := printStationQueue(output, view.Queue, home); err != nil {
 		return err
 	}
-	return printStationProcesses(output, snapshot.Processes)
+	return printStationProcesses(output, view.Processes)
 }
 
 // stationSummary is the first line: the cores in use, the queue, and the pressure.
-func stationSummary(snapshot stationSnapshot) string {
+func stationSummary(snapshot station.Snapshot) string {
 	pressure := cleanCell(snapshot.Pressure)
 	if len(snapshot.PressureReasons) > 0 {
 		reasons := make([]string, len(snapshot.PressureReasons))
@@ -138,7 +81,7 @@ func stationSummary(snapshot stationSnapshot) string {
 }
 
 // stationCPULine shows the load averages and, on Linux, the CPU use.
-func stationCPULine(snapshot stationSnapshot) string {
+func stationCPULine(snapshot station.Snapshot) string {
 	line := fmt.Sprintf("CPU      load %s (1 min), %s (5 min), %d%% of %d cores",
 		formatDecimal(snapshot.CPU.Load1), formatDecimal(snapshot.CPU.Load5), snapshot.CPU.LoadPercent, snapshot.Cores)
 	if snapshot.CPU.UsedPercent != nil {
@@ -148,7 +91,7 @@ func stationCPULine(snapshot stationSnapshot) string {
 }
 
 // stationMemoryLine shows the free RAM and the swap in use.
-func stationMemoryLine(memory stationMemory) string {
+func stationMemoryLine(memory station.Memory) string {
 	if memory.TotalMB <= 0 {
 		return "RAM      not available"
 	}
@@ -161,7 +104,7 @@ func stationMemoryLine(memory stationMemory) string {
 }
 
 // printStationRuns prints the runs that hold cores, oldest first.
-func printStationRuns(output io.Writer, runs []stationRunEntry, home string) error {
+func printStationRuns(output io.Writer, runs []station.RunEntry, home string) error {
 	if len(runs) == 0 {
 		_, err := fmt.Fprintln(output, "\nNo runs hold cores.")
 		return err
@@ -176,7 +119,7 @@ func printStationRuns(output io.Writer, runs []stationRunEntry, home string) err
 }
 
 // printStationQueue prints the runs that wait, in queue order.
-func printStationQueue(output io.Writer, queue []stationQueueEntry, home string) error {
+func printStationQueue(output io.Writer, queue []station.QueueEntry, home string) error {
 	if len(queue) == 0 {
 		_, err := fmt.Fprintln(output, "\nNo runs wait.")
 		return err
@@ -192,7 +135,7 @@ func printStationQueue(output io.Writer, queue []stationQueueEntry, home string)
 }
 
 // printStationProcesses prints the busiest processes in the core's order.
-func printStationProcesses(output io.Writer, processes []stationProcess) error {
+func printStationProcesses(output io.Writer, processes []station.Process) error {
 	if len(processes) == 0 {
 		_, err := fmt.Fprintln(output, "\nNo process list.")
 		return err

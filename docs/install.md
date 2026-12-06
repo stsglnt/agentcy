@@ -293,7 +293,7 @@ To remove the hook, delete the entry whose `command` ends in `agentcy claude-hoo
 
 `make register-cursor` (see [Cursor](#cursor)) also adds a `beforeShellExecution` hook to `~/.cursor/hooks.json`. It runs `agentcy cursor-hook shell`. To remove it, delete that entry from the file.
 
-The field names of this hook are not verified against the Cursor hook documentation as of 2026-12-06. The hook reads the command from `command` in its input. It answers `{"permission":"deny","user_message":...,"agent_message":...}` for a heavy command. For every other command, and on every error, it writes the same answer as the existing `beforeMCPExecution` hook writes for a call it lets through: `{"permission":"allow"}`. This follows the existing `register-cursor` format. If Cursor uses other names, the hook has no effect. It is not verified how Cursor handles this `allow` for a shell command, for example whether it skips the approval that Cursor asks for before a shell command.
+The hook reads the command from `command` in its input. It answers `{"permission":"deny","user_message":...,"agent_message":...}` for a heavy command. For every other command, and on every error, it writes the documented default passthrough `{"permission":"allow"}`, matching the existing `beforeMCPExecution` hook.
 
 ### Codex
 

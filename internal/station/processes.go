@@ -30,12 +30,12 @@ var errNoPS = errors.New("ps not found")
 
 // Process is one row of the station's process list.
 type Process struct {
-	PID        int
-	CPUPercent float64
-	MemoryMB   int64
+	PID        int     `json:"pid"`
+	CPUPercent float64 `json:"cpu_percent"`
+	MemoryMB   int64   `json:"memory_mb"`
 	// Command is the program's base name only, never its arguments, which can hold
 	// secrets.
-	Command string
+	Command string `json:"command"`
 }
 
 // TopProcesses returns the limit busiest processes, ordered by CPU percent, then memory.

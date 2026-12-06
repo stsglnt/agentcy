@@ -3,6 +3,8 @@ package shim
 import (
 	"strings"
 	"testing"
+
+	"github.com/witseko/agentcy/internal/paths"
 )
 
 // stationStatus returns an open status for the caller Me with role and the given
@@ -147,8 +149,8 @@ func TestRunCommandQuotesAPathForTheShell(t *testing.T) {
 		"/opt/agentcy$HOME/bin/agentcy": "'/opt/agentcy$HOME/bin/agentcy' run --",
 	}
 	for executable, want := range cases {
-		if got := runCommandFor(executable); got != want {
-			t.Errorf("runCommandFor(%q) = %q, want %q", executable, got, want)
+		if got := paths.RunCommand(executable); got != want {
+			t.Errorf("paths.RunCommand(%q) = %q, want %q", executable, got, want)
 		}
 	}
 }

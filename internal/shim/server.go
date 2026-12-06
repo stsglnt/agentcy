@@ -21,6 +21,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/witseko/agentcy/internal/paths"
 	"github.com/witseko/agentcy/internal/wire"
 	"github.com/witseko/agentcy/protocol"
 )
@@ -143,7 +144,7 @@ func NewServer(config Config) (*mcp.Server, error) {
 	}
 	shim.closedFromAllStores = !config.OverHTTP
 	if !config.OverHTTP {
-		shim.runCommand = runCommandFor(config.Executable)
+		shim.runCommand = paths.RunCommand(config.Executable)
 	}
 	shim.tools = shim.memberTools()
 	icon := mcp.Icon{Source: "data:image/png;base64," + base64.StdEncoding.EncodeToString(serverIcon), MIMEType: "image/png", Sizes: []string{"64x64"}}

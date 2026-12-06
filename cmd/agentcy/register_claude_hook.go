@@ -18,20 +18,23 @@ import (
 	"github.com/witseko/agentcy/internal/wire"
 )
 
-// registerClaudeHookUsage is the usage line of `agentcy register-claude-hook`.
-const registerClaudeHookUsage = "usage: agentcy register-claude-hook"
+// Usage lines of the PreToolUse hook registration subcommands.
+const (
+	registerClaudeHookUsage = "usage: agentcy register-claude-hook"
+	registerCodexHookUsage  = "usage: agentcy register-codex-hook"
+)
 
-// claudeConfigVariable names the Claude Code configuration directory when it is set.
-const claudeConfigVariable = "CLAUDE_CONFIG_DIR"
+// Configuration locations and subcommands for Claude Code and Codex hooks.
+const (
+	claudeConfigVariable = "CLAUDE_CONFIG_DIR"
+	claudeSettingsFile   = "settings.json"
+	claudeSettingsLabel  = "Claude Code settings"
+	claudeHookArgument   = "claude-hook"
 
-// claudeSettingsFile is the user settings file inside the configuration directory.
-const claudeSettingsFile = "settings.json"
-
-// claudeSettingsLabel names the settings file in errors.
-const claudeSettingsLabel = "Claude Code settings"
-
-// claudeHookArgument is the subcommand the hook entry runs.
-const claudeHookArgument = "claude-hook"
+	codexHomeVariable = "CODEX_HOME"
+	codexHooksFile    = "hooks.json"
+	codexHookArgument = "codex-hook"
+)
 
 // hookTimeoutSeconds is the timeout of the registered hooks, in seconds, which the host
 // applies to each hook run.
@@ -40,6 +43,10 @@ const hookTimeoutSeconds = 10
 // preToolUseHookTarget describes where a register command puts its PreToolUse hook entry
 // and what the entry holds.
 type preToolUseHookTarget struct {
+	// command names the register subcommand in errors, such as "register-claude-hook".
+	command string
+	// usage is the usage line of the register subcommand.
+	usage string
 	// host names the host in errors, such as "Claude Code".
 	host string
 	// label names the hook file in errors.
@@ -54,31 +61,56 @@ type preToolUseHookTarget struct {
 	argument string
 	// statusMessage is the text the host shows while the hook runs; "" leaves it out.
 	statusMessage string
+	// trustNote is the trailing sentence explaining how the host enables the hook.
+	trustNote string
 }
 
 // claudeHookTarget returns the Claude Code target of `register-claude-hook`.
 func claudeHookTarget() preToolUseHookTarget {
 	return preToolUseHookTarget{
+		command: "register-claude-hook", usage: registerClaudeHookUsage,
 		host: "Claude Code", label: claudeSettingsLabel, directoryVariable: claudeConfigVariable,
 		defaultDirectory: ".claude", file: claudeSettingsFile, argument: claudeHookArgument,
+		trustNote: "Hooks run only in folders where you accepted the workspace trust dialog.",
+	}
+}
+
+// codexHookTarget returns the Codex target of `register-codex-hook`.
+func codexHookTarget() preToolUseHookTarget {
+	return preToolUseHookTarget{
+		command: "register-codex-hook", usage: registerCodexHookUsage,
+		host: "Codex", label: "Codex hooks file", directoryVariable: codexHomeVariable,
+		defaultDirectory: ".codex", file: codexHooksFile, argument: codexHookArgument,
+		statusMessage: "Checking for heavy commands",
+		trustNote:     "Codex skips the hook until you review and trust it with /hooks.",
 	}
 }
 
 // runRegisterClaudeHook is `agentcy register-claude-hook`.
 func runRegisterClaudeHook(arguments []string) int {
+	return runRegisterPreToolUseHook(claudeHookTarget(), arguments)
+}
+
+// runRegisterCodexHook is `agentcy register-codex-hook`.
+func runRegisterCodexHook(arguments []string) int {
+	return runRegisterPreToolUseHook(codexHookTarget(), arguments)
+}
+
+// runRegisterPreToolUseHook runs a PreToolUse hook registration subcommand for target.
+func runRegisterPreToolUseHook(target preToolUseHookTarget, arguments []string) int {
 	if len(arguments) == 1 && (arguments[0] == "-h" || arguments[0] == "--help") {
-		fmt.Println(registerClaudeHookUsage)
+		fmt.Println(target.usage)
 		return 0
 	}
 	if len(arguments) > 0 {
-		fmt.Fprintf(os.Stderr, "%s\nagentcy register-claude-hook: error: unrecognized arguments: %s\n", registerClaudeHookUsage, strings.Join(arguments, " "))
+		fmt.Fprintf(os.Stderr, "%s\nagentcy %s: error: unrecognized arguments: %s\n", target.usage, target.command, strings.Join(arguments, " "))
 		return exitUsage
 	}
 	executable := ownExecutable()
 	if executable == "" {
 		return fail(errors.New("Cannot find the path of this agentcy"))
 	}
-	message, err := registerClaudeHook(os.Getenv, executable)
+	message, err := registerPreToolUseMessage(target, os.Getenv, executable)
 	if err != nil {
 		return fail(err)
 	}
@@ -91,14 +123,26 @@ func runRegisterClaudeHook(arguments []string) int {
 // registerClaudeHook puts the hook entry for executable into the Claude Code user settings
 // and returns the line to print. lookupEnv reads the environment.
 func registerClaudeHook(lookupEnv func(string) string, executable string) (string, error) {
-	shown, changed, err := registerPreToolUseHook(claudeHookTarget(), lookupEnv, executable)
+	return registerPreToolUseMessage(claudeHookTarget(), lookupEnv, executable)
+}
+
+// registerCodexHook puts the hook entry for executable into the Codex user hook file and
+// returns the line to print. lookupEnv reads the environment.
+func registerCodexHook(lookupEnv func(string) string, executable string) (string, error) {
+	return registerPreToolUseMessage(codexHookTarget(), lookupEnv, executable)
+}
+
+// registerPreToolUseMessage puts the hook entry of target into its file and returns the
+// user-facing summary line.
+func registerPreToolUseMessage(target preToolUseHookTarget, lookupEnv func(string) string, executable string) (string, error) {
+	shown, changed, err := registerPreToolUseHook(target, lookupEnv, executable)
 	if err != nil {
 		return "", err
 	}
 	if !changed {
-		return fmt.Sprintf("The agentcy hook is already in %s. Hooks run only in folders where you accepted the workspace trust dialog.", shown), nil
+		return fmt.Sprintf("The agentcy hook is already in %s. %s", shown, target.trustNote), nil
 	}
-	return fmt.Sprintf("Added the agentcy hook to %s. Hooks run only in folders where you accepted the workspace trust dialog.", shown), nil
+	return fmt.Sprintf("Added the agentcy hook to %s. %s", shown, target.trustNote), nil
 }
 
 // registerPreToolUseHook puts the hook entry for executable into the hook file of target.
