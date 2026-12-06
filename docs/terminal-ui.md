@@ -50,9 +50,22 @@ The top bar shows the TUI version (`tui vX.Y.Z`) and project folder on the left,
 
 1. Press `n`.
 2. Write the brief. To paste text, press `ctrl+v` in the brief, or right-click the form and choose **Paste into brief**. The UI reads the clipboard with `pbpaste` on macOS and `wl-paste`, `xclip` or `xsel` on Linux. Without one of these tools, or over SSH, it asks the terminal for the clipboard (OSC 52). If the terminal does not answer, install `xclip` or `wl-clipboard`, or paste with the terminal's own shortcut, such as `ctrl+shift+v`.
-3. Name the lead and the workers. For each worker, pick how it joins: a pasted prompt or a configured plugin.
+3. Name the lead and the workers. For each worker, pick how it joins: a pasted prompt or a configured plugin. The form opens with your default [saved team](install.md#saved-teams), if you have one. The team heading shows its name.
 4. Press `ctrl+s`. The UI creates the chat, launches the plugin workers, and opens a window with the join prompts.
 5. Press `c` to copy a prompt (macOS) and paste it into its chat. The lead is always an interactive chat, such as Claude Desktop.
+
+To start from another saved team, or to save the rows of the form as a team, press `ctrl+t` in the form. The Teams window lists the saved teams. A team stores the lead name and, for each worker, a name and a plugin or a pasted prompt. It does not store the brief, the open invite, or the isolated toggle. Applying a team keeps the brief you wrote. The window has these keys:
+
+| Key | Action |
+| --- | --- |
+| `↑` `↓` | Choose a team |
+| `⏎` | Apply the chosen team to the form and close the window |
+| `s` | Save the rows of the form as a team. Type a name and press `⏎`. The name of the applied team is already filled in, so `⏎` replaces that team. The first saved team becomes the default |
+| `d` | Make the chosen team the default, or clear the default when it already is |
+| `x` | Delete the chosen team, after you confirm |
+| `esc` | Close the window |
+
+If a team names a plugin that is not configured, the worker joins by a pasted prompt and the UI shows a notice. The teams live in `teams.json`, which stores no join codes or credentials. See [Saved teams](install.md#saved-teams).
 
 The chat stores the project folder of the UI. Launched workers start in that folder. The UI shows the folder in the chat header. Worktrees of one repository share their chats.
 

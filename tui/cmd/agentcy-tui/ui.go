@@ -186,6 +186,10 @@ type model struct {
 	inviteWindow inviteState
 	contextMenu  contextMenuState
 	rename       renameState
+	// teams reads and writes the saved teams file; teamsWindow is the window over the new
+	// chat form that applies, saves and deletes them.
+	teams       teamStore
+	teamsWindow teamsState
 	// cores is the window that lists and stops the running agentcy cores.
 	cores coresState
 	// concepts is the window that lists the curated concepts of the open chat for review.
@@ -388,6 +392,9 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.rename.open {
 		return m.renameKey(msg)
 	}
+	if m.teamsWindow.open {
+		return m.teamsKey(msg)
+	}
 	if msg.String() == workplacesKey && m.screen != screenWorkplaces && m.canOpenWorkplaces() {
 		return m.openWorkplaces()
 	}
@@ -419,6 +426,12 @@ func (m model) updateFocusedInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if m.rename.open {
 		m.rename.input, command = m.rename.input.Update(msg)
+		return m, command
+	}
+	if m.teamsWindow.open {
+		if m.teamsWindow.naming {
+			m.teamsWindow.name, command = m.teamsWindow.name.Update(msg)
+		}
 		return m, command
 	}
 	switch m.screen {
@@ -496,7 +509,8 @@ func (m model) onInfo(msg infoMsg) model {
 	return m.succeed()
 }
 
-// onPlugins stores the configured plugin names for the source pickers.
+// onPlugins stores the configured plugin names for the source pickers. On the new chat
+// form it points the saved team's rows at their plugins, which load after the form opens.
 func (m model) onPlugins(msg pluginsMsg) model {
 	if msg.err != nil {
 		return m.fail(msg.err)
@@ -504,6 +518,11 @@ func (m model) onPlugins(msg pluginsMsg) model {
 	m.plugins = nil
 	for _, plugin := range msg.plugins.Plugins {
 		m.plugins = append(m.plugins, plugin.Name)
+	}
+	if m.screen == screenNew && !m.form.submitting {
+		if missing := m.form.resolveSources(m.plugins); len(missing) > 0 {
+			m = m.inform(missingPluginNotice(missing))
+		}
 	}
 	return m.succeed()
 }
@@ -556,6 +575,9 @@ func (m *model) resizeInputs() {
 	if m.rename.open {
 		m.rename.input.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Title ")-1, 10))
 	}
+	if m.teamsWindow.naming {
+		m.teamsWindow.name.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Name ")-1, 10))
+	}
 }
 
 // columnWidths returns the widths of the chat list, the center and the team panel. A side
@@ -594,6 +616,9 @@ func (m model) View() tea.View {
 	}
 	if m.rename.open {
 		body = m.drawRename(body)
+	}
+	if m.teamsWindow.open {
+		body = m.drawTeams(body)
 	}
 	if m.concepts.open {
 		body = m.drawConcepts(body)
@@ -645,6 +670,8 @@ func (m model) currentHelp() []hint {
 		return m.conceptsHelp()
 	case m.rename.open:
 		return []hint{{"⏎", "rename"}, {"esc", "cancel"}}
+	case m.teamsWindow.open:
+		return m.teamsHelp()
 	}
 	switch m.screen {
 	case screenNew:
