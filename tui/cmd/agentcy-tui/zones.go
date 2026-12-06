@@ -43,6 +43,10 @@ func (m model) zones() []zone {
 		_, hintSpans := m.hintBar(m.conceptsHelp(), m.hintBarWidth())
 		return place(hintSpans, 1, m.height-1)
 	}
+	if m.teamsWindow.open {
+		_, hintSpans := m.hintBar(m.teamsHelp(), m.hintBarWidth())
+		return place(hintSpans, 1, m.height-1)
+	}
 	bodyHeight := max(m.height-2, 1)
 	help := m.mainHelp()
 	switch m.screen {
@@ -295,6 +299,10 @@ func (m model) clickZone(id string) (tea.Model, tea.Cmd) {
 		return m.openSearch()
 	case "cores":
 		return m.openCores()
+	case "workplaces":
+		if m.screen != screenWorkplaces && m.canOpenWorkplaces() {
+			return m.openWorkplaces()
+		}
 	case "view":
 		return m.showArchive(argument == "archived")
 	case "tab":

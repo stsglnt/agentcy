@@ -667,9 +667,9 @@ func (m model) chatKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch msg.String() {
 	case "tab":
-		return m.setChatFocus(m.chat.focus + 1)
+		return m.cycleChatFocus(1)
 	case "shift+tab":
-		return m.setChatFocus(m.chat.focus + 2)
+		return m.cycleChatFocus(-1)
 	case "ctrl+x":
 		return m.startClosing()
 	case "ctrl+p":
@@ -713,12 +713,41 @@ func (m model) setChatFocus(focus chatFocus) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// cycleChatFocus moves focus step parts along the input, team, list cycle and skips a
+// panel that the terminal is too narrow to show, so keys never go to a hidden part.
+func (m model) cycleChatFocus(step int) (tea.Model, tea.Cmd) {
+	focus := m.chat.focus
+	for range 3 {
+		focus = (focus + chatFocus(step) + 3) % 3
+		if m.chatFocusShown(focus) {
+			break
+		}
+	}
+	return m.setChatFocus(focus)
+}
+
+// chatFocusShown reports whether the part of the conversation screen is on screen. The
+// message line always is; the chat list and team panel drop out on narrow terminals.
+func (m model) chatFocusShown(focus chatFocus) bool {
+	list, _, team := m.columnWidths()
+	switch focus {
+	case focusList:
+		return list > 0
+	case focusTeam:
+		return team > 0
+	}
+	return true
+}
+
 // inputKey handles a key while the message line has focus.
 func (m model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "enter":
 		return m.submitInput()
 	case "esc":
+		if !m.chatFocusShown(focusList) {
+			return m, nil
+		}
 		return m.setChatFocus(focusList)
 	case "up", "down":
 		return m.scrollTranscript(msg.String())
@@ -1629,8 +1658,12 @@ func (m model) mainHelp() []hint {
 	if len(m.mentionCandidates()) > 0 {
 		return []hint{{"tab", "complete name"}, {"↑↓", "choose name"}, {"esc", "hide names"}, mouse}
 	}
-	return []hint{{"⏎", "send"}, {"ctrl+t", "tasks"}, {"tab", "team"}, {"↑↓", "scroll"}, {"ctrl+p", "join prompts"},
-		{"ctrl+g", "concepts"}, {"ctrl+x", "close chat"}, mouse}
+	hints := []hint{{"⏎", "send"}}
+	if m.chatFocusShown(focusList) {
+		hints = append(hints, hint{"esc", "chat list"})
+	}
+	return append(hints, hint{workplacesKey, "workplaces"}, hint{"ctrl+t", "tasks"}, hint{"tab", "team"},
+		hint{"ctrl+p", "join prompts"}, hint{"ctrl+x", "close chat"}, hint{"ctrl+g", "concepts"}, hint{"↑↓", "scroll"}, mouse)
 }
 
 // archivedHint names what the a key does to the ARCHIVED section of the team panel.

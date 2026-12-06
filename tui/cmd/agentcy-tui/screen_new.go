@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textarea"
@@ -45,6 +46,9 @@ const leadFields = 4
 type workerRow struct {
 	name   textinput.Model
 	source int
+	// wantPlugin is the plugin a saved team asked for, kept until the plugin list arrives
+	// and cleared when the user changes the source.
+	wantPlugin string
 }
 
 // formState holds the new chat form.
@@ -56,6 +60,8 @@ type formState struct {
 	workers    []workerRow
 	focus      int
 	submitting bool
+	// team is the name of the applied saved team, or "" for none.
+	team string
 }
 
 // slotLaunch names a slot to fill from a plugin after the conversation exists.
@@ -103,7 +109,57 @@ func (m model) openForm() (tea.Model, tea.Cmd) {
 	m.form = newForm(m.width, m.height)
 	m.screen = screenNew
 	m.status = ""
+	m = m.applyDefaultTeam()
 	return m, tea.Batch(m.form.setFocus(0), m.loadPlugins())
+}
+
+// applyDefaultTeam fills the form with the default saved team, if there is one. A file
+// that does not load keeps the built-in roster. The plugin notice waits for the plugin
+// list that openForm reloads.
+func (m model) applyDefaultTeam() model {
+	book, err := m.teams.load()
+	m.teamsWindow = teamsState{book: book}
+	if err != nil {
+		return m.showError("Saved teams not loaded: " + err.Error())
+	}
+	if book.Default != "" {
+		m.form.applyTeam(book.Default, book.Teams[book.Default], m.plugins, m.width, m.height)
+	}
+	return m
+}
+
+// applyTeam replaces the lead and the worker rows with a saved team. The brief and both
+// toggles stay as they are. It returns the workers whose plugin is not configured.
+func (f *formState) applyTeam(name string, team savedTeam, plugins []string, width int, height int) []string {
+	f.team = name
+	f.leadName = newNameInput(team.Lead)
+	f.workers = make([]workerRow, 0, len(team.Workers))
+	for _, worker := range team.Workers {
+		f.workers = append(f.workers, workerRow{name: newNameInput(worker.Name), wantPlugin: worker.Plugin})
+	}
+	missing := f.resolveSources(plugins)
+	f.resize(width, height)
+	return missing
+}
+
+// resolveSources points each row that waits for a plugin at that plugin's source index.
+// A row whose plugin is not configured joins by pasted prompt. It returns those workers as
+// "name (plugin)".
+func (f *formState) resolveSources(plugins []string) []string {
+	var missing []string
+	for row := range f.workers {
+		want := f.workers[row].wantPlugin
+		if want == "" {
+			continue
+		}
+		index := slices.Index(plugins, want)
+		// Index -1 gives source 0, the pasted prompt.
+		f.workers[row].source = index + 1
+		if index < 0 {
+			missing = append(missing, strings.TrimSpace(f.workers[row].name.Value())+" ("+want+")")
+		}
+	}
+	return missing
 }
 
 // resize fits the brief to the terminal.
@@ -197,6 +253,8 @@ func (m model) formKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.pasteIntoBrief()
 	case key == "ctrl+n":
 		return m.addWorker()
+	case key == "ctrl+t":
+		return m.openTeams()
 	case key == "ctrl+d" && row >= 0:
 		return m.removeWorker(row)
 	case key == "enter" && kind == fieldCreate:
@@ -273,6 +331,7 @@ func (f *formState) changeSource(row int, key string, pluginCount int) {
 		step = -1
 	}
 	choices := pluginCount + 1
+	f.workers[row].wantPlugin = ""
 	f.workers[row].source = (f.workers[row].source + step + choices) % choices
 }
 
@@ -512,7 +571,7 @@ func formWidth(width int) int {
 // formHelp returns the key hints for the bottom bar of the new chat form.
 func (m model) formHelp() []hint {
 	return []hint{{"↑↓", "move"}, {"tab", "next field"}, {"⏎", "new line in brief"}, {"← →", "how a worker joins"},
-		{"ctrl+n", "add worker"}, {"ctrl+s", "create"}, {"esc", "cancel"}}
+		{"ctrl+n", "add worker"}, {"ctrl+t", "teams"}, {"ctrl+s", "create"}, {"esc", "cancel"}}
 }
 
 // Form line targets that are not a focusable field.
@@ -557,7 +616,7 @@ func (m model) formLayout() ([]string, []int, int) {
 		}
 	}
 
-	lines = append(lines, headStyle.Render("TEAM"),
+	lines = append(lines, m.teamHeading(),
 		dimStyle.Render(fmt.Sprintf("  %-*s  %-8s  %s", nameFieldWidth, "NAME", "ROLE", "JOINS VIA")))
 	fieldOf = append(fieldOf, formLineNone, formLineNone)
 	if f.focus == int(fieldLeadName) {
@@ -606,6 +665,20 @@ func (m model) formLayout() ([]string, []int, int) {
 		lines[index] = margin + line
 	}
 	return lines, fieldOf, focusLine
+}
+
+// teamHeading draws the TEAM heading with the applied team's name, marked when it is the
+// default. The name comes from a hand-editable file, so it is cleaned.
+func (m model) teamHeading() string {
+	heading := headStyle.Render("TEAM")
+	if m.form.team == "" {
+		return heading
+	}
+	heading += "  " + textStyle.Render(cleanLine(m.form.team))
+	if book := m.teamsWindow.book; book != nil && book.Default == m.form.team {
+		heading += dimStyle.Render(" (default)")
+	}
+	return heading
 }
 
 // formButtons draws the Create and Cancel buttons.

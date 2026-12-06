@@ -50,9 +50,22 @@ The top bar shows the TUI version (`tui vX.Y.Z`) and project folder on the left,
 
 1. Press `n`.
 2. Write the brief. To paste text, press `ctrl+v` in the brief, or right-click the form and choose **Paste into brief**. The UI reads the clipboard with `pbpaste` on macOS and `wl-paste`, `xclip` or `xsel` on Linux. Without one of these tools, or over SSH, it asks the terminal for the clipboard (OSC 52). If the terminal does not answer, install `xclip` or `wl-clipboard`, or paste with the terminal's own shortcut, such as `ctrl+shift+v`.
-3. Name the lead and the workers. For each worker, pick how it joins: a pasted prompt or a configured plugin.
+3. Name the lead and the workers. For each worker, pick how it joins: a pasted prompt or a configured plugin. The form opens with your default [saved team](install.md#saved-teams), if you have one. The team heading shows its name.
 4. Press `ctrl+s`. The UI creates the chat, launches the plugin workers, and opens a window with the join prompts.
 5. Press `c` to copy a prompt (macOS) and paste it into its chat. The lead is always an interactive chat, such as Claude Desktop.
+
+To start from another saved team, or to save the rows of the form as a team, press `ctrl+t` in the form. The Teams window lists the saved teams. A team stores the lead name and, for each worker, a name and a plugin or a pasted prompt. It does not store the brief, the open invite, or the isolated toggle. Applying a team keeps the brief you wrote. The window has these keys:
+
+| Key | Action |
+| --- | --- |
+| `↑` `↓` | Choose a team |
+| `⏎` | Apply the chosen team to the form and close the window |
+| `s` | Save the rows of the form as a team. Type a name and press `⏎`. The name of the applied team is already filled in, so `⏎` replaces that team. The first saved team becomes the default |
+| `d` | Make the chosen team the default, or clear the default when it already is |
+| `x` | Delete the chosen team, after you confirm |
+| `esc` | Close the window |
+
+If a team names a plugin that is not configured, the worker joins by a pasted prompt and the UI shows a notice. The teams live in `teams.json`, which stores no join codes or credentials. See [Saved teams](install.md#saved-teams).
 
 The chat stores the project folder of the UI. Launched workers start in that folder. The UI shows the folder in the chat header. Worktrees of one repository share their chats.
 
@@ -94,11 +107,11 @@ A chat's title is the first line of its brief. To give it another title, select 
 
 ## Switch workplaces
 
-A workplace is one store of the core: the chats of one project folder. Press `w` in the chat list to show the workplace list in the center. Each entry shows the folder name, the number of chats, the time since the last activity, and the folder path.
+A workplace is one store of the core: the chats of one project folder. Press `ctrl+w` on any screen, also while you type a message, to show the workplace list in the center. You can also press `w` in the chat list, or click **Workplaces** at the start of the path in the top bar. In the message line and the search field, `ctrl+w` no longer deletes a word: use `alt+backspace`. The new chat form and the close dialog keep `ctrl+w` for word delete. Each entry shows the folder name, the number of chats, the time since the last activity, and the folder path.
 
 - `⏎` or a click shows the chats of the selected workplace. The UI then works in that folder, so a new chat starts there.
 - `n` opens the new chat form in the selected workplace.
-- `w` or `esc` returns to the chat list.
+- `ctrl+w`, `w` or `esc` returns to the chat or the chat list you came from.
 
 A workplace whose folder is gone cannot open. Its chats still show among the chats of all folders.
 
@@ -139,7 +152,8 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 
 | Key | Action |
 | --- | --- |
-| `tab` | Move between the message line, the team panel, and the chat list |
+| `tab` | Move between the message line, the team panel, and the chat list. A panel that the terminal is too narrow to show is skipped |
+| `esc` | In the message line, move to the chat list, where letters such as `w` and `n` are keys |
 | `↑` `↓` | Scroll, choose a chat or member, or move between form fields |
 | `⏎` | Send a message. Start it with `@Name` to address one member or `?` to ask a question |
 | `@` | List the members whose names match what you type after it. `tab` or `⏎` completes the name, `↑` `↓` choose, `esc` hides the list (in the message line) |
@@ -152,7 +166,8 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | `e` | Rename the selected chat (in the chat list), or the selected member (in the team panel) |
 | `v` | Switch the chat list between active and archived chats |
 | a key shown in the footer | Switch the chat list between this folder and all folders (in the chat list) |
-| `w` | Show the workplace list, or go back to the chat list |
+| `ctrl+w` | Show the workplace list from any screen, or go back |
+| `w` | Show the workplace list (in the chat list), or go back |
 | `c` | List the running cores and stop one (in the chat list) |
 | `s` | Show the Station screen from the chat list or the workplace list. `s` or `esc` goes back |
 | `?` | List every key of the part that has focus. In a text field, such as the message line, use `f1` |

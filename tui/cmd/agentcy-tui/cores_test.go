@@ -158,11 +158,12 @@ func TestTopBarCoresButtonOpensTheWindow(t *testing.T) {
 	cores := &fakeCores{items: []RunningCore{{PID: 111, Uptime: "00:05"}}}
 	m := coresModel(cores)
 	_, zones := m.topBarLayout()
-	if len(zones) != 1 || zones[0].id != "cores" || zones[0].x1 > m.width {
-		t.Fatalf("zones = %+v, want one cores button on screen", zones)
+	button := zones[len(zones)-1]
+	if button.id != "cores" || button.x1 > m.width {
+		t.Fatalf("zones = %+v, want the cores button last and on screen", zones)
 	}
 
-	next, command := m.Update(tea.MouseClickMsg{X: zones[0].x0, Y: 0, Button: tea.MouseLeft})
+	next, command := m.Update(tea.MouseClickMsg{X: button.x0, Y: 0, Button: tea.MouseLeft})
 	m = drive(t, next.(model), command)
 
 	if !m.cores.open || len(m.cores.items) != 1 {

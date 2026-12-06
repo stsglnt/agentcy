@@ -186,6 +186,10 @@ type model struct {
 	inviteWindow inviteState
 	contextMenu  contextMenuState
 	rename       renameState
+	// teams reads and writes the saved teams file; teamsWindow is the window over the new
+	// chat form that applies, saves and deletes them.
+	teams       teamStore
+	teamsWindow teamsState
 	// cores is the window that lists and stops the running agentcy cores.
 	cores coresState
 	// concepts is the window that lists the curated concepts of the open chat for review.
@@ -390,6 +394,12 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.rename.open {
 		return m.renameKey(msg)
 	}
+	if m.teamsWindow.open {
+		return m.teamsKey(msg)
+	}
+	if msg.String() == workplacesKey && m.screen != screenWorkplaces && m.canOpenWorkplaces() {
+		return m.openWorkplaces()
+	}
 	switch m.screen {
 	case screenNew:
 		return m.formKey(msg)
@@ -418,6 +428,12 @@ func (m model) updateFocusedInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if m.rename.open {
 		m.rename.input, command = m.rename.input.Update(msg)
+		return m, command
+	}
+	if m.teamsWindow.open {
+		if m.teamsWindow.naming {
+			m.teamsWindow.name, command = m.teamsWindow.name.Update(msg)
+		}
 		return m, command
 	}
 	switch m.screen {
@@ -495,7 +511,8 @@ func (m model) onInfo(msg infoMsg) model {
 	return m.succeed()
 }
 
-// onPlugins stores the configured plugin names for the source pickers.
+// onPlugins stores the configured plugin names for the source pickers. On the new chat
+// form it points the saved team's rows at their plugins, which load after the form opens.
 func (m model) onPlugins(msg pluginsMsg) model {
 	if msg.err != nil {
 		return m.fail(msg.err)
@@ -503,6 +520,11 @@ func (m model) onPlugins(msg pluginsMsg) model {
 	m.plugins = nil
 	for _, plugin := range msg.plugins.Plugins {
 		m.plugins = append(m.plugins, plugin.Name)
+	}
+	if m.screen == screenNew && !m.form.submitting {
+		if missing := m.form.resolveSources(m.plugins); len(missing) > 0 {
+			m = m.inform(missingPluginNotice(missing))
+		}
 	}
 	return m.succeed()
 }
@@ -555,6 +577,9 @@ func (m *model) resizeInputs() {
 	if m.rename.open {
 		m.rename.input.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Title ")-1, 10))
 	}
+	if m.teamsWindow.naming {
+		m.teamsWindow.name.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Name ")-1, 10))
+	}
 }
 
 // columnWidths returns the widths of the chat list, the center and the team panel. A side
@@ -593,6 +618,9 @@ func (m model) View() tea.View {
 	}
 	if m.rename.open {
 		body = m.drawRename(body)
+	}
+	if m.teamsWindow.open {
+		body = m.drawTeams(body)
 	}
 	if m.concepts.open {
 		body = m.drawConcepts(body)
@@ -644,6 +672,8 @@ func (m model) currentHelp() []hint {
 		return m.conceptsHelp()
 	case m.rename.open:
 		return []hint{{"⏎", "rename"}, {"esc", "cancel"}}
+	case m.teamsWindow.open:
+		return m.teamsHelp()
 	}
 	switch m.screen {
 	case screenNew:
@@ -739,13 +769,14 @@ func (m model) topBarLayout() (string, []zone) {
 	coresButton, spans := m.buttons(button{id: "cores", label: "Cores"})
 	buttonStart := ansi.StringWidth(right)
 	right += coresButton + " "
-	left := m.topBarLeft(m.width - ansi.StringWidth(right) - 1)
+	left, leftSpans := m.topBarLeft(m.width - ansi.StringWidth(right) - 1)
 	if left == "" {
 		return fill(right, m.width, colorBar), place(visibleSpans(spans, m.width-buttonStart), buttonStart, 0)
 	}
 	gap := m.width - ansi.StringWidth(left) - ansi.StringWidth(right)
 	buttonStart += ansi.StringWidth(left) + gap
-	return fill(left+strings.Repeat(" ", gap)+right, m.width, colorBar), place(spans, buttonStart, 0)
+	zones := append(place(leftSpans, 0, 0), place(spans, buttonStart, 0)...)
+	return fill(left+strings.Repeat(" ", gap)+right, m.width, colorBar), zones
 }
 
 // topBarCoreStatus renders the live core status, core version, and chat counter on the
@@ -784,30 +815,56 @@ func (m model) coreMismatch() bool {
 	return tuiVer != "" && coreVer != "" && tuiVer != coreVer
 }
 
-// topBarLeft renders the brand, TUI version, and the scope of the list within maxWidth
-// columns: the checkout path, or "all folders" while every folder shows. A long checkout path
-// truncates from the left before it is dropped.
-func (m model) topBarLeft(maxWidth int) string {
+// topBarLeft renders the brand, TUI version, and a breadcrumb within maxWidth columns:
+// "Workplaces / " and the scope of the list, which is the checkout path, or "all folders"
+// while every folder shows. "Workplaces" opens the workplace screen. A long checkout path
+// truncates from the left before it is dropped. It returns the line and the breadcrumb's
+// clickable span.
+func (m model) topBarLeft(maxWidth int) (string, []span) {
 	brand := " " + brightStyle.Render("agentcy")
 	if formatted := formatVersion(m.version); formatted != "" {
 		brand += " " + dimStyle.Render("tui "+formatted)
 	}
 	brandWidth := ansi.StringWidth(brand)
 	if brandWidth > maxWidth {
-		return ""
+		return "", nil
+	}
+	crumbStart := brandWidth + 2
+	if crumbStart+len(workplacesCrumb) > maxWidth {
+		return brand, nil
+	}
+	left := brand + "  " + m.workplacesCrumbText()
+	var spans []span
+	if m.screen != screenWorkplaces && m.canOpenWorkplaces() {
+		spans = []span{{id: "workplaces", x0: crumbStart, x1: crumbStart + len(workplacesCrumb)}}
 	}
 	dir := cleanLine(m.directory)
 	if m.allFolders {
 		dir = "all folders"
 	}
-	dirBudget := maxWidth - brandWidth - 2
-	if dir == "" || dirBudget < 4 {
-		return brand
+	separator := " / "
+	dirBudget := maxWidth - crumbStart - len(workplacesCrumb) - len(separator)
+	if m.screen == screenWorkplaces || dir == "" || dirBudget < 4 {
+		return left, spans
 	}
 	if dirWidth := ansi.StringWidth(dir); dirWidth > dirBudget {
 		dir = truncateLeft(dir, dirWidth, dirBudget)
 	}
-	return brand + "  " + dimStyle.Render(dir)
+	return left + dimStyle.Render(separator+dir), spans
+}
+
+// workplacesCrumbText draws the first breadcrumb part: bright on the workplace screen,
+// where the human already is, dim where it cannot open now, and a link everywhere else.
+func (m model) workplacesCrumbText() string {
+	switch {
+	case m.screen == screenWorkplaces:
+		return brightStyle.Render(workplacesCrumb)
+	case !m.canOpenWorkplaces():
+		return dimStyle.Render(workplacesCrumb)
+	case m.hover == "workplaces":
+		return buttonStyle.Render(workplacesCrumb)
+	}
+	return accentStyle.Render(workplacesCrumb)
 }
 
 // formatVersion formats a build version for display, prefixing numeric versions with "v".
