@@ -156,6 +156,8 @@ func (m model) workplacesKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.closeWorkplaces()
 	case "c":
 		return m.openCores()
+	case "s":
+		return m.openStation()
 	case "r":
 		return m.inform("Refreshing."), tea.Batch(m.loadWorkplaces(), m.loadInfo())
 	case "q":
@@ -286,6 +288,6 @@ func workplaceLines(item Workplace, home string, width int, now time.Time) []str
 
 // workplacesHelp returns the key hints for the bottom bar on the workplace screen.
 func (m model) workplacesHelp() []hint {
-	return []hint{{"↑↓", "choose"}, {"⏎", "open"}, {"n", "new chat"}, {"w", "back"}, {"c", "cores"},
+	return []hint{{"↑↓", "choose"}, {"⏎", "open"}, {"n", "new chat"}, {"w", "back"}, {"c", "cores"}, {"s", "station"},
 		{"ctrl+o", m.mouseHint()}, {"q", "quit"}}
 }

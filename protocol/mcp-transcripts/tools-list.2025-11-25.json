@@ -1,7 +1,7 @@
 {
   "tools": [
     {
-      "description": "Start as lead. Invite workers by name or use {name, role: 'co-lead'}.\n\nGive the team one brief. Assign complementary tasks and take a part yourself.\nYou own the timeline: give each task due_minutes when you assign it.\nDo not call this from a VM or a hosted sandbox, unless the server instructions say\nthat this bridge runs on your user's computer: chats on that computer cannot join a\nconversation created on a separate bridge.\nFor an existing chat, give it the returned join_prompt with CODE replaced by its code.\nSet open_invite=True to also create a reusable room-level join code that works for\neveryone who joins (invitees may be omitted when open_invite=True).\nFor slots you fill with launch_participant, the plugin delivers the invitations.\nUse sealed=True for independent proposals. The deadline defaults to 10 minutes.\nOptionally pass your_model and your_token_budget to enable token budget tracking.\n",
+      "description": "Start as lead. Invite workers by name or use {name, role: 'co-lead'}.\n\nGive the team one brief. Assign complementary tasks and take a part yourself.\nYou own the timeline: give each task due_minutes when you assign it.\nDo not call this from a VM or a hosted sandbox, unless the server instructions say\nthat this bridge runs on your user's computer: chats on that computer cannot join a\nconversation created on a separate bridge.\nFor an existing chat, give it the returned join_prompt with CODE replaced by its code.\nSet open_invite=True to also create a reusable room-level join code that works for\neveryone who joins (invitees may be omitted when open_invite=True).\nFor slots you fill with launch_participant, the plugin delivers the invitations.\nUse sealed=True for independent proposals. The deadline defaults to 10 minutes.\nOptionally pass your_model and your_token_budget to enable token budget tracking.\nOn a local stdio bridge the result also holds 'run_command': run heavy commands\n(test suites, builds) as `<run_command> <command>` so the core shares the cores.\n",
       "inputSchema": {
         "properties": {
           "brief": {
@@ -363,7 +363,7 @@
       "name": "list_plugins"
     },
     {
-      "description": "Redeem a one-time slot invitation or a shared open invite to join the conversation.\n\nReturns the brief, roster, and initial messages with 'cursor' and 'more' (only call\nread_messages with wait_seconds=0 if 'more' is true). When joining with a shared open\ninvite code, pass an optional preferred 'name'. Optionally pass 'model' and\n'token_budget' for budget balancing. After you join, post one short kind='note'\nwithout 'to' that introduces you: your model, your client or tool, and the work you do\nbest. In sealed rounds, workers post kind='proposal' and wait for release.\n",
+      "description": "Redeem a one-time slot invitation or a shared open invite to join the conversation.\n\nReturns the brief, roster, and initial messages with 'cursor' and 'more' (only call\nread_messages with wait_seconds=0 if 'more' is true). When joining with a shared open\ninvite code, pass an optional preferred 'name'. Optionally pass 'model' and\n'token_budget' for budget balancing. After you join, post one short kind='note'\nwithout 'to' that introduces you: your model, your client or tool, and the work you do\nbest. In sealed rounds, workers post kind='proposal' and wait for release.\nOn a local stdio bridge the result also holds 'run_command': run heavy commands\n(test suites, builds) as `<run_command> <command>` so the core shares the cores.\n",
       "inputSchema": {
         "properties": {
           "code": {
@@ -562,7 +562,7 @@
       "name": "post_message"
     },
     {
-      "description": "Read after the 'cursor' of your last read (initially zero). Set wait_seconds to listen.\n\nA one-time read (wait_seconds=0) from cursor zero includes the brief, your role and the\nroster. Use the returned cursor to read the remaining pages when 'more' is true.\nA waiting read returns when relevant messages arrive, the conversation closes, or the\nwait ends. A waiting read's 'next' field says what to do. Messages addressed to another\nmember remain in history. Use wait_seconds=0 for an explicit one-time read.\n",
+      "description": "Read after the 'cursor' of your last read (initially zero). Set wait_seconds to listen.\n\nA one-time read (wait_seconds=0) from cursor zero includes the brief, your role and the\nroster. Use the returned cursor to read the remaining pages when 'more' is true.\nA waiting read returns when relevant messages arrive, the conversation closes, or the\nwait ends. A waiting read's 'next' field says what to do. Messages addressed to another\nmember remain in history. Use wait_seconds=0 for an explicit one-time read.\nA lead's waiting read also holds 'station' while heavy runs run or wait, or while the\ncomputer is under CPU or memory pressure.\n",
       "inputSchema": {
         "properties": {
           "token": {
@@ -631,7 +631,7 @@
       "name": "launch_participant"
     },
     {
-      "description": "See member activity and the open tasks by current owner, with due times.\n\nEach open task has its ID, its 'due' Unix time, and 'overdue' when that time has passed.\n\nA worker reading files might make no bridge calls for minutes. A large idle_seconds\ncannot tell you whether that worker's turn ended.\nA fresh worker has a launch_state alongside its membership state, even before joining.\nIf the provider is unavailable, the bridge records an event and keeps the last state.\nIf your round is sealed, proposal_submitted reports only your own worker submission.\n",
+      "description": "See member activity and the open tasks by current owner, with due times.\n\nEach open task has its ID, its 'due' Unix time, and 'overdue' when that time has passed.\n\nA worker reading files might make no bridge calls for minutes. A large idle_seconds\ncannot tell you whether that worker's turn ended.\nA fresh worker has a launch_state alongside its membership state, even before joining.\nIf the provider is unavailable, the bridge records an event and keeps the last state.\nIf your round is sealed, proposal_submitted reports only your own worker submission.\nIn an open conversation, 'station' reports the computer's CPU and memory load and the\nheavy runs that hold or wait for cores.\n",
       "inputSchema": {
         "properties": {
           "token": {

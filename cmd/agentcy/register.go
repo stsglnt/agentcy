@@ -168,16 +168,21 @@ func resolveConfigLink(path, directory string) (string, error) {
 	return filepath.Clean(link), nil
 }
 
-// readZcodeConfig returns the configuration object at path, or an empty object when the
-// file does not exist or is empty. A file that is not one JSON object is reported and left
-// alone, and none of its content is repeated.
+// readZcodeConfig returns the ZCode configuration object at path (see readConfigObject).
 func readZcodeConfig(path string) (wire.Value, error) {
+	return readConfigObject(path, "ZCode configuration")
+}
+
+// readConfigObject returns the JSON object at path, or an empty object when the file does
+// not exist or is empty. A file that is not one JSON object is reported and left alone,
+// and none of its content is repeated. label names the file in errors.
+func readConfigObject(path, label string) (wire.Value, error) {
 	file, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return wire.NewObject(), nil
 	}
 	if err != nil {
-		return wire.Value{}, fmt.Errorf("Cannot read the ZCode configuration: %w", err)
+		return wire.Value{}, fmt.Errorf("Cannot read the %s: %w", label, err)
 	}
 	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, maxZcodeConfigBytes+1))
@@ -185,11 +190,11 @@ func readZcodeConfig(path string) (wire.Value, error) {
 		return wire.NewObject(), nil
 	}
 	if err != nil || len(data) > maxZcodeConfigBytes {
-		return wire.Value{}, fmt.Errorf("Cannot read the ZCode configuration %s", path)
+		return wire.Value{}, fmt.Errorf("Cannot read the %s %s", label, path)
 	}
 	config, err := wire.Parse(data)
 	if err != nil || config.Kind != wire.Object {
-		return wire.Value{}, fmt.Errorf("The ZCode configuration %s is not one JSON object; edit it by hand", path)
+		return wire.Value{}, fmt.Errorf("The %s %s is not one JSON object; edit it by hand", label, path)
 	}
 	return config, nil
 }
@@ -264,23 +269,31 @@ func sameZcodeEntry(existing, entry wire.Value) bool {
 	return true
 }
 
-// writeZcodeConfig replaces the file at path with config. The new file is written beside
-// it, private to the user, and renamed over it, so a failure leaves the old file as it was.
+// writeZcodeConfig replaces the file at path with config, private to the user (see
+// replaceConfigFile).
 func writeZcodeConfig(path string, config wire.Value) error {
+	return replaceConfigFile(path, config, 0o600, "ZCode configuration")
+}
+
+// replaceConfigFile replaces the file at path with config, indented, with mode. The new
+// file is written beside it and renamed over it, so a failure leaves the old file as it
+// was. label names the file in errors.
+func replaceConfigFile(path string, config wire.Value, mode fs.FileMode, label string) error {
 	// CreateTemp gives the new file mode 0600.
 	temporary, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
 	if err != nil {
-		return fmt.Errorf("Cannot write the ZCode configuration: %w", err)
+		return fmt.Errorf("Cannot write the %s: %w", label, err)
 	}
 	defer os.Remove(temporary.Name())
 	_, writeErr := temporary.WriteString(config.Indented() + "\n")
+	modeErr := temporary.Chmod(mode)
 	syncErr := temporary.Sync()
 	closeErr := temporary.Close()
-	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
-		return fmt.Errorf("Cannot write the ZCode configuration: %w", err)
+	if err := errors.Join(writeErr, modeErr, syncErr, closeErr); err != nil {
+		return fmt.Errorf("Cannot write the %s: %w", label, err)
 	}
 	if err := os.Rename(temporary.Name(), path); err != nil {
-		return fmt.Errorf("Cannot write the ZCode configuration: %w", err)
+		return fmt.Errorf("Cannot write the %s: %w", label, err)
 	}
 	return nil
 }

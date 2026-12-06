@@ -5,7 +5,10 @@ import (
 	"io"
 	"log"
 	"os"
+	"runtime"
 	"time"
+
+	"github.com/witseko/agentcy/internal/station"
 )
 
 // Timing of the daemon, from the former Python core's mcp/core.py and concurrency.py.
@@ -55,6 +58,9 @@ type Options struct {
 	// releases the lock. wake wakes the waiting reads of a room. The daemon runs the
 	// fresh-run worker here.
 	Background func(ctx context.Context, wake func(Room))
+	// Station holds the station's core budget and run queue. When nil, Run uses a manager
+	// with the default settings, the system sampler, and runtime.NumCPU cores.
+	Station *station.Manager
 }
 
 // settings is Options with every default filled in.
@@ -67,6 +73,7 @@ type settings struct {
 	now           func() time.Time
 	logger        *log.Logger
 	background    func(ctx context.Context, wake func(Room))
+	station       *station.Manager
 }
 
 // withDefaults fills in the zero values of options.
@@ -79,6 +86,7 @@ func withDefaults(options Options) settings {
 		shutdownGrace: options.ShutdownGrace,
 		now:           options.Now,
 		background:    options.Background,
+		station:       options.Station,
 	}
 	if result.idleInterval <= 0 {
 		result.idleInterval = DefaultIdleInterval
@@ -91,6 +99,10 @@ func withDefaults(options Options) settings {
 	}
 	if result.now == nil {
 		result.now = time.Now
+	}
+	if result.station == nil {
+		defaults := func() *station.Settings { return nil }
+		result.station = station.NewManager(defaults, station.NewSystemSampler(), runtime.NumCPU())
 	}
 	output := options.Log
 	if output == nil {

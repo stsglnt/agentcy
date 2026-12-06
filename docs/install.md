@@ -219,7 +219,7 @@ Run this in the project folder, or pass `WORKSPACE` for another folder. [Cursor 
 make register-cursor
 ```
 
-The target writes `.cursor/mcp.json` in that folder. The server name is `agentcy`, the command is the absolute path to `bin/agentcy`, and it has no arguments, so Cursor starts it in the project folder. It also adds three hooks to `~/.cursor/hooks.json`. Those hooks record the chat's token counts for the bridge, and they recognize the server by the name `agentcy`. Restart Cursor after registering.
+The target writes `.cursor/mcp.json` in that folder. The server name is `agentcy`, the command is the absolute path to `bin/agentcy`, and it has no arguments, so Cursor starts it in the project folder. It also adds four hooks to `~/.cursor/hooks.json`. Three of them record the chat's token counts for the bridge, and they recognize the server by the name `agentcy`. The fourth catches heavy commands that do not run behind `agentcy run` (see [Hooks that catch unwrapped heavy commands](#hooks-that-catch-unwrapped-heavy-commands)). Restart Cursor after registering.
 
 Register again after you move the clone. An entry that still passes `--workspace` is replaced.
 
@@ -245,6 +245,71 @@ Register each plugin in `plugins.json` in the bridge data directory (`~/.agentcy
 ```
 
 The key, here `glm`, is the plugin name that a lead passes to `launch_participant`. The core runs `command` as an argument list, without a shell. `environment` names the variables of the core's environment that the plugin gets. The core also passes its own path in `AGENTCY_BIN`, and a fresh run reaches the bridge through `agentcy fresh-worker`.
+
+## Station limits
+
+Several workers can start heavy commands at once. The core queues the commands that run behind `agentcy run` and gives each a share of the cores. The defaults fit most computers. To change them, create `station.json` in the bridge data directory (`~/.agentcy` unless `AGENTCY_HOME` is set). The file is optional and must have mode `0600`. The core rejects a key that is not in the table and a value outside its bounds.
+
+```json
+{
+  "reserve_cores": 4,
+  "memory_min_available_percent": 15
+}
+```
+
+| Key | Default | Bounds |
+| --- | --- | --- |
+| `total_cores` | 0 (the cores of the computer) | 0 to 1024 |
+| `reserve_cores` | -1 (`max(2, cores / 4)`) | -1 to 1023 |
+| `default_cores` | 0 (half the budget, rounded up) | 0 to 1024 |
+| `max_cores_per_run` | 0 (the budget) | 0 to 1024 |
+| `memory_min_available_percent` | 10 | 0 to 90. 0 turns the RAM gate off. |
+| `memory_gate_max_wait_seconds` | 300 | 0 to 86400 |
+| `memory_alert_percent` | 15 | 0 to 95 |
+| `load_alert_percent` | 125 | 0 to 1000 |
+| `nice` | 10 | 0 to 19 |
+
+The budget is the total cores minus the reserve. Workers get the command as `run_command` in the join result, and a lead gets it in the `create_conversation` result, over stdio. A fresh worker gets it in its join result too. It holds the absolute path of `agentcy`, so `agentcy` need not be on the `PATH`.
+
+## Hooks that catch unwrapped heavy commands
+
+A worker can forget to put `agentcy run --` in front of a test suite or a build. A host hook catches the most common heavy commands before they run. The hook denies the shell call and tells the agent the wrapped form, for example `/abs/path/bin/agentcy run -- go test ./...`. The agent then runs the command again behind the wrapper. The hook knows common test runners and build tools only (`go test`, `make`, `pytest`, `cargo test`, `npm test`, `tsc`, `docker build`, and others). It lets every other command through. It also lets through a line it cannot read with confidence, such as a line with `$(...)`, backticks, a subshell, or a heredoc.
+
+The hooks fail open. When a hook cannot read its input, or fails in any other way, the command runs as usual.
+
+### Claude Code
+
+Run this once in the clone:
+
+```bash
+bin/agentcy register-claude-hook
+```
+
+The command adds a `PreToolUse` hook with the matcher `Bash` to `settings.json` in the Claude Code configuration directory (`~/.claude`, or `CLAUDE_CONFIG_DIR` when it is set). It keeps every other setting and hook in the file. Run it again after you move the clone: it replaces the entry of the older path. It refuses a file that is not valid JSON. When `settings.json` is a symbolic link, it edits the file that the link points to and names both paths. Claude Code reads the change without a restart. Hooks run only in folders where you accepted the workspace trust dialog. The hook also covers the Bash calls of subagents. It never answers `allow`, so Claude Code still asks for permission as usual for a command that the hook lets through.
+
+To remove the hook, delete the entry whose `command` ends in `agentcy claude-hook` from `hooks.PreToolUse` in that file. agentcy has no command that removes it.
+
+### Cursor
+
+`make register-cursor` (see [Cursor](#cursor)) also adds a `beforeShellExecution` hook to `~/.cursor/hooks.json`. It runs `agentcy cursor-hook shell`. To remove it, delete that entry from the file.
+
+The field names of this hook are not verified against the Cursor hook documentation as of 2026-12-06. The hook reads the command from `command` in its input. It answers `{"permission":"deny","user_message":...,"agent_message":...}` for a heavy command. For every other command, and on every error, it writes the same answer as the existing `beforeMCPExecution` hook writes for a call it lets through: `{"permission":"allow"}`. This follows the existing `register-cursor` format. If Cursor uses other names, the hook has no effect. It is not verified how Cursor handles this `allow` for a shell command, for example whether it skips the approval that Cursor asks for before a shell command.
+
+### Codex
+
+Run this once in the clone:
+
+```bash
+bin/agentcy register-codex-hook
+```
+
+The command adds a `PreToolUse` hook with the matcher `Bash` to `hooks.json` in the Codex home folder (`~/.codex`, or `CODEX_HOME` when it is set). The entry runs `agentcy codex-hook` with a timeout of 10 seconds and the status message "Checking for heavy commands". The command keeps every other key and hook in the file, the file mode, and a symbolic link, as `register-claude-hook` does. Run it again after you move the clone: it replaces the entry of the older path. It refuses a file that is not valid JSON. [Codex hooks](https://learn.chatgpt.com/docs/hooks.md)
+
+Codex skips a hook that you did not trust. After you register, open `/hooks` in Codex, review the agentcy hook, and trust it. Codex ties the trust to the exact hook definition, so you trust it again after `register-codex-hook` changes the entry, for example after you move the clone.
+
+The Codex hook reads the same input and writes the same `deny` answer as the Claude Code hook. For every other command it writes nothing, and Codex goes on as usual. A Codex `PreToolUse` hook can only block a call, so it never skips an approval. The Codex documentation, as of 2026-12-06, does not say what Codex does when a hook crashes, exits with an error, or times out, and it does not say whether the hook runs for the shell calls of subagents.
+
+To remove the hook, delete the entry whose `command` ends in `agentcy codex-hook` from `hooks.PreToolUse` in that file. agentcy has no command that removes it.
 
 ## Remote chats
 

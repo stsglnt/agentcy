@@ -29,9 +29,9 @@ type server struct {
 }
 
 // Run serves the daemon until ctx ends, SIGTERM or SIGINT arrives, or the idle check finds
-// no open conversation and no pending assignment. It returns nil after a clean stop, and
-// also at once, without touching the socket or the key, when another daemon holds the
-// lock: the Python core exits with status 0 there too.
+// no open conversation, no pending assignment, and no station run. It returns nil after a
+// clean stop, and also at once, without touching the socket or the key, when another
+// daemon holds the lock: the Python core exits with status 0 there too.
 //
 // Run changes process state: it sets the umask to 077, and while it runs it handles
 // SIGTERM and SIGINT itself.
@@ -151,7 +151,7 @@ func (server *server) serve(ctx context.Context, listener *net.UnixListener, soc
 }
 
 // waitForStop returns when ctx ends, the accept loop fails, or the idle check finds no
-// work. acceptStopped reports whether the accept loop has already returned.
+// work and no station run that holds a grant or waits. acceptStopped reports whether the accept loop has already returned.
 func (server *server) waitForStop(ctx, requestCtx context.Context, activity <-chan struct{}, acceptDone <-chan error) (result error, acceptStopped bool) {
 	idle := time.NewTimer(server.settings.idleInterval)
 	defer idle.Stop()
@@ -164,6 +164,12 @@ func (server *server) waitForStop(ctx, requestCtx context.Context, activity <-ch
 		case err := <-acceptDone:
 			return err, true
 		case <-idle.C:
+			// A station run's grant or wait keeps the core alive: a long suite can outlast
+			// every conversation's activity.
+			if server.settings.station.Busy() {
+				idle.Reset(server.settings.idleInterval)
+				continue
+			}
 			active, err := server.handler.HasActiveWork(requestCtx, server.settings.now())
 			if err != nil {
 				// core.py lets this error end the daemon; the next shim starts a new one.

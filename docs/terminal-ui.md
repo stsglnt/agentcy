@@ -68,6 +68,20 @@ To start a new plugin run for a worker slot whose previous run ended, type `/rel
 
 Before an export, a lead can write curated concepts: short documents with the decisions, playbooks, and outcome of the chat. Press `ctrl+g` in a chat to open the Concepts window. It lists each concept with its path, title, type, status, and trust. A concept is marked `stale` in the warning color when the code lines it quotes changed; it cannot be verified until the lead writes it again with the current lines. The details mark each file source `checked` or `unchecked`. A `*` marks the newest one. `↑` `↓` choose, `⏎` shows the details (description, tags, author, body, sources, and verifications), `r` reloads, and `esc` goes back or closes. With the details open, press `v` and confirm with `⏎` to verify the displayed revision: a draft becomes `stable` and the trust becomes `human-reviewed`. When the lead changes the text later, the concept is unverified again. If the text changes before you confirm, refresh the details and review the new revision.
 
+## Station load
+
+The footer of the team panel shows one STATION line, for example `STATION 9/12 cores, 1 queued, load 9.8/16, RAM 3.1 of 32 GB free`. It shows the cores that runs hold out of the budget, the queued runs (`, N queued` appears only when N is above 0), the 1 minute load against the cores, and the free RAM. When the core has no memory reading, the line shows `RAM n/a`. The line uses the warning color when the pressure is `high` or `critical` and then ends with the pressure reasons, for example `(memory)`. Workers put heavy commands behind [`agentcy run`](tools.md#run-heavy-commands), and the core queues them.
+
+Press `s` in the chat list or in the workplace list to open the Station screen. Press `s` or `esc` to go back. The Station screen is a light system monitor. It polls once a second, and only while it is open. It shows these lines:
+
+- `CORES`: the cores budget as a bar, with the cores in use, the total cores, and the queued runs.
+- `LOAD`: the load for 1 and 5 minutes and the percent of the cores. On Linux it adds the CPU use.
+- `RAM`: the RAM as a bar, with the used, total, and free sizes.
+- `SWAP`: the swap as a bar. The line is left out when the computer has no swap.
+- `PRESSURE`: the pressure and its reasons. It shows only under pressure, in the warning color, and in the error color when the pressure is `critical`.
+
+Below these lines are the `RUNS` table (label, cores, age, folder), the `QUEUE` table (position, label, cores, waiting time, reason), and the `PROCESSES` table (PID, CPU percent, memory, command) with the top 15 processes. The process table shows the base name of each command only, never its arguments. An empty `RUNS` or `QUEUE` section shows `none`. The `PROCESSES` section shows `not available` when the process list failed. When the core is too old for the station view, the screen shows one line that says so. On a small terminal the screen cuts the processes first, then the queue, then the runs. On macOS the screen has no bar per core and no CPU use percent for the whole computer.
+
 ## Token usage
 
 Each member line in the team panel shows its token spend, for example `1.2M tok · 1.0M cached · est 3.1k`: the reported total, the cached part (cache reads plus cache creation), and the bridge estimate. The cached segment appears only when the member reported cached tokens. The line ends with `ctx 62%`, the share of the member's context window in use, when the host reports it. From 75% the line adds, for a live member of an open chat, `· r: rotate` (`ctx 80% · r: rotate`), the same fill at which the core asks the member to post a checkpoint: select the member and press `r` to replace it. Use it to see which member is close to a full context window and needs a handoff or a replacement. A reinvite or a relaunch starts the member line from zero, because it counts only the member's current chat. The member's model also follows the new chat once it reports one. The `CHAT TOKENS` footer shows the whole chat total, earlier chats of every member included, and, when any member reported cached tokens, ends its detail line with `· 4.1M cached`. Token budgets count input and output tokens only.
@@ -138,6 +152,7 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | a key shown in the footer | Switch the chat list between this folder and all folders (in the chat list) |
 | `w` | Show the workplace list, or go back to the chat list |
 | `c` | List the running cores and stop one (in the chat list) |
+| `s` | Show the Station screen from the chat list or the workplace list. `s` or `esc` goes back |
 | `?` | List every key of the part that has focus. In a text field, such as the message line, use `f1` |
 
 The bottom bar shows the keys for the part that has focus. When they do not fit, the bar keeps the first keys and the last one, and shows `? all keys` in place of the rest.

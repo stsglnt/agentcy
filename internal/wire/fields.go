@@ -28,6 +28,8 @@ const (
 	// MaxUnixSeconds is the last second of the year 9999, the latest accepted reset time.
 	MaxUnixSeconds = 253_402_300_799
 	MaxCursor      = math.MaxInt64
+	// MaxStationCores is the largest core count a station_run may ask for.
+	MaxStationCores = 1024
 )
 
 // The patterns of the request fields. Go's regexp anchors "$" at the end of the text, as
@@ -80,6 +82,8 @@ var (
 	BudgetRange     = IntRange{Minimum: 0, Maximum: MaxTokenCount, Exclusive: true}
 	PercentRange    = IntRange{Minimum: 0, Maximum: 100}
 	UnixTimeRange   = IntRange{Minimum: 0, Maximum: MaxUnixSeconds}
+	// StationCoresRange is the cores of a station_run.
+	StationCoresRange = IntRange{Minimum: 1, Maximum: MaxStationCores}
 )
 
 // problem builds a FieldError without a location.

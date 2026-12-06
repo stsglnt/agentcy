@@ -226,6 +226,10 @@ func (request *OperatorStores) schema() requestSchema {
 	return requestSchema{title: "ListStores", fields: withAction(operatorFields(&request.OperatorHeader), request.Action())}
 }
 
+func (request *OperatorStation) schema() requestSchema {
+	return requestSchema{title: "StationStatus", fields: withAction(operatorFields(&request.OperatorHeader), request.Action())}
+}
+
 // schema needs a model, a budget, or both.
 func (request *OperatorSetMemberBudget) schema() requestSchema {
 	fields := withAction(conversationFields(&request.ConversationHeader), request.Action(),

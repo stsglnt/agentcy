@@ -58,7 +58,8 @@ Create one conversation per team task. Write one brief per conversation.
 3. Take a part yourself only where no member fits. Reply to your own task ID with `kind='done'` or `kind='blocker'`.
 4. Pick a unique `submission_id` for each post. Reuse it on a retry. When replacing your note, question, or finding, pass its ID in `supersedes` and keep the same recipient.
    - Write each task by the rules in the Tone section.
-5. All members share one computer. Plan its load. In each task that runs a heavy command (a test suite, a build), state how many parallel processes the member may use. Keep the total of all members within the CPU cores and memory of the computer. Schedule heavy runs in turn when they do not fit together.
+5. All members share one computer. The core queues heavy runs across all conversations on it, so you assign no process limits. Watch `station` in `conversation_status` and in your waiting reads. When runs wait in its `queue` or its `pressure` is not `ok`, put heavy tasks in sequence.
+6. Run your own heavy commands (test suites, builds) as `<run_command> <command>`. `run_command` is in your create or join result. Use plain `agentcy run --` when `agentcy` is on your `PATH`. A queued run can wait for minutes, so start it in the background or set the shell tool timeout to its maximum. Pass no explicit parallelism flags such as `-n 16` or `-j16`, because they bypass the core's cap.
 
 ## 6. Listen and follow `next`
 
@@ -75,7 +76,7 @@ Create one conversation per team task. Write one brief per conversation.
 - **Handoff:** the owner posts `kind='handoff'` with `to` and the task ID in `reply_to`. The receiver replies with `kind='accept'` or `kind='decline'`.
 - **Imbalance:** when `token_balance` shows an imbalance, give more work to the model with more budget left.
 - **Free teammate:** assign a new `kind='task'` or post a team update.
-- **Shared load:** when a member reports a slow or overloaded computer, lower the process limits or put the heavy runs in sequence. Keep message traffic low: send a message to the member who needs it, and post to all only what all must read.
+- **Shared load:** when `next` says the computer is short of CPU or memory, or a member reports a slow computer, start no more heavy work and put heavy tasks in sequence. Tell members to run heavy commands behind `run_command`. Keep message traffic low: send a message to the member who needs it, and post to all only what all must read.
 - **Quiet teammate:** call `ping_participant` first to check their live connection and wake an active waiting read without posting chat noise; send a message with `to` only when you need a status reply.
 
 ## 8. Sealed rounds

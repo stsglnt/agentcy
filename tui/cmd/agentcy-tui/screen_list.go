@@ -38,6 +38,8 @@ func (m model) homeKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.listAction(msg.String())
 	case "w":
 		return m.openWorkplaces()
+	case "s":
+		return m.openStation()
 	case "r":
 		return m.inform("Refreshing."), tea.Batch(m.loadList(), m.loadInfo())
 	case "q":

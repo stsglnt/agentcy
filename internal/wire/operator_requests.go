@@ -179,6 +179,11 @@ type OperatorStores struct {
 	OperatorHeader
 }
 
+// OperatorStation reads the station snapshot and the busiest processes.
+type OperatorStation struct {
+	OperatorHeader
+}
+
 // OperatorSetMemberBudget binds a model name and/or a starting token budget to a
 // participant.
 type OperatorSetMemberBudget struct {
@@ -247,6 +252,9 @@ func (*OperatorPlugins) Action() string { return "operator_plugins" }
 
 // Action returns "operator_stores".
 func (*OperatorStores) Action() string { return "operator_stores" }
+
+// Action returns "operator_station".
+func (*OperatorStation) Action() string { return "operator_station" }
 
 // Action returns "operator_set_member_budget".
 func (*OperatorSetMemberBudget) Action() string { return "operator_set_member_budget" }

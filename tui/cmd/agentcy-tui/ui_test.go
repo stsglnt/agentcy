@@ -52,9 +52,17 @@ type fakeOperator struct {
 	shows       []ShowRequest
 	stores      WorkplaceList
 	storesErr   error
+	station     StationView
+	stationErr  error
+	stationRuns int
 }
 
 func (f *fakeOperator) Stores() (WorkplaceList, error) { return f.stores, f.storesErr }
+
+func (f *fakeOperator) Station() (StationView, error) {
+	f.stationRuns++
+	return f.station, f.stationErr
+}
 
 func (f *fakeOperator) Info() (CoreInfo, error) { return f.info, f.infoErr }
 

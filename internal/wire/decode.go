@@ -81,4 +81,5 @@ var memberRequests = map[string]func() Request{
 	"write_concept":       func() Request { return &WriteConcept{} },
 	"list_concepts":       func() Request { return &ListConcepts{} },
 	"search_concepts":     func() Request { return &SearchConcepts{} },
+	"station_run":         func() Request { return &StationRun{} },
 }

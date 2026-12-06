@@ -779,6 +779,8 @@ func (m model) chatListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.listAction(msg.String())
 	case "w":
 		return m.openWorkplaces()
+	case "s":
+		return m.openStation()
 	case "esc":
 		return m.setChatFocus(focusInput)
 	case "q":
@@ -1622,9 +1624,9 @@ func (m model) archivedHint() string {
 func (m model) listHints() []hint {
 	folders := hint{"f", m.foldersHint()}
 	if m.list.archived {
-		return []hint{{"/", "search"}, {"a", "unarchive"}, {"e", "rename"}, {"v", "active chats"}, folders, {"w", "workplaces"}, {"c", "cores"}}
+		return []hint{{"/", "search"}, {"a", "unarchive"}, {"e", "rename"}, {"v", "active chats"}, folders, {"w", "workplaces"}, {"c", "cores"}, {"s", "station"}}
 	}
-	return []hint{{"/", "search"}, {"a", "archive"}, {"e", "rename"}, {"v", "archived chats"}, folders, {"w", "workplaces"}, {"c", "cores"}}
+	return []hint{{"/", "search"}, {"a", "archive"}, {"e", "rename"}, {"v", "archived chats"}, folders, {"w", "workplaces"}, {"c", "cores"}, {"s", "station"}}
 }
 
 // foldersHint names what the folder key shows next.
@@ -2467,10 +2469,11 @@ func (m model) teamContent(width int, height int) []string {
 	return append(lines, footer...)
 }
 
-// teamFooter draws the token usage, the balance warning, the open tasks and the invite
-// button. It also returns the footer row of every open task line.
+// teamFooter draws the station line, the token usage, the balance warning, the open tasks
+// and the invite button. It also returns the footer row of every open task line.
 func (m model) teamFooter(width int) ([]string, []teamTaskRow) {
-	footer := conversationUsageLines(m.chat.view.Status.TokenUsage, width)
+	footer := stationLines(m.chat.view.Status.Station, width)
+	footer = append(footer, conversationUsageLines(m.chat.view.Status.TokenUsage, width)...)
 	footer = append(footer, tokenBalanceLines(m.chat.view.Status.TokenBalance, width)...)
 	footer, rows := m.appendOpenTasks(footer, width)
 	if m.chat.view.Status.Open {

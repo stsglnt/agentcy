@@ -1,0 +1,90 @@
+== 1. zero cores are rejected
+-> {"action": "station_run", "cores": 0, "directory": "<checkout>", "label": "go test"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 2. more than 1024 cores are rejected
+-> {"action": "station_run", "cores": 1025, "directory": "<checkout>", "label": "go test"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 3. fractional cores are rejected
+-> {"action": "station_run", "cores": 1.5, "directory": "<checkout>", "label": "go test"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 4. a missing label is rejected
+-> {"action": "station_run", "directory": "<checkout>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 5. an empty label is rejected
+-> {"action": "station_run", "directory": "<checkout>", "label": ""}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 6. a label over 64 characters is rejected
+-> {"action": "station_run", "directory": "<checkout>", "label": "lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 7. a missing directory is rejected
+-> {"action": "station_run", "label": "go test"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 8. a relative directory is rejected
+-> {"action": "station_run", "directory": "relative/folder", "label": "go test"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 9. a directory with a control character is rejected
+-> {"action": "station_run", "directory": "/work/a\nb", "label": "go test"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 10. a reattach that is not a boolean word is rejected
+-> {"action": "station_run", "directory": "<checkout>", "label": "go test", "reattach": "maybe"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 11. a workspace field is rejected
+-> {"action": "station_run", "directory": "<checkout>", "label": "go test", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 12. a token field is rejected
+-> {"action": "station_run", "directory": "<checkout>", "label": "go test", "token": "member-token"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 13. operator_station without the key is rejected
+-> {"action": "operator_station", "version": 1}
+<- {
+  "error": "Operator key rejected"
+}
+
+== 14. operator_station with a wrong key is rejected
+-> {"action": "operator_station", "key": "wrong", "version": 1}
+<- {
+  "error": "Operator key rejected"
+}
+
+== 15. operator_station with a directory is rejected
+-> {"action": "operator_station", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "error": "Invalid bridge arguments"
+}
+

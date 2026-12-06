@@ -25,6 +25,8 @@ const (
 	screenSearch
 	// screenWorkplaces shows the stores of the core, one per project folder, in the center.
 	screenWorkplaces
+	// screenStation shows the station load and the busiest processes in the center.
+	screenStation
 )
 
 const (
@@ -177,6 +179,7 @@ type model struct {
 	plugins      []string
 	list         listState
 	workplaces   workplacesState
+	station      stationState
 	form         formState
 	chat         chatState
 	search       searchState
@@ -303,6 +306,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onWorkplaces(msg)
 	case workplaceCheckedMsg:
 		return m.onWorkplaceChecked(msg)
+	case stationMsg:
+		return m.onStation(msg), nil
 	case showMsg:
 		return m.onShow(msg)
 	case tasksMsg:
@@ -390,6 +395,8 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.searchKey(msg)
 	case screenWorkplaces:
 		return m.workplacesKey(msg)
+	case screenStation:
+		return m.stationKey(msg)
 	case screenChat:
 		if m.inviteWindow.open {
 			return m.inviteKey(msg)
@@ -449,6 +456,11 @@ func (m model) onTick() (tea.Model, tea.Cmd) {
 			m, pollTasks = m.loadTasks()
 			commands = append(commands, pollTasks)
 		}
+	}
+	if m.screen == screenStation {
+		var pollStation tea.Cmd
+		m, pollStation = m.pollStation()
+		commands = append(commands, pollStation)
 	}
 	if m.ticks%listRefreshTicks == 0 {
 		commands = append(commands, m.loadList())
@@ -638,6 +650,8 @@ func (m model) currentHelp() []hint {
 		return m.searchHelp()
 	case screenWorkplaces:
 		return m.workplacesHelp()
+	case screenStation:
+		return m.stationHelp()
 	}
 	return m.mainHelp()
 }
@@ -653,6 +667,8 @@ func (m model) mainView(height int) []string {
 		center = m.searchView(centerWidth, height)
 	case screenWorkplaces:
 		center = m.workplacesView(centerWidth, height)
+	case screenStation:
+		center = m.stationView(centerWidth, height)
 	default:
 		center = m.homeView(centerWidth, height)
 	}

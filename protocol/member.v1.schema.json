@@ -1230,6 +1230,58 @@
       ],
       "title": "Status",
       "type": "object"
+    },
+    "StationRun": {
+      "additionalProperties": false,
+      "description": "Ask for a share of the station's cores for one heavy command, without a token. The connection stays open for the whole run: the core answers a queued line while the run waits ({\"result\": {\"state\": \"queued\", \"position\", \"reason\", \"cores\", \"budget\", \"granted\"}}), repeats it when the position or the reason changes, then sends the granted line once ({\"result\": {\"state\": \"granted\", \"cores\", \"nice\"}}) and stays silent. The grant ends when the connection closes. 64 running and 64 waiting runs at most: then the answer is the error 'Too many station runs'.",
+      "properties": {
+        "action": {
+          "const": "station_run",
+          "title": "Action",
+          "type": "string"
+        },
+        "cores": {
+          "anyOf": [
+            {
+              "maximum": 1024,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The cores asked for; null asks for the default request. The core clamps it to max_cores_per_run.",
+          "title": "Cores"
+        },
+        "label": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "directory": {
+          "description": "The absolute folder of the run, at most 4096 bytes, without control characters. Shown in snapshots, never opened.",
+          "maxLength": 4096,
+          "pattern": "^/[^\\x00-\\x1f\\x7f]*$",
+          "title": "Directory",
+          "type": "string"
+        },
+        "reattach": {
+          "default": false,
+          "description": "True when the run kept running while the core restarted: it is counted at once, even over the budget.",
+          "title": "Reattach",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action",
+        "label",
+        "directory"
+      ],
+      "title": "StationRun",
+      "type": "object"
     }
   },
   "title": "agentcy member protocol v1",
@@ -1299,6 +1351,9 @@
     },
     {
       "$ref": "#/$defs/McpTaskCancel"
+    },
+    {
+      "$ref": "#/$defs/StationRun"
     }
   ]
 }

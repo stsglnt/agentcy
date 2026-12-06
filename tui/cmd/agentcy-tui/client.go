@@ -61,6 +61,77 @@ type Operator interface {
 	Rename(request RenameRequest) (RenamedConversation, error)
 	Search(request SearchRequest) (SearchResults, error)
 	Stores() (WorkplaceList, error)
+	Station() (StationView, error)
+}
+
+// StationRequest asks the core for the station snapshot and the busiest processes. It takes
+// no fields besides the envelope.
+type StationRequest struct{}
+
+// StationCPU holds the load of the station. UsedPercent is set on Linux only, once the core
+// has a previous reading.
+type StationCPU struct {
+	Load1       float64 `json:"load1"`
+	Load5       float64 `json:"load5"`
+	LoadPercent int64   `json:"load_percent"`
+	UsedPercent *int64  `json:"used_percent,omitempty"`
+}
+
+// StationMemory holds the RAM and swap of the station in MB. A TotalMB of 0 means the
+// reading is not available.
+type StationMemory struct {
+	TotalMB          int64 `json:"total_mb"`
+	AvailableMB      int64 `json:"available_mb"`
+	AvailablePercent int64 `json:"available_percent"`
+	SwapUsedMB       int64 `json:"swap_used_mb"`
+	SwapTotalMB      int64 `json:"swap_total_mb"`
+}
+
+// StationRun is one heavy command that holds a grant of cores.
+type StationRun struct {
+	Label      string `json:"label"`
+	Folder     string `json:"folder"`
+	Cores      int    `json:"cores"`
+	AgeSeconds int64  `json:"age_seconds"`
+}
+
+// StationQueued is one heavy command that waits for cores or memory, in queue order.
+type StationQueued struct {
+	Label          string `json:"label"`
+	Folder         string `json:"folder"`
+	Cores          int    `json:"cores"`
+	WaitingSeconds int64  `json:"waiting_seconds"`
+	Reason         string `json:"reason"`
+}
+
+// Station is the shared computer's load: the cores budget and its grants, the queue, the
+// pressure level with the resources behind it, the CPU load and the memory.
+type Station struct {
+	Cores           int             `json:"cores"`
+	Budget          int             `json:"budget"`
+	Granted         int             `json:"granted"`
+	Queued          int             `json:"queued"`
+	Pressure        string          `json:"pressure"`
+	PressureReasons []string        `json:"pressure_reasons"`
+	CPU             StationCPU      `json:"cpu"`
+	Memory          StationMemory   `json:"memory"`
+	Runs            []StationRun    `json:"runs"`
+	Queue           []StationQueued `json:"queue"`
+}
+
+// StationProcess is one row of the process table. Command is the program's base name only.
+type StationProcess struct {
+	PID        int     `json:"pid"`
+	CPUPercent float64 `json:"cpu_percent"`
+	MemoryMB   int64   `json:"memory_mb"`
+	Command    string  `json:"command"`
+}
+
+// StationView is the operator_station result: the station snapshot and up to 15 of the
+// busiest processes, an empty list when the listing failed.
+type StationView struct {
+	Station
+	Processes []StationProcess `json:"processes"`
 }
 
 // StoresRequest asks the core for its stores. It takes no fields besides the envelope.
@@ -450,6 +521,8 @@ type ConversationStatus struct {
 	RoundDeadline *int64                  `json:"round_deadline,omitempty"`
 	TokenBalance  *TokenBalance           `json:"token_balance,omitempty"`
 	TokenUsage    *ConversationUsage      `json:"token_usage,omitempty"`
+	// Station is nil for a closed conversation or an older core.
+	Station *Station `json:"station,omitempty"`
 }
 
 // TranscriptMessage is one published message.
@@ -600,6 +673,13 @@ func (c *Client) Stores() (WorkplaceList, error) {
 func (c *Client) Info() (CoreInfo, error) {
 	var result CoreInfo
 	err := c.call("operator_info", InfoRequest{}, &result)
+	return result, err
+}
+
+// Station returns the station snapshot and the busiest processes.
+func (c *Client) Station() (StationView, error) {
+	var result StationView
+	err := c.call("operator_station", StationRequest{}, &result)
 	return result, err
 }
 

@@ -3,6 +3,7 @@ package conversation
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/witseko/agentcy/internal/core"
 	"github.com/witseko/agentcy/internal/progress"
@@ -321,7 +322,20 @@ func status(ctx context.Context, tx *sql.Tx, book *usageBook, member *participan
 		}
 		result.Set("proposal_submitted", wire.BoolValue(submitted))
 	}
+	setStationStatusField(ctx, result, member.Open, now)
 	return statusOutcome{value: result, own: own, balance: tokenState.balance}, nil
+}
+
+// setStationStatusField appends the station snapshot as the last field of an open
+// conversation's status when the daemon serves the request. Without a station manager in
+// ctx, as in store tests, the status stays unchanged.
+func setStationStatusField(ctx context.Context, result wire.Value, open bool, now int64) {
+	if !open {
+		return
+	}
+	if manager := core.StationFromContext(ctx); manager != nil {
+		result.Set("station", manager.Snapshot(time.Unix(now, 0)))
+	}
 }
 
 // setIsolationStatusFields appends isolated and unassigned_tasks fields only when active,

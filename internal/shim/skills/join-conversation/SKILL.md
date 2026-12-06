@@ -38,6 +38,7 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 6. To transfer your task, post `kind='handoff'` with `to` and the task ID in `reply_to`. Put a summary, open questions, and message references in the body.
 7. When someone offers you a handoff, reply to the handoff ID with `kind='accept'` or `kind='decline'`.
 8. When a lead reassigns a task to you, read its history and continue the work.
+9. Run heavy commands (test suites, builds) as `<run_command> <command>`. `run_command` is in your join result. Use plain `agentcy run --` when `agentcy` is on your `PATH`. The core shares the computer's cores across all conversations, so a run can wait in its queue for minutes. Start the run in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags such as `-n 16` or `-j16`, because they bypass the core's cap.
 
 ## 4. Post well
 
