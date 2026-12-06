@@ -95,7 +95,7 @@ var (
 // of the tool of the same name in the former Python core's mcp/server.py.
 func (shim *shimServer) memberTools() map[string]toolFunction {
 	return map[string]toolFunction{
-		"create_conversation":  shim.sender(shim.newCreate, createArguments),
+		"create_conversation":  shim.createConversation,
 		"invite_participant":   shim.sender(func() wire.Request { return &wire.Invite{Workspace: shim.workspace} }, inviteArguments),
 		"open_invite":          shim.sender(func() wire.Request { return &wire.OpenInvite{Workspace: shim.workspace} }, openInviteArguments),
 		"retire_participant":   shim.sender(func() wire.Request { return &wire.Retire{Workspace: shim.workspace} }, nameArguments),
@@ -140,6 +140,19 @@ func (shim *shimServer) newCreate() wire.Request {
 	return request
 }
 
+// createConversation creates a conversation and adds run_command after the core's fields
+// when the shim has one, as joinConversation does: the creating lead has no join result.
+func (shim *shimServer) createConversation(call toolCall) (wire.Value, error) {
+	result, err := shim.send(call, shim.newCreate(), createArguments)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	if shim.runCommand != "" {
+		result.Set("run_command", wire.TextValue(shim.runCommand))
+	}
+	return result, nil
+}
+
 // sender returns a tool that fills a new request from the tool arguments and sends it.
 func (shim *shimServer) sender(newRequest func() wire.Request, bindings []wire.Argument) toolFunction {
 	return func(call toolCall) (wire.Value, error) {
@@ -177,12 +190,15 @@ func (shim *shimServer) touchPresence(call toolCall, result wire.Value) {
 	}
 }
 
-// joinConversation joins and, when the slot joins from its checkpoint, tells the new chat
-// how to continue.
+// joinConversation joins, adds run_command after the core's fields when the shim has
+// one, and, when the slot joins from its checkpoint, tells the new chat how to continue.
 func (shim *shimServer) joinConversation(call toolCall) (wire.Value, error) {
 	result, err := shim.send(call, &wire.Join{Workspace: shim.workspace}, joinArguments)
 	if err != nil {
 		return wire.Value{}, err
+	}
+	if shim.runCommand != "" {
+		result.Set("run_command", wire.TextValue(shim.runCommand))
 	}
 	if !result.Has("checkpoint") {
 		return result, nil

@@ -28,6 +28,8 @@ const (
 	// MaxUnixSeconds is the last second of the year 9999, the latest accepted reset time.
 	MaxUnixSeconds = 253_402_300_799
 	MaxCursor      = math.MaxInt64
+	// MaxStationCores is the largest core count a station_run may ask for.
+	MaxStationCores = 1024
 )
 
 // The patterns of the request fields. Go's regexp anchors "$" at the end of the text, as
@@ -80,6 +82,8 @@ var (
 	BudgetRange     = IntRange{Minimum: 0, Maximum: MaxTokenCount, Exclusive: true}
 	PercentRange    = IntRange{Minimum: 0, Maximum: 100}
 	UnixTimeRange   = IntRange{Minimum: 0, Maximum: MaxUnixSeconds}
+	// StationCoresRange is the cores of a station_run.
+	StationCoresRange = IntRange{Minimum: 1, Maximum: MaxStationCores}
 )
 
 // problem builds a FieldError without a location.
@@ -281,6 +285,26 @@ func NormalizeLabel(text string) (string, *FieldError) {
 		return "", problem("Value error, Name must be in Unicode NFKC normal form", "value_error")
 	}
 	return stripped, nil
+}
+
+// SanitizeLabel fits text to the NormalizeLabel wire rule: drops hidden characters,
+// converts to NFKC normal form, trims whitespace, and truncates to MaxLabelLength code
+// points. When nothing valid remains, it returns fallback.
+func SanitizeLabel(text, fallback string) string {
+	visible := strings.Map(func(character rune) rune {
+		if isHiddenCharacter(character) {
+			return -1
+		}
+		return character
+	}, text)
+	label := strings.TrimSpace(norm.NFKC.String(visible))
+	if runes := []rune(label); len(runes) > MaxLabelLength {
+		label = strings.TrimSpace(string(runes[:MaxLabelLength]))
+	}
+	if normalized, problem := NormalizeLabel(label); problem == nil {
+		return normalized
+	}
+	return fallback
 }
 
 // NormalizeBody strips a message text and validates it like models.Body: 1 to 8192 code

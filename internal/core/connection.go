@@ -50,8 +50,13 @@ func (server *server) serveConnection(ctx context.Context, connection net.Conn) 
 			server.serveSession(ctx, connection, session)
 			return
 		}
+		if run, isRun := incoming.Member.(*wire.StationRun); isRun {
+			server.serveStationRun(ctx, connection, run)
+			return
+		}
 		_ = connection.SetReadDeadline(time.Time{})
-		requestCtx := withDisconnectConn(withPresence(ctx, server.hub), connection)
+		requestCtx := WithStation(withPresence(ctx, server.hub), server.settings.station)
+		requestCtx = withDisconnectConn(requestCtx, connection)
 		request, isExport := incoming.Operator.(*wire.OperatorExport)
 		stream := isExport && request.Stream
 		reply = server.answerDecoded(requestCtx, incoming, stream)

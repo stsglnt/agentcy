@@ -52,6 +52,8 @@ func (m model) zones() []zone {
 		help = m.searchHelp()
 	case screenWorkplaces:
 		help = m.workplacesHelp()
+	case screenStation:
+		help = m.stationHelp()
 	}
 	_, hintSpans := m.hintBar(help, m.hintBarWidth())
 	zones := place(hintSpans, 1, m.height-1)

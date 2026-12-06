@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,8 +15,10 @@ import (
 )
 
 const (
-	cursorHookUsage     = "usage: agentcy cursor-hook before|after|stop"
+	cursorHookUsage     = "usage: agentcy cursor-hook before|after|stop|shell"
 	registerCursorUsage = "usage: agentcy register-cursor"
+	// cursorHookShell is the phase of Cursor's beforeShellExecution hook.
+	cursorHookShell = "shell"
 )
 
 // runCursorHook handles one Cursor hook payload from standard input.
@@ -23,6 +26,9 @@ func runCursorHook(arguments []string) int {
 	if len(arguments) != 1 || !cursorHookPhase(arguments[0]) {
 		fmt.Fprintf(os.Stderr, "%s\n", cursorHookUsage)
 		return exitUsage
+	}
+	if arguments[0] == cursorHookShell {
+		return runCursorShellHook(os.Stdin, os.Stdout, paths.RunCommand(ownExecutable()))
 	}
 	if _, err := os.Stdout.Write(hostusage.HandleCursorHook(os.Environ(), os.Stdin, arguments[0])); err != nil {
 		return fail(err)
@@ -33,7 +39,7 @@ func runCursorHook(arguments []string) int {
 // cursorHookPhase reports whether phase is one this command serves.
 func cursorHookPhase(phase string) bool {
 	switch phase {
-	case hostusage.CursorHookBefore, hostusage.CursorHookAfter, hostusage.CursorHookStop:
+	case hostusage.CursorHookBefore, hostusage.CursorHookAfter, hostusage.CursorHookStop, cursorHookShell:
 		return true
 	default:
 		return false
@@ -70,12 +76,12 @@ func runRegisterCursor(arguments []string) int {
 	if err := registerCursor(project, cursorDir, executable); err != nil {
 		return fail(err)
 	}
-	fmt.Printf("Registered Cursor for %s.\nRestart Cursor. The usage hook is in %s.\n", project, filepath.Join(cursorDir, "hooks.json"))
+	fmt.Printf("Registered Cursor for %s.\nRestart Cursor. The usage and shell hooks are in %s.\n", project, filepath.Join(cursorDir, "hooks.json"))
 	return 0
 }
 
 // registerCursor merges the agentcy MCP server into the project's .cursor/mcp.json and
-// the usage hook into the Cursor config directory's hooks.json.
+// the usage and shell hooks into the Cursor config directory's hooks.json.
 func registerCursor(projectDir, cursorDir, executable string) error {
 	events, err := cursorHookCommands(executable)
 	if err != nil {
@@ -98,14 +104,12 @@ type cursorHookEvent struct {
 	command string
 }
 
-// cursorHookCommands returns the three hook commands for executable.
+// cursorHookCommands returns the hook commands for executable: the three usage hooks and
+// the shell hook that catches heavy commands not run behind `agentcy run`.
 func cursorHookCommands(executable string) ([]cursorHookEvent, error) {
-	if !filepath.IsAbs(executable) || strings.ContainsAny(executable, "\n\r'\"") {
-		return nil, errors.New("the agentcy path cannot be used as a Cursor hook command")
-	}
-	quoted := executable
-	if strings.ContainsAny(executable, " \t$`;|&<>*?[]{}()\\") {
-		quoted = "'" + executable + "'"
+	quoted, err := hookExecutable(executable)
+	if err != nil {
+		return nil, err
 	}
 	phases := []struct {
 		event string
@@ -114,6 +118,7 @@ func cursorHookCommands(executable string) ([]cursorHookEvent, error) {
 		{"beforeMCPExecution", hostusage.CursorHookBefore},
 		{"afterMCPExecution", hostusage.CursorHookAfter},
 		{"stop", hostusage.CursorHookStop},
+		{"beforeShellExecution", cursorHookShell},
 	}
 	events := make([]cursorHookEvent, 0, len(phases))
 	for _, phase := range phases {
@@ -122,6 +127,17 @@ func cursorHookCommands(executable string) ([]cursorHookEvent, error) {
 		})
 	}
 	return events, nil
+}
+
+// hookExecutable returns executable as the first word of a hook command that a host runs
+// through a shell, quoted by paths.ShellQuotedExecutable, or an error when that function
+// refuses it.
+func hookExecutable(executable string) (string, error) {
+	quoted, ok := paths.ShellQuotedExecutable(executable)
+	if !ok {
+		return "", errors.New("the agentcy path cannot be used as a hook command")
+	}
+	return quoted, nil
 }
 
 // mergeCursorMCP sets mcpServers.agentcy to executable and keeps every other entry.
@@ -271,4 +287,55 @@ func mergePrivateJSON(path string, merge func([]byte) ([]byte, error)) error {
 		return err
 	}
 	return os.Rename(temporary, path)
+}
+
+// cursorShellInput is the part of a beforeShellExecution payload the shell hook reads.
+type cursorShellInput struct {
+	Command string `json:"command"`
+}
+
+// cursorShellAnswer is the answer of Cursor's beforeShellExecution hook. The allow answer
+// is what beforeMCPExecution writes for a call it lets through. Cursor's documentation
+// names these fields but does not say whether allow skips Cursor's own approval of a
+// shell command.
+type cursorShellAnswer struct {
+	Permission   string `json:"permission"`
+	UserMessage  string `json:"user_message,omitempty"`
+	AgentMessage string `json:"agent_message,omitempty"`
+}
+
+// runCursorShellHook reads one beforeShellExecution payload from stdin and answers deny
+// on stdout when the command is heavy and does not run behind runCommand. Any other
+// input, and any error, gives allow. It always returns 0.
+func runCursorShellHook(stdin io.Reader, stdout io.Writer, runCommand string) int {
+	encoded, err := json.Marshal(cursorShellDecision(stdin, runCommand))
+	if err != nil {
+		encoded = []byte(`{"permission":"allow"}`)
+	}
+	// A failed write leaves Cursor without an answer; nothing else can be done here.
+	_, _ = stdout.Write(append(encoded, '\n'))
+	return 0
+}
+
+// cursorShellDecision returns deny with the wrapped form for a heavy command, and allow
+// for anything else, a payload it cannot read included.
+func cursorShellDecision(stdin io.Reader, runCommand string) cursorShellAnswer {
+	allow := cursorShellAnswer{Permission: "allow"}
+	content, ok := readHookInput(stdin)
+	if !ok || runCommand == "" {
+		return allow
+	}
+	var input cursorShellInput
+	if json.Unmarshal(content, &input) != nil {
+		return allow
+	}
+	reason, heavy := heavyReason(input.Command, runCommand)
+	if !heavy {
+		return allow
+	}
+	return cursorShellAnswer{
+		Permission:   "deny",
+		UserMessage:  "agentcy: run heavy commands behind agentcy run so agents share the cores.",
+		AgentMessage: reason,
+	}
 }

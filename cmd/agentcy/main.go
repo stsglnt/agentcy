@@ -1,7 +1,8 @@
 // Command agentcy is the per-chat MCP shim of the agentcy bridge, the core daemon, the
 // fresh worker, the launcher of the terminal UI, the team kickoff command, the conversation
-// reader, the conversation export, the store list, the Cursor registration and usage hook,
-// and the command that registers the server in Z.ai ZCode. It accepts the flags of the
+// reader, the conversation export, the store list, the station run wrapper and the station
+// load view, the Cursor registration and hooks, the Claude Code hook and its registration,
+// the Codex hook and its registration, and the command that registers the server in Z.ai ZCode. It accepts the flags of the
 // Python command (the former Python core's tools/cli.py) so existing host registrations
 // keep working.
 package main
@@ -39,6 +40,10 @@ func run(arguments []string) int {
 			return runKickoff(arguments[1:])
 		case "stores":
 			return runStores(arguments[1:])
+		case "run":
+			return runRun(arguments[1:])
+		case "station":
+			return runStation(arguments[1:])
 		case "fresh-worker":
 			return runFreshWorker(arguments[1:])
 		case "core":
@@ -49,6 +54,14 @@ func run(arguments []string) int {
 			return runRegisterCursor(arguments[1:])
 		case "register-zcode":
 			return runRegisterZcode(arguments[1:])
+		case "claude-hook":
+			return runClaudeHook(arguments[1:])
+		case "register-claude-hook":
+			return runRegisterClaudeHook(arguments[1:])
+		case "codex-hook":
+			return runCodexHook(arguments[1:])
+		case "register-codex-hook":
+			return runRegisterCodexHook(arguments[1:])
 		}
 	}
 	return runShim(arguments)

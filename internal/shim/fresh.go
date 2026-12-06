@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/witseko/agentcy/internal/paths"
 	"github.com/witseko/agentcy/internal/wire"
 	"github.com/witseko/agentcy/protocol"
 )
@@ -29,8 +30,10 @@ type freshWorker struct {
 }
 
 // NewFreshWorkerServer builds the MCP server that exposes only the joined worker's join,
-// post, read and status operations. dialSession may be nil in unit tests.
-func NewFreshWorkerServer(workspace, code string, core Exchanger, dialSession SessionDialer) (*mcp.Server, error) {
+// post, read and status operations. dialSession may be nil in unit tests. executable is
+// the absolute path of this agentcy binary, given to the worker as run_command, or "" to
+// give none.
+func NewFreshWorkerServer(workspace, code string, core Exchanger, dialSession SessionDialer, executable string) (*mcp.Server, error) {
 	signer, err := newRequestStateSigner(time.Now)
 	if err != nil {
 		return nil, err
@@ -41,6 +44,8 @@ func NewFreshWorkerServer(workspace, code string, core Exchanger, dialSession Se
 		state:     newListenState(false),
 		presence:  newPresenceTracker(workspace, dialSession, false),
 		signer:    signer,
+		// The fresh worker always runs on stdio beside the core, so the path is local.
+		runCommand: paths.RunCommand(executable),
 	}
 	worker := &freshWorker{shim: shim, code: code}
 	shim.tools = map[string]toolFunction{
@@ -78,6 +83,9 @@ func (worker *freshWorker) join(call toolCall) (wire.Value, error) {
 		return wire.Value{}, err
 	}
 	token, _ := joined.Delete("token")
+	if worker.shim.runCommand != "" {
+		joined.Set("run_command", wire.TextValue(worker.shim.runCommand))
+	}
 	worker.mutex.Lock()
 	if worker.token == "" {
 		worker.token = token.StringOf()

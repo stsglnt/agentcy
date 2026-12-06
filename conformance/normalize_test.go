@@ -52,6 +52,9 @@ type normalizer struct {
 	counts       map[string]int
 	// startUnix is the Unix time just before the daemon started.
 	startUnix int64
+	// replacedKeys maps an object key to the placeholder of its whole value. The value
+	// under "station" holds live CPU, RAM and core numbers of the test machine.
+	replacedKeys map[string]string
 }
 
 type literal struct {
@@ -64,7 +67,14 @@ func newNormalizer(startUnix int64) *normalizer {
 		placeholders: map[string]string{},
 		counts:       map[string]int{},
 		startUnix:    startUnix,
+		replacedKeys: map[string]string{"station": "<station>"},
 	}
+}
+
+// replaceKey makes the whole value under an object key the given placeholder, for a
+// value that depends on the test machine.
+func (n *normalizer) replaceKey(key, placeholder string) {
+	n.replacedKeys[key] = placeholder
 }
 
 // addLiteral registers an exact string, such as a temp path, to replace with a fixed name.
@@ -94,6 +104,9 @@ func (n *normalizer) placeholder(kind, raw string) string {
 // value normalises a decoded JSON value. The key is the object key that holds the value,
 // or "" for array items and the top level.
 func (n *normalizer) value(value any, key string) any {
+	if placeholder, replaced := n.replacedKeys[key]; replaced {
+		return placeholder
+	}
 	switch typed := value.(type) {
 	case orderedObject:
 		normalised := make(orderedObject, len(typed))

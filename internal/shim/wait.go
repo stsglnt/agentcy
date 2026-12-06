@@ -29,15 +29,15 @@ type listenState struct {
 	// oldCore is set once the core rejected a listen request: it predates listen, so this
 	// process sends a read and a status instead for the rest of its life.
 	oldCore bool
-	// contextBands is the highest context band already noted in guidance, keyed by the
+	// bands is the highest band already noted in guidance: the context band keyed by the
 	// caller's digest for its own fill and by the digest, "/" and a member name for the
-	// fill of a lead's member.
-	contextBands map[string]int64
+	// fill of a lead's member, and the station bands keyed by the digest and a station key.
+	bands map[string]int64
 }
 
 // newListenState returns an empty state; withTeams enables the team snapshot memory.
 func newListenState(withTeams bool) *listenState {
-	state := &listenState{silentWaits: map[string]int{}, contextBands: map[string]int64{}}
+	state := &listenState{silentWaits: map[string]int{}, bands: map[string]int64{}}
 	if withTeams {
 		state.lastTeams = map[string]string{}
 	}
@@ -93,28 +93,27 @@ func (state *listenState) teamUnchanged(digest, fingerprint string, hasMessages 
 	return false
 }
 
-// maxTrackedContextBands caps contextBands, which holds a key per lead member too.
-const maxTrackedContextBands = maxTrackedListeners * wire.MaxSlots
+// maxTrackedBands caps bands, which holds a key per lead member and the station keys too.
+const maxTrackedBands = maxTrackedListeners * (wire.MaxSlots + 2)
 
-// enteredContextBand records the context band of percent under key and reports whether
-// it is higher than the band noted before. A fill below the lowest band forgets the key,
-// so the notes come again after a compaction.
-func (state *listenState) enteredContextBand(key string, percent int64) bool {
-	band := contextBand(percent)
+// enteredBand records band under key and reports whether it is higher than the band
+// noted before. Band 0 forgets the key, so the notes come again after a compaction or
+// after the station returns to normal.
+func (state *listenState) enteredBand(key string, band int64) bool {
 	state.mutex.Lock()
 	defer state.mutex.Unlock()
 	if band == 0 {
-		delete(state.contextBands, key)
+		delete(state.bands, key)
 		return false
 	}
-	noted, exists := state.contextBands[key]
+	noted, exists := state.bands[key]
 	if band <= noted {
 		return false
 	}
-	if !exists && len(state.contextBands) >= maxTrackedContextBands {
-		clear(state.contextBands)
+	if !exists && len(state.bands) >= maxTrackedBands {
+		clear(state.bands)
 	}
-	state.contextBands[key] = band
+	state.bands[key] = band
 	return true
 }
 
@@ -283,6 +282,9 @@ func finishWait(page wire.Value, status progress.Status, statusValue wire.Value,
 	})
 	if active {
 		next += contextNote(status, callerListener)
+		if caller.Role != progress.RoleWorker {
+			next += stationNote(statusValue, callerListener)
+		}
 	}
 	page.Set("next", wire.TextValue(next))
 	return page
@@ -339,7 +341,8 @@ func containsNumber(list wire.Value, message wire.Value) bool {
 }
 
 // attachTeamFields attaches the lead's team snapshot, or team_unchanged on a quiet wait
-// that saw the same team, and an imbalanced token balance without its prose.
+// that saw the same team, an imbalanced token balance without its prose, and a compact
+// station while heavy runs run or wait or the computer is under pressure.
 func attachTeamFields(page wire.Value, status progress.Status, statusValue wire.Value, hasMessages bool, caller listener) {
 	snapshot := teamSnapshot(statusValue, status.Participant)
 	if caller.state.teamUnchanged(caller.digest, teamFingerprint(snapshot), hasMessages) {
@@ -352,6 +355,9 @@ func attachTeamFields(page wire.Value, status progress.Status, statusValue wire.
 		compact := balance.Copy()
 		compact.Delete("recommendation")
 		page.Set("token_balance", compact)
+	}
+	if station, active := compactStation(statusValue); active {
+		page.Set("station", station)
 	}
 }
 

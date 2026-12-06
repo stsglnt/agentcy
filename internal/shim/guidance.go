@@ -211,7 +211,7 @@ func contextNote(status progress.Status, caller listener) string {
 	if me.ContextPercent != nil {
 		percent = *me.ContextPercent
 	}
-	if caller.state.enteredContextBand(caller.digest, percent) {
+	if caller.state.enteredBand(caller.digest, contextBand(percent)) {
 		format := contextHalfNote
 		if percent >= contextFullBand {
 			format = contextFullNote
@@ -237,7 +237,7 @@ func memberContextNotes(members []progress.Member, me string, caller listener) s
 		if member.ContextPercent != nil {
 			percent = *member.ContextPercent
 		}
-		entered := caller.state.enteredContextBand(caller.digest+"/"+member.Name, percent)
+		entered := caller.state.enteredBand(caller.digest+"/"+member.Name, contextBand(percent))
 		if entered && percent >= contextFullBand {
 			notes += fmt.Sprintf(memberContextNote, member.Name, percent)
 		}

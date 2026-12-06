@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/witseko/agentcy/internal/paths"
+	"github.com/witseko/agentcy/internal/station"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -61,7 +62,23 @@ type Operator interface {
 	Rename(request RenameRequest) (RenamedConversation, error)
 	Search(request SearchRequest) (SearchResults, error)
 	Stores() (WorkplaceList, error)
+	Station() (StationView, error)
 }
+
+// StationRequest asks the core for the station snapshot and the busiest processes. It takes
+// no fields besides the envelope.
+type StationRequest struct{}
+
+// Station wire types alias the canonical definitions in internal/station.
+type (
+	StationCPU     = station.CPU
+	StationMemory  = station.Memory
+	StationRun     = station.RunEntry
+	StationQueued  = station.QueueEntry
+	Station        = station.Snapshot
+	StationProcess = station.Process
+	StationView    = station.View
+)
 
 // StoresRequest asks the core for its stores. It takes no fields besides the envelope.
 type StoresRequest struct{}
@@ -450,6 +467,8 @@ type ConversationStatus struct {
 	RoundDeadline *int64                  `json:"round_deadline,omitempty"`
 	TokenBalance  *TokenBalance           `json:"token_balance,omitempty"`
 	TokenUsage    *ConversationUsage      `json:"token_usage,omitempty"`
+	// Station is nil for a closed conversation or an older core.
+	Station *Station `json:"station,omitempty"`
 }
 
 // TranscriptMessage is one published message.
@@ -600,6 +619,13 @@ func (c *Client) Stores() (WorkplaceList, error) {
 func (c *Client) Info() (CoreInfo, error) {
 	var result CoreInfo
 	err := c.call("operator_info", InfoRequest{}, &result)
+	return result, err
+}
+
+// Station returns the station snapshot and the busiest processes.
+func (c *Client) Station() (StationView, error) {
+	var result StationView
+	err := c.call("operator_station", StationRequest{}, &result)
 	return result, err
 }
 

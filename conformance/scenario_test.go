@@ -206,11 +206,18 @@ func (s *scenario) sendRaw(label, description string, payload []byte, closeWrite
 // exchange performs one request and appends the normalised step to the transcript.
 func (s *scenario) exchange(label, shownRequest string, payload []byte, closeWrite bool) reply {
 	s.t.Helper()
-	s.steps++
 	line, err := exchange(s.daemon.socket, payload, closeWrite)
 	if err != nil {
-		s.t.Fatalf("step %d (%s): %v", s.steps, label, err)
+		s.t.Fatalf("step %d (%s): %v", s.steps+1, label, err)
 	}
+	return s.record(label, shownRequest, line)
+}
+
+// record appends one step with its shown request and reply line to the transcript. An
+// empty line records that the daemon sent no response.
+func (s *scenario) record(label, shownRequest, line string) reply {
+	s.t.Helper()
+	s.steps++
 	fmt.Fprintf(&s.transcript, "== %d. %s\n-> %s\n", s.steps, label, shownRequest)
 	if line == "" {
 		s.transcript.WriteString("<- <no response>\n\n")

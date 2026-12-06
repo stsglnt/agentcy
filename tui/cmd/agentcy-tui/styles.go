@@ -36,6 +36,7 @@ var (
 	accentStyle = lipgloss.NewStyle().Foreground(colorAccent)
 	warnStyle   = lipgloss.NewStyle().Foreground(colorWarn)
 	okStyle     = lipgloss.NewStyle().Foreground(colorOK)
+	errorStyle  = lipgloss.NewStyle().Foreground(colorError)
 	borderStyle = lipgloss.NewStyle().Foreground(colorBorder)
 	keyStyle    = lipgloss.NewStyle().Foreground(colorText)
 	buttonStyle = lipgloss.NewStyle().Background(colorAccent).Foreground(colorBackground).Bold(true)
