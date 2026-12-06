@@ -103,7 +103,11 @@ func listTaskDetails(ctx context.Context, tx *sql.Tx, room string, now int64) (w
 	if err != nil {
 		return wire.Value{}, err
 	}
-	return taskDetailList(timelines, board, now), nil
+	clock, err := loadTaskClock(ctx, tx, room, now)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	return taskDetailList(timelines, board, clock), nil
 }
 
 // collectTasks reads the task messages of a room and their replies, resolves each to its
@@ -168,7 +172,7 @@ func scanTimelineRow(rows *sql.Rows) (timelineRow, error) {
 }
 
 // taskDetailList builds the detail of every task, newest first.
-func taskDetailList(timelines *taskTimelines, board *taskBoard, now int64) wire.Value {
+func taskDetailList(timelines *taskTimelines, board *taskBoard, clock taskClock) wire.Value {
 	ids := slices.Sorted(maps.Keys(timelines.origins))
 	slices.Reverse(ids)
 	details := make([]wire.Value, 0, len(ids))
@@ -192,10 +196,10 @@ func taskDetailList(timelines *taskTimelines, board *taskBoard, now int64) wire.
 		if target, found := timelines.handoffTarget[state.handoff]; state.handoff != 0 && found {
 			detail.Set("pending_handoff_to", wire.TextValue(target))
 		}
-		if state.due.Valid {
-			detail.Set("due", wire.IntValue(state.due.Int64))
+		if due := clock.due(state); due.Valid {
+			detail.Set("due", wire.IntValue(due.Int64))
 		}
-		if state.overdue(now) {
+		if clock.overdue(state) {
 			detail.Set("overdue", wire.BoolValue(true))
 		}
 		details = append(details, detail)

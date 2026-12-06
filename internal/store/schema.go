@@ -9,11 +9,12 @@ import (
 
 // SchemaVersion is the current workspace store version. Version 19 stores live in
 // StoresDirectory, where no older store exists, so the migrations start at version 19.
-const SchemaVersion = 25
+const SchemaVersion = 26
 
 // The first schema in StoresDirectory, the first schema with context fill, the first
 // schema with checkpoints, the first schema with concepts, the first schema with concept
-// reviews bound to revisions, and the first schema with concept source fingerprints.
+// reviews bound to revisions, the first schema with concept source fingerprints, and the
+// first schema with per-seat previous chat usage.
 const (
 	storesSchemaVersion          = 19
 	contextSchemaVersion         = 20
@@ -21,6 +22,7 @@ const (
 	conceptSchemaVersion         = 22
 	reviewRevisionSchemaVersion  = 23
 	conceptEvidenceSchemaVersion = 24
+	seatUsageSchemaVersion       = 25
 )
 
 // LedgerSchemaVersion is the current token ledger version. Version 1 is the ledger that
@@ -91,8 +93,13 @@ func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
 			return err
 		}
 	}
+	if current < seatUsageSchemaVersion {
+		if _, err := tx.ExecContext(ctx, version25Changes); err != nil {
+			return err
+		}
+	}
 	if current < SchemaVersion {
-		_, err := tx.ExecContext(ctx, version25Changes)
+		_, err := tx.ExecContext(ctx, version26Changes)
 		return err
 	}
 	return nil
@@ -213,6 +220,22 @@ ALTER TABLE participant_usage ADD COLUMN previous_input_tokens INTEGER DEFAULT 0
 ALTER TABLE participant_usage ADD COLUMN previous_output_tokens INTEGER DEFAULT 0 NOT NULL;
 ALTER TABLE participant_usage ADD COLUMN previous_cache_read_tokens INTEGER DEFAULT 0 NOT NULL;
 ALTER TABLE participant_usage ADD COLUMN previous_cache_creation_tokens INTEGER DEFAULT 0 NOT NULL;`
+
+// Version 26 lets a conversation pause. paused_at is the time of the current pause, NULL
+// while the conversation runs. conversation_pause keeps each finished pause, so a task's
+// due time can leave out the time its conversation was paused. assignment.paused marks a
+// fresh run that a pause stopped, so the resume can relaunch it.
+const version26Changes = `ALTER TABLE conversation ADD COLUMN paused_at INTEGER;
+ALTER TABLE assignment ADD COLUMN paused INTEGER DEFAULT 0 NOT NULL;
+CREATE TABLE conversation_pause (
+	id INTEGER NOT NULL,
+	room VARCHAR NOT NULL,
+	started INTEGER NOT NULL,
+	ended INTEGER NOT NULL,
+	PRIMARY KEY (id),
+	FOREIGN KEY(room) REFERENCES conversation (id)
+);
+CREATE INDEX conversation_pause_room ON conversation_pause (room, started);`
 
 // upgradeLedger migrates a version 1 ledger to LedgerSchemaVersion.
 func upgradeLedger(ctx context.Context, tx *sql.Tx, current int) error {

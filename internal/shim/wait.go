@@ -213,14 +213,15 @@ func (state *listenState) markOldCore() {
 	state.oldCore = true
 }
 
-// needsFreshPage reports a status change that the waiting page missed: the room closed,
-// the caller was retired, or the sealed round was released.
+// needsFreshPage reports a status change that the waiting page missed: the room closed
+// or paused, the caller was retired, or the sealed round was released.
 func needsFreshPage(page wire.Value, status progress.Status) bool {
 	pageRound, _ := page.Get("round")
 	roundReleased := pageRound.StringOf() == roundSealed && status.Round == roundCritique
 	me, _ := status.Member(status.Participant)
 	newlyRetired := progress.IsRetired(me) && !flag(page, "retired")
-	return (!status.Open && !flag(page, "closed")) || newlyRetired || roundReleased
+	newlyPaused := status.Open && status.Paused && !flag(page, "paused")
+	return (!status.Open && !flag(page, "closed")) || newlyPaused || newlyRetired || roundReleased
 }
 
 // flag reads a member of a result with Python truthiness, false when absent.
@@ -249,7 +250,7 @@ func finishWait(page wire.Value, status progress.Status, statusValue wire.Value,
 	for _, field := range contextFields {
 		page.Delete(field)
 	}
-	active := status.Open && !retired
+	active := status.Open && !status.Paused && !retired
 	if active {
 		attachOwnContext(page, caller)
 		if caller.Role != progress.RoleWorker {
@@ -300,9 +301,9 @@ func attachOwnContext(page wire.Value, caller progress.Member) {
 // updateSilentWait resets or increments the caller's quiet-wait count and attaches
 // waiting_on to a quiet page outside the sealed round.
 func updateSilentWait(page wire.Value, status progress.Status, retired, pinged bool, caller listener) int {
-	if messagesOf(page).Truthy() || !status.Open || retired || pinged {
+	if messagesOf(page).Truthy() || !status.Open || status.Paused || retired || pinged {
 		caller.state.resetWaits(caller.digest)
-		if pinged && status.Open && !retired && status.Round != roundSealed {
+		if pinged && status.Open && !status.Paused && !retired && status.Round != roundSealed {
 			if pending := progress.LeadWaitingOn(status, status.Participant); len(pending) > 0 {
 				page.Set("waiting_on", wire.TextList(pending))
 			}

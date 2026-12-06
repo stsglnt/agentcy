@@ -64,6 +64,8 @@ func (handler *Handler) member(ctx context.Context, request wire.Request, worksp
 		return handler.memberExport(ctx, workspace, typed, unix)
 	case *wire.Launch:
 		return handler.launch(ctx, workspace, typed, unix)
+	case *wire.Resume:
+		return handler.memberResume(ctx, workspace, typed, unix)
 	case *wire.McpTaskStatus:
 		return handler.mcpTask(ctx, workspace, typed.TaskID, true, mcpTaskStatus)
 	case *wire.McpTaskCancel:
@@ -191,6 +193,10 @@ func describeTokenRequest(request wire.Request) memberMeta {
 	case *wire.Close:
 		return tokenMeta(typed.Token, typed.Workspace)
 	case *wire.Reopen:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.Pause:
+		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.Resume:
 		return tokenMeta(typed.Token, typed.Workspace)
 	case *wire.Release:
 		return tokenMeta(typed.Token, typed.Workspace)
@@ -321,6 +327,9 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		return res, revoked, err
 	case *wire.Reopen:
 		res, err := reopenConversation(ctx, tx, member, typed.Note, now)
+		return res, nil, err
+	case *wire.Pause:
+		res, err := pauseConversation(ctx, tx, member, typed.Note, now)
 		return res, nil, err
 	case *wire.Release:
 		res, err := release(ctx, tx, member, now)

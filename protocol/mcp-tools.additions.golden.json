@@ -414,6 +414,76 @@
         "title": "rename_participantArguments"
       },
       "name": "rename_participant"
+    },
+    {
+      "description": "As a lead or co-lead, pause this open conversation, with an optional note: {paused}. Pause only when your user asks. While it is paused, chats cannot post, claim tasks, write concepts, or launch workers; waiting reads return at once with paused=true; running fresh workers stop; and task due times stop counting down. The user can still post. Repeating pause is safe.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "description": "Your participant token from join_conversation or create_conversation.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 8192,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "An optional message to the team, posted before the event.",
+            "title": "Note"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "pause_conversationArguments"
+      },
+      "name": "pause_conversation"
+    },
+    {
+      "description": "As a lead or co-lead, resume a paused conversation, with an optional note: {resumed, relaunched}. Resume only when your user asks. Chats can post again, task due times count down again, and the fresh workers that the pause stopped start again in their slots; relaunched names them and appears only when the pause stopped any. A relaunch that fails is posted as an event. Repeating resume is safe.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "description": "Your participant token from join_conversation or create_conversation.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 8192,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "An optional message to the team, posted before the event.",
+            "title": "Note"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "resume_conversationArguments"
+      },
+      "name": "resume_conversation"
     }
   ]
 }

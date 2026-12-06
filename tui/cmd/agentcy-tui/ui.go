@@ -135,6 +135,12 @@ type (
 		conversation string
 		err          error
 	}
+	pauseChangedMsg struct {
+		conversation string
+		paused       bool
+		relaunched   []string
+		err          error
+	}
 	archivedMsg struct {
 		conversation string
 		archived     bool
@@ -338,6 +344,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onClosed(msg)
 	case reopenedMsg:
 		return m.onReopened(msg)
+	case pauseChangedMsg:
+		return m.onPauseChanged(msg)
 	case archiveCheckMsg:
 		return m.onArchiveCheck(msg)
 	case archivedMsg:

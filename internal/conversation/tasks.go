@@ -40,7 +40,10 @@ type task struct {
 	deprecated bool
 	// handoff is the message ID of the pending handoff offer, zero without one.
 	handoff int64
-	due     sql.NullInt64
+	// due is the planned due time; taskClock.due adds the paused time. start is the
+	// creation time of the task message, where its clock starts.
+	due   sql.NullInt64
+	start int64
 }
 
 // taskEvent is one message that may change task state.
@@ -62,10 +65,29 @@ func taskDeadline(created int64, dueMinutes sql.NullInt64) sql.NullInt64 {
 	return sql.NullInt64{Int64: created + dueMinutes.Int64*60, Valid: true}
 }
 
+// taskClock is the current time with the pauses of a room, which task due times leave
+// out.
+type taskClock struct {
+	now    int64
+	pauses []pauseWindow
+}
+
+// loadTaskClock reads the pauses of a room for the task clocks at now.
+func loadTaskClock(ctx context.Context, tx *sql.Tx, room string, now int64) (taskClock, error) {
+	pauses, err := roomPauses(ctx, tx, room, now)
+	return taskClock{now: now, pauses: pauses}, err
+}
+
+// due returns a task's due time moved later by the paused time.
+func (clock taskClock) due(state *task) sql.NullInt64 {
+	return pausedDue(state.due, state.start, clock.pauses)
+}
+
 // overdue recognizes an unfinished task whose due time has passed.
-func (state *task) overdue(now int64) bool {
+func (clock taskClock) overdue(state *task) bool {
 	ended := state.done || state.deprecated
-	return !ended && state.due.Valid && state.due.Int64 < now
+	due := clock.due(state)
+	return !ended && due.Valid && due.Int64 < clock.now
 }
 
 // recoverySets are the leader IDs and the inactive (retired or ended fresh-run) member
@@ -96,7 +118,7 @@ func (board *taskBoard) apply(event taskEvent) {
 		if _, exists := board.tasks[event.id]; !exists {
 			board.order = append(board.order, event.id)
 		}
-		board.tasks[event.id] = &task{owner: event.recipient, due: taskDeadline(event.created, event.dueMinutes)}
+		board.tasks[event.id] = &task{owner: event.recipient, due: taskDeadline(event.created, event.dueMinutes), start: event.created}
 		return
 	case kindAccept, kindDecline:
 		board.applyResponse(event)
@@ -332,19 +354,23 @@ func openTasks(ctx context.Context, tx *sql.Tx, room string, now int64) (map[int
 	if err != nil {
 		return nil, err
 	}
-	return openTasksOf(state.board, now), nil
+	clock, err := loadTaskClock(ctx, tx, room, now)
+	if err != nil {
+		return nil, err
+	}
+	return openTasksOf(state.board, clock), nil
 }
 
-// openTasksOf groups the unfinished tasks of a board by owner. Overdue flags use now, so
-// a cached board gives current flags.
-func openTasksOf(board *taskBoard, now int64) map[int64][]taskSummary {
+// openTasksOf groups the unfinished tasks of a board by owner. Due times and overdue
+// flags use the clock, so a cached board gives current values.
+func openTasksOf(board *taskBoard, clock taskClock) map[int64][]taskSummary {
 	byOwner := map[int64][]taskSummary{}
 	for _, id := range board.order {
 		state := board.tasks[id]
 		if state.done {
 			continue
 		}
-		summary := taskSummary{id: id, blocked: state.blocked, due: state.due, overdue: state.overdue(now)}
+		summary := taskSummary{id: id, blocked: state.blocked, due: clock.due(state), overdue: clock.overdue(state)}
 		byOwner[state.owner.Int64] = append(byOwner[state.owner.Int64], summary)
 	}
 	return byOwner

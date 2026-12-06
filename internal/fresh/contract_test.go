@@ -212,6 +212,7 @@ func TestStopReason(t *testing.T) {
 		{"running", open, ""},
 		{"closed", Run{Deadline: 2000}, StateCancelled},
 		{"retired", Run{Open: true, Retired: true, Deadline: 2000}, StateCancelled},
+		{"paused", Run{Open: true, Paused: true, Deadline: 2000}, StateCancelled},
 		{"cancel requested", Run{Open: true, CancelRequested: true, Deadline: 2000}, StateCancelled},
 		{"round moved on", Run{Open: true, Round: "sealed", CurrentRound: "critique", Deadline: 2000}, StateCancelled},
 		{"same round", Run{Open: true, Round: "sealed", CurrentRound: "sealed", RoundDeadline: 1500, Deadline: 2000}, ""},

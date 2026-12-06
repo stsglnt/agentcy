@@ -946,6 +946,96 @@
       "title": "Reopen",
       "type": "object"
     },
+    "Pause": {
+      "additionalProperties": false,
+      "description": "Pause an open conversation and optionally record a note.",
+      "properties": {
+        "workspace": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Workspace",
+          "type": "string"
+        },
+        "token": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Token",
+          "type": "string"
+        },
+        "action": {
+          "const": "pause",
+          "title": "Action",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 8192,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "action",
+        "workspace",
+        "token"
+      ],
+      "title": "Pause",
+      "type": "object"
+    },
+    "Resume": {
+      "additionalProperties": false,
+      "description": "Resume a paused conversation and optionally record a note.",
+      "properties": {
+        "workspace": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Workspace",
+          "type": "string"
+        },
+        "token": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Token",
+          "type": "string"
+        },
+        "action": {
+          "const": "resume",
+          "title": "Action",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 8192,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "action",
+        "workspace",
+        "token"
+      ],
+      "title": "Resume",
+      "type": "object"
+    },
     "ReportUsage": {
       "additionalProperties": false,
       "description": "Report exact cumulative token usage for the authenticated participant.",
@@ -1351,6 +1441,12 @@
     },
     {
       "$ref": "#/$defs/Reopen"
+    },
+    {
+      "$ref": "#/$defs/Pause"
+    },
+    {
+      "$ref": "#/$defs/Resume"
     },
     {
       "$ref": "#/$defs/Status"
