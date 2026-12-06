@@ -41,25 +41,32 @@ func SyncLedger(ctx context.Context, ledger *store.Store, workspace string, snap
 	})
 }
 
+// upsertModelUsage sets the spend of the slot's current model: the slot's cumulative spend
+// minus what its other models already hold, never below zero. The other rows keep the
+// spend of earlier chats or of the time before a model switch.
 const upsertModelUsage = `
 INSERT INTO model_usage
 	(workspace, room, slot, model, input_tokens, output_tokens, total_tokens, source, updated)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (workspace, room, slot) DO UPDATE SET
-	model = excluded.model,
+SELECT ?1, ?2, ?3, ?4, max(?5 - other.input, 0), max(?6 - other.output, 0),
+	max(?5 - other.input, 0) + max(?6 - other.output, 0), ?7, ?8
+FROM (SELECT coalesce(sum(input_tokens), 0) AS input, coalesce(sum(output_tokens), 0) AS output
+	FROM model_usage WHERE workspace = ?1 AND room = ?2 AND slot = ?3 AND model <> ?4) AS other
+WHERE true
+ON CONFLICT (workspace, room, slot, model) DO UPDATE SET
 	input_tokens = excluded.input_tokens,
 	output_tokens = excluded.output_tokens,
 	total_tokens = excluded.total_tokens,
 	source = excluded.source,
 	updated = excluded.updated`
 
-// RecordSlotUsage upserts one slot's cumulative spend: a later record for the same
-// workspace, room and slot replaces the earlier one instead of adding to it.
+// RecordSlotUsage records one slot's cumulative spend under the slot's current model. A
+// later record for the same model replaces the earlier one instead of adding to it, and
+// the spend that the slot's other models hold stays with them.
 func RecordSlotUsage(ctx context.Context, ledger *store.Store, entry LedgerEntry) error {
 	return ledger.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, upsertModelUsage,
 			entry.Workspace, entry.Room, entry.Slot, entry.Model, entry.InputTokens,
-			entry.OutputTokens, entry.InputTokens+entry.OutputTokens, entry.Source, entry.Updated)
+			entry.OutputTokens, entry.Source, entry.Updated)
 		return err
 	})
 }

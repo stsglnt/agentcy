@@ -84,7 +84,7 @@ func TestFreshWorkerExposesClaimTaskWithHiddenToken(t *testing.T) {
 		"join":       `{"conversation":"c","token":"secret-fresh-token","brief":"B"}`,
 		"claim_task": `{"task_id":2,"claimed":true}`,
 	}}
-	server, err := NewFreshWorkerServer(testWorkspace, "join-code", core, nil)
+	server, err := NewFreshWorkerServer(testWorkspace, "join-code", core, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestOnlyReadMessagesCarriesATimeoutHint(t *testing.T) {
 // Every server serves the hint on read_messages, first as the SDK writes it, and metadata
 // on no other tool.
 func TestServedToolsHintTheWaitingRead(t *testing.T) {
-	fresh, err := NewFreshWorkerServer(testWorkspace, "join-code", &fakeCore{}, nil)
+	fresh, err := NewFreshWorkerServer(testWorkspace, "join-code", &fakeCore{}, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}

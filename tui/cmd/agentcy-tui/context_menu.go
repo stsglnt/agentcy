@@ -835,6 +835,8 @@ func (m model) rightClickCenter(x int, y int, row int, bodyHeight int) model {
 	switch m.screen {
 	case screenSearch:
 		return m.rightClickSearch(x, y, row, bodyHeight)
+	case screenWorkplaces:
+		return m.closeContextMenu()
 	case screenChat:
 		if m.chat.tab == tabTasks {
 			return m.rightClickTasks(x, y, row, bodyHeight)

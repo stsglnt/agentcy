@@ -239,6 +239,18 @@
             }
           ],
           "default": null
+        },
+        "station": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Station"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Present while the conversation is open and the core serves the request."
         }
       },
       "required": [
@@ -3181,6 +3193,364 @@
       ],
       "title": "ConceptSummary",
       "type": "object"
+    },
+    "StationStatus": {
+      "additionalProperties": false,
+      "description": "Read the station snapshot and the 15 busiest processes.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "action": {
+          "const": "operator_station",
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "key",
+        "action"
+      ],
+      "title": "StationStatus",
+      "type": "object"
+    },
+    "StationCpu": {
+      "additionalProperties": false,
+      "description": "The 1 and 5 minute load averages, the 1 minute load in percent of the cores, and on Linux the CPU use since the previous reading.",
+      "properties": {
+        "load1": {
+          "type": "number",
+          "title": "Load1"
+        },
+        "load5": {
+          "type": "number",
+          "title": "Load5"
+        },
+        "load_percent": {
+          "type": "integer",
+          "title": "Load Percent"
+        },
+        "used_percent": {
+          "type": "integer",
+          "title": "Used Percent"
+        }
+      },
+      "required": [
+        "load1",
+        "load5",
+        "load_percent"
+      ],
+      "title": "StationCpu",
+      "type": "object"
+    },
+    "StationMemory": {
+      "additionalProperties": false,
+      "description": "RAM and swap in MB. A total of 0 means not available.",
+      "properties": {
+        "total_mb": {
+          "type": "integer",
+          "title": "Total Mb"
+        },
+        "available_mb": {
+          "type": "integer",
+          "title": "Available Mb"
+        },
+        "available_percent": {
+          "type": "integer",
+          "title": "Available Percent"
+        },
+        "swap_used_mb": {
+          "type": "integer",
+          "title": "Swap Used Mb"
+        },
+        "swap_total_mb": {
+          "type": "integer",
+          "title": "Swap Total Mb"
+        }
+      },
+      "required": [
+        "total_mb",
+        "available_mb",
+        "available_percent",
+        "swap_used_mb",
+        "swap_total_mb"
+      ],
+      "title": "StationMemory",
+      "type": "object"
+    },
+    "StationRunEntry": {
+      "additionalProperties": false,
+      "description": "One run that holds a grant, oldest first.",
+      "properties": {
+        "label": {
+          "type": "string",
+          "title": "Label"
+        },
+        "folder": {
+          "type": "string",
+          "title": "Folder"
+        },
+        "cores": {
+          "type": "integer",
+          "title": "Cores"
+        },
+        "age_seconds": {
+          "type": "integer",
+          "title": "Age Seconds"
+        }
+      },
+      "required": [
+        "label",
+        "folder",
+        "cores",
+        "age_seconds"
+      ],
+      "title": "StationRunEntry",
+      "type": "object"
+    },
+    "StationQueueEntry": {
+      "additionalProperties": false,
+      "description": "One waiting run, in queue order.",
+      "properties": {
+        "label": {
+          "type": "string",
+          "title": "Label"
+        },
+        "folder": {
+          "type": "string",
+          "title": "Folder"
+        },
+        "cores": {
+          "type": "integer",
+          "title": "Cores"
+        },
+        "waiting_seconds": {
+          "type": "integer",
+          "title": "Waiting Seconds"
+        },
+        "reason": {
+          "enum": [
+            "cores",
+            "memory"
+          ],
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "folder",
+        "cores",
+        "waiting_seconds",
+        "reason"
+      ],
+      "title": "StationQueueEntry",
+      "type": "object"
+    },
+    "Station": {
+      "additionalProperties": false,
+      "description": "The station's core budget, its runs and queue, and its CPU and RAM. An open conversation's status carries it as its last field.",
+      "properties": {
+        "cores": {
+          "type": "integer",
+          "title": "Cores"
+        },
+        "budget": {
+          "type": "integer",
+          "title": "Budget"
+        },
+        "granted": {
+          "type": "integer",
+          "title": "Granted"
+        },
+        "queued": {
+          "type": "integer",
+          "title": "Queued"
+        },
+        "pressure": {
+          "enum": [
+            "ok",
+            "high",
+            "critical"
+          ],
+          "title": "Pressure",
+          "type": "string"
+        },
+        "pressure_reasons": {
+          "items": {
+            "enum": [
+              "cpu",
+              "memory"
+            ],
+            "type": "string"
+          },
+          "title": "Pressure Reasons",
+          "type": "array"
+        },
+        "cpu": {
+          "$ref": "#/$defs/StationCpu"
+        },
+        "memory": {
+          "$ref": "#/$defs/StationMemory"
+        },
+        "runs": {
+          "items": {
+            "$ref": "#/$defs/StationRunEntry"
+          },
+          "maxItems": 16,
+          "title": "Runs",
+          "type": "array"
+        },
+        "queue": {
+          "items": {
+            "$ref": "#/$defs/StationQueueEntry"
+          },
+          "maxItems": 16,
+          "title": "Queue",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cores",
+        "budget",
+        "granted",
+        "queued",
+        "pressure",
+        "pressure_reasons",
+        "cpu",
+        "memory",
+        "runs",
+        "queue"
+      ],
+      "title": "Station",
+      "type": "object"
+    },
+    "StationProcess": {
+      "additionalProperties": false,
+      "description": "One busy process: the base name of its command, never its arguments.",
+      "properties": {
+        "pid": {
+          "type": "integer",
+          "title": "Pid"
+        },
+        "cpu_percent": {
+          "type": "number",
+          "title": "Cpu Percent"
+        },
+        "memory_mb": {
+          "type": "integer",
+          "title": "Memory Mb"
+        },
+        "command": {
+          "type": "string",
+          "title": "Command"
+        }
+      },
+      "required": [
+        "pid",
+        "cpu_percent",
+        "memory_mb",
+        "command"
+      ],
+      "title": "StationProcess",
+      "type": "object"
+    },
+    "StationSnapshot": {
+      "additionalProperties": false,
+      "description": "The result of operator_station: the station object with the busiest processes appended.",
+      "properties": {
+        "cores": {
+          "type": "integer",
+          "title": "Cores"
+        },
+        "budget": {
+          "type": "integer",
+          "title": "Budget"
+        },
+        "granted": {
+          "type": "integer",
+          "title": "Granted"
+        },
+        "queued": {
+          "type": "integer",
+          "title": "Queued"
+        },
+        "pressure": {
+          "enum": [
+            "ok",
+            "high",
+            "critical"
+          ],
+          "title": "Pressure",
+          "type": "string"
+        },
+        "pressure_reasons": {
+          "items": {
+            "enum": [
+              "cpu",
+              "memory"
+            ],
+            "type": "string"
+          },
+          "title": "Pressure Reasons",
+          "type": "array"
+        },
+        "cpu": {
+          "$ref": "#/$defs/StationCpu"
+        },
+        "memory": {
+          "$ref": "#/$defs/StationMemory"
+        },
+        "runs": {
+          "items": {
+            "$ref": "#/$defs/StationRunEntry"
+          },
+          "maxItems": 16,
+          "title": "Runs",
+          "type": "array"
+        },
+        "queue": {
+          "items": {
+            "$ref": "#/$defs/StationQueueEntry"
+          },
+          "maxItems": 16,
+          "title": "Queue",
+          "type": "array"
+        },
+        "processes": {
+          "description": "Up to 15 processes, by CPU percent, then memory. Empty when the listing fails.",
+          "items": {
+            "$ref": "#/$defs/StationProcess"
+          },
+          "maxItems": 15,
+          "title": "Processes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cores",
+        "budget",
+        "granted",
+        "queued",
+        "pressure",
+        "pressure_reasons",
+        "cpu",
+        "memory",
+        "runs",
+        "queue",
+        "processes"
+      ],
+      "title": "StationSnapshot",
+      "type": "object"
     }
   },
   "title": "agentcy operator protocol v1",
@@ -3250,6 +3620,9 @@
     },
     {
       "$ref": "#/$defs/ListStores"
+    },
+    {
+      "$ref": "#/$defs/StationStatus"
     }
   ]
 }

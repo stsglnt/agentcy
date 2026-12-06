@@ -69,6 +69,12 @@ func (m model) regionAt(x int) region {
 // onClick routes a left or right click to the window, form or main screen part under it.
 // Row 0 is the top bar, so body rows start at 1.
 func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
+	if m.keysPanel.open {
+		if id := m.zoneAt(mouse.X, mouse.Y); id != "" {
+			return m.clickZone(id)
+		}
+		return m, nil
+	}
 	if m.rename.open || m.taskAlert.open {
 		// These dialogs are modal: only their keys act until enter or esc closes them.
 		return m, nil
@@ -129,6 +135,9 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	case regionCenter:
 		if m.screen == screenSearch {
 			return m.clickSearch(row, bodyHeight)
+		}
+		if m.screen == screenWorkplaces {
+			return m.clickWorkplace(row, bodyHeight)
 		}
 		if m.screen == screenChat && m.chat.tab == tabTasks {
 			return m.clickTasks(row, bodyHeight)
@@ -377,6 +386,8 @@ func (m model) onWheel(mouse tea.Mouse) (model, tea.Cmd) {
 			return m.scrollTranscriptBy(-step * wheelLines)
 		case screenSearch:
 			m.search.selected = min(max(m.search.selected+step, 0), max(len(m.search.hits)-1, 0))
+		case screenWorkplaces:
+			m.moveWorkplaceSelection(step)
 		}
 	case regionTeam:
 		bodyHeight := max(m.height-2, 1)

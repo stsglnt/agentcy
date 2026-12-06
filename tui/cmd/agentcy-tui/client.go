@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/witseko/agentcy/internal/paths"
+	"github.com/witseko/agentcy/internal/station"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -60,6 +61,40 @@ type Operator interface {
 	Archive(request ArchiveRequest) (ArchivedConversation, error)
 	Rename(request RenameRequest) (RenamedConversation, error)
 	Search(request SearchRequest) (SearchResults, error)
+	Stores() (WorkplaceList, error)
+	Station() (StationView, error)
+}
+
+// StationRequest asks the core for the station snapshot and the busiest processes. It takes
+// no fields besides the envelope.
+type StationRequest struct{}
+
+// Station wire types alias the canonical definitions in internal/station.
+type (
+	StationCPU     = station.CPU
+	StationMemory  = station.Memory
+	StationRun     = station.RunEntry
+	StationQueued  = station.QueueEntry
+	Station        = station.Snapshot
+	StationProcess = station.Process
+	StationView    = station.View
+)
+
+// StoresRequest asks the core for its stores. It takes no fields besides the envelope.
+type StoresRequest struct{}
+
+// Workplace is one store of the core: the conversations of one project folder. Directory
+// is the project folder of its newest conversation that has one, or "" when none has.
+type Workplace struct {
+	Key           string `json:"key"`
+	Directory     string `json:"directory"`
+	Conversations int    `json:"conversations"`
+	LastActivity  *int64 `json:"last_activity"`
+}
+
+// WorkplaceList holds the stores of the core, the most recently active first.
+type WorkplaceList struct {
+	Stores []Workplace `json:"stores"`
 }
 
 // InfoRequest asks the running core daemon for its version. It takes no fields besides
@@ -432,6 +467,8 @@ type ConversationStatus struct {
 	RoundDeadline *int64                  `json:"round_deadline,omitempty"`
 	TokenBalance  *TokenBalance           `json:"token_balance,omitempty"`
 	TokenUsage    *ConversationUsage      `json:"token_usage,omitempty"`
+	// Station is nil for a closed conversation or an older core.
+	Station *Station `json:"station,omitempty"`
 }
 
 // TranscriptMessage is one published message.
@@ -571,10 +608,24 @@ func bridgeHome() (string, error) {
 	return paths.DataDir(home, set)
 }
 
+// Stores lists the core's stores, one workplace per project folder.
+func (c *Client) Stores() (WorkplaceList, error) {
+	var result WorkplaceList
+	err := c.call("operator_stores", StoresRequest{}, &result)
+	return result, err
+}
+
 // Info returns the running core daemon's version.
 func (c *Client) Info() (CoreInfo, error) {
 	var result CoreInfo
 	err := c.call("operator_info", InfoRequest{}, &result)
+	return result, err
+}
+
+// Station returns the station snapshot and the busiest processes.
+func (c *Client) Station() (StationView, error) {
+	var result StationView
+	err := c.call("operator_station", StationRequest{}, &result)
 	return result, err
 }
 

@@ -1,0 +1,113 @@
+== 1. a default run is granted 6 cores
+-> {"action": "station_run", "directory": "<checkout>", "label": "go test"}
+<- {
+  "result": {
+    "state": "granted",
+    "cores": 6,
+    "nice": 10
+  }
+}
+
+== 2. a second default run is granted 6 cores
+-> {"action": "station_run", "cores": null, "directory": "<checkout>", "label": "cargo", "reattach": false}
+<- {
+  "result": {
+    "state": "granted",
+    "cores": 6,
+    "nice": 10
+  }
+}
+
+== 3. a third run waits at position 1 for cores
+-> {"action": "station_run", "directory": "<checkout>", "label": "pytest"}
+<- {
+  "result": {
+    "state": "queued",
+    "position": 1,
+    "reason": "cores",
+    "cores": 6,
+    "budget": 12,
+    "granted": 12
+  }
+}
+
+== 4. operator_station shows the budget, the runs and the queue
+-> {"action": "operator_station", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "cores": 16,
+    "budget": 12,
+    "granted": 12,
+    "queued": 1,
+    "pressure": "<pressure>",
+    "pressure_reasons": "<pressure-reasons>",
+    "cpu": "<cpu>",
+    "memory": "<memory>",
+    "runs": [
+      {
+        "label": "go test",
+        "folder": "<checkout>",
+        "cores": 6,
+        "age_seconds": "<age-seconds>"
+      },
+      {
+        "label": "cargo",
+        "folder": "<checkout>",
+        "cores": 6,
+        "age_seconds": "<age-seconds>"
+      }
+    ],
+    "queue": [
+      {
+        "label": "pytest",
+        "folder": "<checkout>",
+        "cores": 6,
+        "waiting_seconds": "<waiting-seconds>",
+        "reason": "cores"
+      }
+    ],
+    "processes": "<processes>"
+  }
+}
+
+== 5. closing the first connection grants the third run
+-> <same connection, no request>
+<- {
+  "result": {
+    "state": "granted",
+    "cores": 6,
+    "nice": 10
+  }
+}
+
+== 6. operator_station shows the third run holding cores and an empty queue
+-> {"action": "operator_station", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "cores": 16,
+    "budget": 12,
+    "granted": 12,
+    "queued": 0,
+    "pressure": "<pressure>",
+    "pressure_reasons": "<pressure-reasons>",
+    "cpu": "<cpu>",
+    "memory": "<memory>",
+    "runs": [
+      {
+        "label": "cargo",
+        "folder": "<checkout>",
+        "cores": 6,
+        "age_seconds": "<age-seconds>"
+      },
+      {
+        "label": "pytest",
+        "folder": "<checkout>",
+        "cores": 6,
+        "age_seconds": "<age-seconds>"
+      }
+    ],
+    "queue": [],
+    "processes": "<processes>"
+  }
+}
+

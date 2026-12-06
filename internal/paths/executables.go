@@ -56,6 +56,30 @@ func FindOnPath(name, pathValue string, pathSet bool) string {
 	return ""
 }
 
+// ShellQuotedExecutable returns executable as the first word of a command line that a
+// shell reads: in single quotes when it holds a space or a shell character, as it is
+// otherwise. It reports false when executable is relative or holds a quote or a line
+// break, which single quotes cannot carry safely.
+func ShellQuotedExecutable(executable string) (string, bool) {
+	if !filepath.IsAbs(executable) || strings.ContainsAny(executable, "\n\r'\"") {
+		return "", false
+	}
+	if strings.ContainsAny(executable, " \t$`;|&<>*?[]{}()\\") {
+		return "'" + executable + "'", true
+	}
+	return executable, true
+}
+
+// RunCommand returns the wrapper prefix for heavy commands: executable quoted for a shell
+// followed by " run --", or "" when ShellQuotedExecutable refuses executable.
+func RunCommand(executable string) string {
+	quoted, ok := ShellQuotedExecutable(executable)
+	if !ok {
+		return ""
+	}
+	return quoted + " run --"
+}
+
 // IsExecutableFile reports whether path, after following symbolic links, is a regular
 // file that the current user may execute.
 func IsExecutableFile(path string) bool {

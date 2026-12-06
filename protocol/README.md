@@ -102,10 +102,66 @@ the 17 v1 actions, and returns `{"version": "<release-version>"}`. An older core
 `operator_stores` exists only in the Go core. Like `operator_info`, it carries `version: 1` and
 `key` and takes no `directory` or extra fields. It returns `{"stores": [...]}`, the most recently
 active store first. Each entry has `key` (the store's file name without `.sqlite3`), `directory`
-(the project folder of the newest conversation that has one, or `null`), `conversations` (the
+(the project folder of the newest conversation whose folder still exists, else the newest
+recorded folder, or `null` when none is recorded), `conversations` (the
 number of conversations), and `last_activity` (the Unix time of the newest message or
 conversation, or `null` for an empty store). The core skips a store that it cannot open and logs
 it. `agentcy stores` prints this list.
+
+# Station
+
+The station is the computer that all members share. The core keeps one budget of its cores, a queue of runs, and a CPU and RAM monitor in memory. [DESIGN.md](../DESIGN.md#station-load) describes the rules. `agentcy run` uses `station_run`, and `agentcy station` uses `operator_station`.
+
+### `station_run`
+
+`station_run` is a member request without a token or key. The owner-only socket is the admission rule, as for `create` and `list_closed`. It has no `workspace` and no `version`. The fields, in this order, are `action`, `cores`, `label`, `directory`, and `reattach`:
+
+- `cores` is an integer from 1 to 1024, or null or absent for the default request.
+- `label` is the name of the run. It is required. After the core strips it, it has 1 to 64 characters and no control or format characters.
+- `directory` is the absolute folder of the run. It is required, has at most 4096 bytes, and holds no control characters.
+- `reattach` is a boolean, false by default. It is true when the wrapper reconnects to a new core during a run.
+
+The core rejects unknown fields with `Invalid bridge arguments`. Example:
+
+```
+{"action":"station_run","cores":null,"label":"go test","directory":"/work/project","reattach":false}
+```
+
+The connection stays open for the whole run. The core answers with more than one line on it. A run that must wait gets a queued line at once. The core sends it again only when the position or the reason changes:
+
+```
+{"result":{"state":"queued","position":2,"reason":"cores","cores":6,"budget":12,"granted":12}}
+```
+
+The `reason` is `cores` or `memory`. `cores` is the request of the run after the default and the clamp. `budget` and `granted` are the cores of the budget and the cores that runs hold now. When the core grants cores, it sends the granted line once:
+
+```
+{"result":{"state":"granted","cores":6,"nice":10}}
+```
+
+After the granted line the connection stays open and silent. The core frees the grant when the connection closes or when the core drains. While a connection waits, the core checks the queue again every 2 seconds.
+
+The core clamps `cores` to `max_cores_per_run` and grants at least 1. A reply holds only the grant and the position of the caller. A request with `reattach: true` is granted at once, also over the budget. The core answers the error `Too many station runs` in two cases: a request without `reattach` arrives while 64 runs wait, or a request with `reattach: true` arrives while 64 runs hold grants.
+
+`operator_station` exists only in the Go core. The v1 examples file has no example for it. The cases file has cases for it.
+
+### `operator_station`
+
+`operator_station` is an operator request. Its fields are `version` (1), `key`, and `action`. It returns the `station` object and `processes`. The result key order is `cores`, `budget`, `granted`, `queued`, `pressure`, `pressure_reasons`, `cpu`, `memory`, `runs`, `queue`, and `processes`. `processes` lists at most 15 processes, by CPU, then memory. Each entry has `pid`, `cpu_percent`, `memory_mb`, and `command`, the base name of the command, never its arguments. The list is empty when the process listing fails. The status of a conversation does not carry `processes`. The terminal UI and `agentcy station` use this request.
+
+### The `station` object
+
+The field order is `cores`, `budget`, `granted`, `queued`, `pressure`, `pressure_reasons`, `cpu`, `memory`, `runs`, and `queue`:
+
+```
+{"cores":16,"budget":12,"granted":12,"queued":1,"pressure":"ok","pressure_reasons":["cpu","memory"],
+ "cpu":{"load1":9.8,"load5":7.1,"load_percent":61},
+ "memory":{"total_mb":32768,"available_mb":3170,"available_percent":9,"swap_used_mb":5685,"swap_total_mb":7168},
+ "runs":[{"label":"go","folder":"/abs","cores":6,"age_seconds":41}],
+ "queue":[{"label":"pytest","folder":"/abs","cores":6,"waiting_seconds":12,"reason":"cores"}]}
+```
+
+`pressure` is `ok`, `high`, or `critical`. `pressure_reasons` lists `cpu` and `memory` when they apply. `cpu.used_percent` follows `load_percent` when the computer reports it (Linux). The status of an open conversation carries the object as its last field, `station`: `conversation_status`, `listen`, and `operator_show`. A closed conversation has no `station` field. A lead's waiting read carries a compact copy when runs exist, a queue exists, or the pressure is not `ok`.
 
 # Member protocol
 
@@ -128,7 +184,7 @@ Three files pin the request side of the protocol:
 
 | File | Content |
 | --- | --- |
-| [member.v1.schema.json](member.v1.schema.json) | JSON schema of the 20 request actions: the 19 generated from the models of the former Python core, plus `listen`, added by hand (see "Go core only" below). It shows fields, types, and limits. It cannot show the rules below, so use the cases for them. |
+| [member.v1.schema.json](member.v1.schema.json) | JSON schema of the 23 request actions: the 19 generated from the models of the former Python core, plus `listen`, `ping`, `session`, and `station_run`, added by hand (see "Go core only" below and "Station" above). It shows fields, types, and limits. It cannot show the rules below, so use the cases for them. |
 | [member.v1.cases.json](member.v1.cases.json) | Accept and reject cases, derived by running the real validator, never written by hand. |
 | `internal/wire/cases_test.go` | Replays every case against the Go validator. |
 
@@ -155,8 +211,8 @@ Rules that the schema does not show, and that the cases cover:
 - Unknown fields are rejected. A repeated key keeps its last value.
 - `create` needs an invitee or `open_invite`, and `deadline_minutes` needs `sealed`.
 
-[operator.v1.cases.json](operator.v1.cases.json) holds the same kind of cases for the 21
-`operator_*` actions, and `internal/wire/operator_cases_test.go` and
+[operator.v1.cases.json](operator.v1.cases.json) holds the same kind of cases for the 22
+`operator_*` actions (all but `operator_info` and `operator_stores`), and `internal/wire/operator_cases_test.go` and
 `internal/core/operatorkey_test.go` replay them against the Go validator and the core's key check. All cases use the key `fake-operator-key-0001` as the core's key. A
 case adds `error`, the string the core answers, when the core rejects the line. The order of the
 checks decides that string:
@@ -259,7 +315,7 @@ remains valid and older shims receive unchanged v1 responses.
 
 The shim and the fresh worker serve the MCP tool for `claim_task` (the shim also serves `export_conversation`, `write_concept`, `list_concepts`, and `search_concepts`), and the new `isolated` and `supersedes` tool arguments, from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json) and [mcp-tools.fresh-worker.additions.golden.json](mcp-tools.fresh-worker.additions.golden.json), appended to the recorded tool lists of both eras. `go test ./internal/shim` checks their limits against the wire limits.
 
-The shim applies the `descriptions` updates in its additions file to both eras. The `create_conversation` description supports creation through the configured bridge, including stdio in a VM.
+The shim applies the `descriptions` updates in its additions file to both eras. The `create_conversation` description supports creation through the configured bridge, including stdio in a VM. It also says that on a local stdio bridge the result holds `run_command`, the wrapper for heavy commands (see "Station" above).
 
 A `meta` member of the additions file maps a tool name to the `_meta` object of its definition. `read_messages` carries `timeoutMs: 60000` there, which asks the host to allow one full waiting read: ZCode ends a tool call after 30 seconds unless the tool asks for longer.
 

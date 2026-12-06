@@ -142,7 +142,7 @@ func runShim(arguments []string) int {
 	server, err := shim.NewServer(shim.Config{
 		Workspace: key, Directory: recordedDirectory(directory), Version: version,
 		Core: coreClient(), DialSession: dialCorePassive, OverHTTP: options.httpSet,
-		HostEnviron: os.Environ(),
+		HostEnviron: os.Environ(), Executable: ownExecutable(),
 	})
 	if err != nil {
 		return fail(err)

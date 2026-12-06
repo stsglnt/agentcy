@@ -1,7 +1,18 @@
 package wire
 
+import (
+	"fmt"
+	"regexp"
+)
+
 // The schemas of the member requests, from the former Python core's conversations/models.py. Each lists
 // its fields in the order of the Python model's dump.
+
+// stationDirectoryPattern is an absolute path without control characters.
+var stationDirectoryPattern = regexp.MustCompile(`^/[^\x00-\x1f\x7f]*$`)
+
+// stationDirectoryPatternText is stationDirectoryPattern as errors print it.
+const stationDirectoryPatternText = `^/[^\x00-\x1f\x7f]*$`
 
 // memberFields returns the leading fields of every request that carries a token.
 func memberFields(workspace, token *string, action string) []fieldSpec {
@@ -225,4 +236,25 @@ func (request *ClaimTask) schema() requestSchema {
 		&omittedNullIntField{optionalIntField{"task_id", &request.TaskID, MessageRange}},
 	)
 	return requestSchema{title: "ClaimTask", fields: fields}
+}
+
+// schema has no workspace and no token: the station is one per computer, not per store.
+func (request *StationRun) schema() requestSchema {
+	return requestSchema{title: "StationRun", fields: []fieldSpec{
+		actionField{request.Action()},
+		&optionalIntField{"cores", &request.Cores, StationCoresRange},
+		&textField{"label", &request.Label, checkLabel},
+		&textField{"directory", &request.Directory, checkStationDirectory},
+		&boolField{key: "reattach", target: &request.Reattach},
+	}}
+}
+
+// checkStationDirectory checks the folder of a station run: an absolute path of at most
+// MaxDirectoryLength bytes without control characters, because snapshots show it in a
+// terminal.
+func checkStationDirectory(errors *fieldErrors, location string, text *string) {
+	if len(*text) > MaxDirectoryLength {
+		errors.add(location, problem(fmt.Sprintf("String should have at most %d bytes", MaxDirectoryLength), "string_too_long"))
+	}
+	errors.add(location, CheckPattern(*text, stationDirectoryPattern, stationDirectoryPatternText))
 }

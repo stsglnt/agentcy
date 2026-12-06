@@ -86,9 +86,9 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 // version19Fixture is the sqlite_master dump of a new version 19 workspace store.
 const version19Fixture = "workspace_v19_master.jsonl"
 
-// currentFixture is the sqlite_master dump of a new version 24 workspace store: the
+// currentFixture is the sqlite_master dump of a new version 25 workspace store: the
 // version 19 schema followed by the workspace migrations.
-const currentFixture = "workspace_v24_master.jsonl"
+const currentFixture = "workspace_v25_master.jsonl"
 
 // fixtureRows reads a checked-in sqlite_master dump: the ledger one the Python core wrote
 // at commit 17eb9ce, or one of the Go workspace schemas.
@@ -147,7 +147,7 @@ func compareRows(t *testing.T, got, want [][]any) {
 	}
 }
 
-// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 24
+// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 25
 // dump and checks that it lives in a private stores directory.
 func TestNewStoreMatchesCurrentSchema(t *testing.T) {
 	directory := newDataDir(t)
@@ -267,7 +267,8 @@ func TestOldStoresInTheDataDirectoryAreIgnored(t *testing.T) {
 	}
 }
 
-func TestNewLedgerMatchesPythonSchema(t *testing.T) {
+// A new ledger is the Python ledger schema migrated to LedgerSchemaVersion.
+func TestNewLedgerIsTheMigratedPythonSchema(t *testing.T) {
 	directory := newDataDir(t)
 	ledger, err := newRegistry(t, directory).OpenLedger(context.Background())
 	if err != nil {
@@ -277,8 +278,46 @@ func TestNewLedgerMatchesPythonSchema(t *testing.T) {
 		t.Errorf("Path = %s", ledger.Path())
 	}
 	database := openRaw(t, ledger.Path())
-	compareRows(t, masterRows(t, database), fixtureRows(t, "python_ledger_master.jsonl"))
+	compareRows(t, masterRows(t, database), fixtureRows(t, "ledger_v2_master.jsonl"))
 	if version := userVersion(t, database); version != LedgerSchemaVersion {
+		t.Errorf("user_version = %d, want %d", version, LedgerSchemaVersion)
+	}
+}
+
+// A version 1 ledger keeps its rows when it is migrated, and then holds one row per model
+// of a slot.
+func TestVersion1LedgerIsMigrated(t *testing.T) {
+	ctx := context.Background()
+	directory := newDataDir(t)
+	raw := openRaw(t, filepath.Join(directory, LedgerFilename))
+	statements := []string{
+		ledgerSchema,
+		"INSERT INTO model_usage VALUES ('w', 'r', 1, 'model-a', 100, 50, 150, 'reported', 7)",
+		"PRAGMA user_version=1",
+	}
+	for _, statement := range statements {
+		if _, err := raw.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ledger, err := newRegistry(t, directory).OpenLedger(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var count, total int64
+	err = ledger.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("INSERT INTO model_usage VALUES ('w', 'r', 1, 'model-b', 7, 3, 10, 'reported', 8)"); err != nil {
+			return err
+		}
+		return tx.QueryRow("SELECT count(*), sum(total_tokens) FROM model_usage").Scan(&count, &total)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 || total != 160 {
+		t.Errorf("rows = %d, total = %d, want 2 rows and 160", count, total)
+	}
+	if version := userVersion(t, openRaw(t, ledger.Path())); version != LedgerSchemaVersion {
 		t.Errorf("user_version = %d, want %d", version, LedgerSchemaVersion)
 	}
 }
@@ -349,7 +388,7 @@ func TestOtherVersionsAreRefused(t *testing.T) {
 		}
 	}
 	directory := newDataDir(t)
-	if _, err := openRaw(t, filepath.Join(directory, LedgerFilename)).Exec("PRAGMA user_version=2"); err != nil {
+	if _, err := openRaw(t, filepath.Join(directory, LedgerFilename)).Exec("PRAGMA user_version=" + strconv.Itoa(LedgerSchemaVersion+1)); err != nil {
 		t.Fatal(err)
 	}
 	_, err := newRegistry(t, directory).OpenLedger(ctx)

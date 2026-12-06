@@ -36,6 +36,9 @@ type Limits struct {
 type Reading struct {
 	Counters Counters
 	Limits   Limits
+	// Model is the model of the latest own response, "" when the host did not record a
+	// name that report_usage accepts.
+	Model string
 }
 
 // newWindow returns a known window with the percent rounded and both values clamped to

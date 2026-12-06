@@ -36,6 +36,7 @@ var (
 	accentStyle = lipgloss.NewStyle().Foreground(colorAccent)
 	warnStyle   = lipgloss.NewStyle().Foreground(colorWarn)
 	okStyle     = lipgloss.NewStyle().Foreground(colorOK)
+	errorStyle  = lipgloss.NewStyle().Foreground(colorError)
 	borderStyle = lipgloss.NewStyle().Foreground(colorBorder)
 	keyStyle    = lipgloss.NewStyle().Foreground(colorText)
 	buttonStyle = lipgloss.NewStyle().Background(colorAccent).Foreground(colorBackground).Bold(true)
@@ -119,31 +120,74 @@ type hint struct {
 	action string
 }
 
-// hintBar draws the bottom bar hints and returns where each clickable key is. A hovered
-// hint is highlighted.
-func (m model) hintBar(hints []hint) (string, []span) {
+// hintBar draws the bottom bar hints within width columns and returns where each clickable
+// key is. A hovered hint is highlighted. When the hints do not fit, the gaps shrink first,
+// then hints before the last one give way to the keys panel hint, so the last hint (usually
+// quit) stays visible.
+func (m model) hintBar(hints []hint, width int) (string, []span) {
+	gap := 3
+	if hintsWidth(hints, gap) > width {
+		gap = 2
+	}
+	if len(hints) > 1 && hintsWidth(hints, gap) > width {
+		hints = m.fitHints(hints, gap, width)
+	}
 	var builder strings.Builder
 	var spans []span
 	x := 0
 	for index, item := range hints {
 		if index > 0 {
-			builder.WriteString("   ")
-			x += 3
+			builder.WriteString(strings.Repeat(" ", gap))
+			x += gap
 		}
 		text := keyStyle.Render(item.key) + " " + dimStyle.Render(item.action)
-		width := ansi.StringWidth(item.key) + 1 + ansi.StringWidth(item.action)
+		itemWidth := hintWidth(item)
 		id := "key:" + item.key
 		if _, clickable := hintKey(item.key); clickable {
 			if m.hover == id {
 				text = lipgloss.NewStyle().Background(colorSelect).Foreground(colorBright).
 					Render(item.key + " " + item.action)
 			}
-			spans = append(spans, span{id: id, x0: x, x1: x + width})
+			spans = append(spans, span{id: id, x0: x, x1: x + itemWidth})
 		}
 		builder.WriteString(text)
-		x += width
+		x += itemWidth
 	}
 	return builder.String(), spans
+}
+
+// fitHints drops hints before the last one until the rest fit in width, and puts the keys
+// panel hint in their place so the dropped hints stay one key away.
+func (m model) fitHints(hints []hint, gap int, width int) []hint {
+	more := hint{m.keysPanelKey(), "all keys"}
+	last := hints[len(hints)-1]
+	kept := len(hints) - 1
+	for {
+		fitted := make([]hint, 0, kept+2)
+		fitted = append(fitted, hints[:kept]...)
+		fitted = append(fitted, more, last)
+		if kept == 0 || hintsWidth(fitted, gap) <= width {
+			return fitted
+		}
+		kept--
+	}
+}
+
+// hintWidth returns the columns one "key action" hint takes.
+func hintWidth(item hint) int {
+	return ansi.StringWidth(item.key) + 1 + ansi.StringWidth(item.action)
+}
+
+// hintsWidth returns the columns the hints take with gap columns between them.
+func hintsWidth(hints []hint, gap int) int {
+	total := 0
+	for index, item := range hints {
+		if index > 0 {
+			total += gap
+		}
+		total += hintWidth(item)
+	}
+	return total
 }
 
 // pad cuts or fills a styled line to exactly width columns.
@@ -227,4 +271,26 @@ func overlay(base []string, box []string, row int, col int, width int) []string 
 		out[target] = left + line + right
 	}
 	return out
+}
+
+// highlightBlock draws the rows of one list entry with the selection or hover band, or
+// indented by one column when it is neither.
+func highlightBlock(block []string, selected bool, hovered bool, width int) []string {
+	drawn := make([]string, len(block))
+	for row, line := range block {
+		switch {
+		case selected:
+			drawn[row] = fill(accentStyle.Render("▎")+line, width, colorSelect)
+		case hovered:
+			drawn[row] = fill(dimStyle.Render("▎")+line, width, colorBand)
+		default:
+			drawn[row] = " " + line
+		}
+	}
+	return drawn
+}
+
+// hintBarWidth returns the columns the bottom bar has for hints, after its leading space.
+func (m model) hintBarWidth() int {
+	return max(m.width-1, 0)
 }

@@ -23,6 +23,10 @@ const (
 	screenChat
 	// screenSearch shows the search box and its results in the center.
 	screenSearch
+	// screenWorkplaces shows the stores of the core, one per project folder, in the center.
+	screenWorkplaces
+	// screenStation shows the station load and the busiest processes in the center.
+	screenStation
 )
 
 const (
@@ -71,10 +75,12 @@ type (
 		err     error
 	}
 	listMsg struct {
-		archived bool
-		all      bool
-		list     ConversationList
-		err      error
+		// directory is the folder the list was asked for, which changes with the workplace.
+		directory string
+		archived  bool
+		all       bool
+		list      ConversationList
+		err       error
 	}
 	showMsg struct {
 		conversation string
@@ -135,10 +141,11 @@ type (
 		err          error
 	}
 	searchedMsg struct {
-		query   string
-		all     bool
-		results SearchResults
-		err     error
+		query     string
+		directory string
+		all       bool
+		results   SearchResults
+		err       error
 	}
 	copiedMsg struct {
 		name string
@@ -171,6 +178,8 @@ type model struct {
 	ticks        int
 	plugins      []string
 	list         listState
+	workplaces   workplacesState
+	station      stationState
 	form         formState
 	chat         chatState
 	search       searchState
@@ -189,6 +198,8 @@ type model struct {
 	popup popupState
 	// taskAlert stops a close or an archive while tasks are unfinished.
 	taskAlert taskAlertState
+	// keysPanel lists every key hint when the bottom bar is too narrow for them.
+	keysPanel keysPanelState
 	// mouseOff hands the mouse back to the terminal so its own text selection works.
 	mouseOff bool
 	// sidebarCols and teamCols are the side column widths, changed by dragging a divider.
@@ -197,8 +208,6 @@ type model struct {
 	dragging    divider
 	// archivedCollapsed hides the archived members of the team panel under their header.
 	archivedCollapsed bool
-	// teamScroll is how many lines of the team panel are scrolled off its top.
-	teamScroll int
 	// hover is the id of the clickable part under the pointer, or "".
 	hover string
 	// invitations holds the join codes this UI session received, by conversation and
@@ -292,7 +301,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pluginsMsg:
 		return m.onPlugins(msg), nil
 	case listMsg:
-		return m.onList(msg), nil
+		return m.onList(msg).openWorkplacesWhenEmpty(msg)
+	case workplacesMsg:
+		return m.onWorkplaces(msg)
+	case workplaceCheckedMsg:
+		return m.onWorkplaceChecked(msg)
+	case stationMsg:
+		return m.onStation(msg), nil
 	case showMsg:
 		return m.onShow(msg)
 	case tasksMsg:
@@ -352,6 +367,12 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.popup.kind != popupNone {
 		return m.popupKey(msg)
 	}
+	if m.keysPanel.open {
+		return m.keysPanelInput(msg)
+	}
+	if m.opensKeysPanel(msg) {
+		return m.openKeysPanel(), nil
+	}
 	if m.cores.open {
 		return m.coresKey(msg)
 	}
@@ -372,6 +393,10 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.formKey(msg)
 	case screenSearch:
 		return m.searchKey(msg)
+	case screenWorkplaces:
+		return m.workplacesKey(msg)
+	case screenStation:
+		return m.stationKey(msg)
 	case screenChat:
 		if m.inviteWindow.open {
 			return m.inviteKey(msg)
@@ -432,8 +457,16 @@ func (m model) onTick() (tea.Model, tea.Cmd) {
 			commands = append(commands, pollTasks)
 		}
 	}
+	if m.screen == screenStation {
+		var pollStation tea.Cmd
+		m, pollStation = m.pollStation()
+		commands = append(commands, pollStation)
+	}
 	if m.ticks%listRefreshTicks == 0 {
 		commands = append(commands, m.loadList())
+		if m.screen == screenWorkplaces {
+			commands = append(commands, m.loadWorkplaces())
+		}
 		if !m.offline && (!m.infoLoaded || m.ticks%(listRefreshTicks*5) == 0) {
 			commands = append(commands, m.loadInfo())
 		}
@@ -548,46 +581,40 @@ func (m model) View() tea.View {
 	}
 	bodyHeight := max(m.height-2, 1)
 	var body []string
-	var help []hint
-	switch m.screen {
-	case screenNew:
-		body, help = column(m.formView(bodyHeight), m.width, bodyHeight), m.formHelp()
-	case screenSearch:
-		body, help = m.mainView(bodyHeight), m.searchHelp()
-	default:
-		body, help = m.mainView(bodyHeight), m.mainHelp()
+	if m.screen == screenNew {
+		body = column(m.formView(bodyHeight), m.width, bodyHeight)
+	} else {
+		body = m.mainView(bodyHeight)
 	}
 	if m.screen == screenChat && (m.chat.closing || m.chat.retiring != "") {
 		body = m.drawConfirm(body)
 	}
 	if m.rename.open {
 		body = m.drawRename(body)
-		help = []hint{{"⏎", "rename"}, {"esc", "cancel"}}
 	}
 	if m.concepts.open {
 		body = m.drawConcepts(body)
-		help = m.conceptsHelp()
 	}
 	if m.cores.open {
 		body = m.drawCores(body)
-		help = m.coresHelp()
 	}
 	if m.contextMenu.open {
 		body = m.drawContextMenu(body)
-		help = m.contextMenuHelp()
 	}
 	if m.taskAlert.open {
 		body = m.drawTaskAlert(body)
-		help = m.taskAlertHelp()
+	}
+	if m.keysPanel.open {
+		body = m.drawKeysPanel(body)
 	}
 	if m.popup.kind != popupNone {
 		body = m.drawPopup(body)
-		help = []hint{{"esc", "dismiss"}}
 	}
+	help := m.currentHelp()
 	lines := make([]string, 0, m.height)
 	lines = append(lines, m.topBar())
 	lines = append(lines, body...)
-	bar, _ := m.hintBar(help)
+	bar, _ := m.hintBar(help, m.hintBarWidth())
 	lines = append(lines, fill(" "+bar, m.width, colorBar))
 	view := tea.NewView(strings.Join(lines, "\n"))
 	view.AltScreen = true
@@ -595,6 +622,38 @@ func (m model) View() tea.View {
 		view.MouseMode = tea.MouseModeAllMotion
 	}
 	return view
+}
+
+// currentHelp returns the hints of the bottom bar: those of the top window, else those of
+// the screen.
+func (m model) currentHelp() []hint {
+	switch {
+	case m.popup.kind != popupNone:
+		return []hint{{"esc", "dismiss"}}
+	case m.keysPanel.open:
+		return m.keysPanelHelp()
+	case m.taskAlert.open:
+		return m.taskAlertHelp()
+	case m.contextMenu.open:
+		return m.contextMenuHelp()
+	case m.cores.open:
+		return m.coresHelp()
+	case m.concepts.open:
+		return m.conceptsHelp()
+	case m.rename.open:
+		return []hint{{"⏎", "rename"}, {"esc", "cancel"}}
+	}
+	switch m.screen {
+	case screenNew:
+		return m.formHelp()
+	case screenSearch:
+		return m.searchHelp()
+	case screenWorkplaces:
+		return m.workplacesHelp()
+	case screenStation:
+		return m.stationHelp()
+	}
+	return m.mainHelp()
 }
 
 // mainView draws the chat list beside the open conversation and its team.
@@ -606,6 +665,10 @@ func (m model) mainView(height int) []string {
 		center = m.chatView(centerWidth, height)
 	case screenSearch:
 		center = m.searchView(centerWidth, height)
+	case screenWorkplaces:
+		center = m.workplacesView(centerWidth, height)
+	case screenStation:
+		center = m.stationView(centerWidth, height)
 	default:
 		center = m.homeView(centerWidth, height)
 	}
@@ -796,7 +859,7 @@ func (m model) loadList() tea.Cmd {
 	request := ListRequest{Directory: m.directory, Archived: m.list.archived, All: m.allFolders}
 	return func() tea.Msg {
 		list, err := client.List(request)
-		return listMsg{archived: request.Archived, all: request.All, list: list, err: err}
+		return listMsg{directory: request.Directory, archived: request.Archived, all: request.All, list: list, err: err}
 	}
 }
 

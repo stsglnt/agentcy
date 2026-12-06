@@ -21,6 +21,9 @@ func (server *server) dispatch(ctx context.Context, incoming wire.Incoming) (wir
 			result.Set("version", wire.TextValue(server.settings.version))
 			return result, nil
 		}
+		if _, isStation := incoming.Operator.(*wire.OperatorStation); isStation {
+			return server.stationStatus(ctx, now), nil
+		}
 		if operatorPing, isPing := incoming.Operator.(*wire.OperatorPing); isPing {
 			return server.pingOperator(ctx, operatorPing, now)
 		}

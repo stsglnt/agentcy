@@ -74,3 +74,29 @@ func TestFindOnPathSkipsDirectoriesAndNonExecutables(t *testing.T) {
 		t.Errorf("found %q", got)
 	}
 }
+
+func TestShellQuotedExecutableQuotesShellCharactersAndRefusesUnsafePaths(t *testing.T) {
+	cases := []struct {
+		executable string
+		want       string
+		ok         bool
+	}{
+		{"/usr/local/bin/agentcy", "/usr/local/bin/agentcy", true},
+		{"/Users/a b/bin/agentcy", "'/Users/a b/bin/agentcy'", true},
+		{"/Applications/Agent (1)/run", "'/Applications/Agent (1)/run'", true},
+		{"/opt/agentcy$HOME/bin/agentcy", "'/opt/agentcy$HOME/bin/agentcy'", true},
+		{"/opt/back\\slash/agentcy", "'/opt/back\\slash/agentcy'", true},
+		{"", "", false},
+		{"bin/agentcy", "", false},
+		{"/tmp/it's/agentcy", "", false},
+		{"/tmp/say \"hi\"/agentcy", "", false},
+		{"/tmp/line\nbreak/agentcy", "", false},
+		{"/tmp/return\rbreak/agentcy", "", false},
+	}
+	for _, test := range cases {
+		got, ok := ShellQuotedExecutable(test.executable)
+		if got != test.want || ok != test.ok {
+			t.Errorf("ShellQuotedExecutable(%q) = %q, %v, want %q, %v", test.executable, got, ok, test.want, test.ok)
+		}
+	}
+}

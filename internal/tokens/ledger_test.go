@@ -89,6 +89,40 @@ func TestLedgerRespectsResetWindowCutoffs(t *testing.T) {
 	}
 }
 
+// A slot whose chats run different models keeps each model's spend: the current model
+// gets the slot total minus what the other models hold, and switching back to an earlier
+// model adds to that model's row.
+func TestLedgerKeepsTheSpendOfEachModelOfASlot(t *testing.T) {
+	ledger, _ := openLedger(t)
+	other := func(input, output, updated int64) LedgerEntry {
+		entry := claude("w", "r", 1, input, output, updated)
+		entry.Model = "gpt-6"
+		return entry
+	}
+	models := []string{"claude-sonnet-4-6", "gpt-6"}
+	steps := []struct {
+		entry LedgerEntry
+		want  map[string]int64
+	}{
+		{claude("w", "r", 1, 100, 50, 1), map[string]int64{"claude-sonnet-4-6": 150}},
+		{other(107, 53, 2), map[string]int64{"claude-sonnet-4-6": 150, "gpt-6": 10}},
+		{other(120, 60, 3), map[string]int64{"claude-sonnet-4-6": 150, "gpt-6": 30}},
+		{claude("w", "r", 1, 125, 65, 4), map[string]int64{"claude-sonnet-4-6": 160, "gpt-6": 30}},
+		// A lower slot total never drives a row below zero.
+		{other(10, 5, 5), map[string]int64{"claude-sonnet-4-6": 160, "gpt-6": 0}},
+	}
+	for index, step := range steps {
+		record(t, ledger, step.entry)
+		spend, err := ModelSpend(context.Background(), ledger, models, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(spend, step.want) {
+			t.Errorf("step %d: spend = %v, want %v", index, spend, step.want)
+		}
+	}
+}
+
 func TestModelSpendSkipsEmptyAndDuplicateNames(t *testing.T) {
 	ledger, _ := openLedger(t)
 	record(t, ledger, claude("w", "r", 1, 1, 2, 3))

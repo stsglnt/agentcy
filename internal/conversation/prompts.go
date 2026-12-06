@@ -21,7 +21,7 @@ const (
 		"host's subagents when it has them and keep only their conclusions. Keep one checkpoint " +
 		"note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. " +
 		"When you instruct a subagent, be verbatim: pass the task text and the brief text it needs " +
-		"word for word, do not paraphrase. " +
+		"word for word, do not paraphrase. " + runCommandRule +
 		waitRepeatRequest + " Follow the bridge's 'next' guidance."
 	openJoinPrompt = "Use agentcy to join with CODE (pass your preferred name if you want one). It returns " +
 		"the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if " +
@@ -34,7 +34,7 @@ const (
 		"their conclusions. Keep one checkpoint note (state, decisions, open items, file " +
 		"references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. " +
 		"When you instruct a subagent, be verbatim: pass the task " +
-		"text and the brief text it needs word for word, do not paraphrase. " +
+		"text and the brief text it needs word for word, do not paraphrase. " + runCommandRule +
 		waitRepeatRequest + " Follow the bridge's 'next' guidance."
 	leadJoinPrompt = "Use agentcy to join with CODE. You lead this conversation. Read the shared brief and " +
 		"catch up from cursor zero. Assign tasks with kind='task', the worker's name in 'to', " +
@@ -50,13 +50,21 @@ const (
 		"Track the team status in read_messages, assign follow-up work when workers finish, and post " +
 		"brief team updates so waiting teammates stay active. Mind teammate token budgets in " +
 		"team/token_balance and prefer assigning new tasks or handoffs to models with more remaining " +
-		"budget. All members share one computer: give each member a limit of parallel processes for " +
-		"heavy commands (test suites, builds) so the team total fits the computer, and keep message " +
-		"traffic low. When your user asks to export or document the work, distill the decisions, " +
+		"budget. All members share one computer. The core queues heavy runs across all conversations on it, " +
+		"so you assign no process limits: watch 'station' in conversation_status and on your reads, and put " +
+		"heavy tasks in sequence when runs wait or the station reports pressure. Keep message traffic low. " +
+		runCommandRule + "When your user asks to export or document the work, distill the decisions, " +
 		"playbooks and outcome into write_concept calls that cite message IDs, then ask your user to " +
 		"verify them in the terminal UI and export. " + waitRepeatRequest + " Messages from " + humanLabel + " come from " +
 		"your user. Follow the bridge's guidance during this turn."
 )
+
+// runCommandRule is the sentence of every join prompt on heavy commands, with its trailing
+// space. It holds no path: the stdio shim adds the path as run_command to the join result.
+const runCommandRule = "Run heavy commands (test suites, builds) as `<run_command> <command>`, with " +
+	"'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can " +
+	"wait for minutes: start it in the background when your host can, or set the shell tool timeout to its " +
+	"maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. "
 
 // waitRepeatRequest is the sentence of every join prompt that asks for the repeated waiting
 // read in the user's voice. A silent wait is the same read_messages call each time, and the
@@ -85,7 +93,7 @@ func roleJoinTemplate(role string) string {
 	return leadJoinPrompt
 }
 
-// formatJoinPrompt prefixes a join prompt with a "[<conversation>] <name> (<role>) -
+// formatJoinPrompt prefixes a join prompt with a "[<ID tag>] <name> (<role>) -
 // <shared job>" heading and asks the agent to title its session with the heading (join_prompt in
 // repository.py). An empty template means joinPrompt.
 func formatJoinPrompt(brief string, options joinPromptOptions) string {

@@ -90,7 +90,7 @@ make conformance
 
 Each test starts its own daemon with a new private `AGENTCY_HOME` and a new project folder under `/tmp`, and stops the daemon at the end. The suite never reads or writes `~/.agentcy`. Without the `conformance` build tag, `go test ./...` skips the suite.
 
-Normalization replaces values that change between runs with placeholders: `<room-1>` for a conversation ID, `<code-1>` for a join code, `<token-1>` for a participant token, `<workspace-1>` for a store key, `<proposal-1>` for a proposal ID, `<checkout>` and `<home>` for temp paths, and `<now>` or `<now+30m>` for a Unix time relative to the daemon start. The first distinct value of a kind gets number 1. The goldens keep the key order of every object and the exact text of every error.
+Normalization replaces values that change between runs with placeholders: `<room-1>` for a conversation ID, `<code-1>` for a join code, `<token-1>` for a participant token, `<workspace-1>` for a store key, `<proposal-1>` for a proposal ID, `<checkout>` and `<home>` for temp paths, `<station>` for the whole `station` object of a status (its load and memory values change with the computer), and `<now>` or `<now+30m>` for a Unix time relative to the daemon start. The first distinct value of a kind gets number 1. The goldens keep the key order of every object and the exact text of every error.
 
 To add a scenario:
 
@@ -151,8 +151,8 @@ Versions before the Go core ran a Python core. The Go core gives the same respon
 
 - **Fresh runs.** The assignment worker inspects a running fresh run every 5 seconds, not every second. A state change shows up to 5 seconds later. A stop or a cancel stays immediate.
 - **SIGTERM.** The Go core stops cleanly: it stops accepting, ends waiting reads, gives running requests 5 seconds, removes the socket, and closes the stores.
-- **Store versions.** The Go core keeps its stores in `stores/` in the data directory, at schema version 24, and migrates a version 19 through 23 store there forward when it opens it. It answers `Unsupported bridge database version` for a store at any other version and logs the fix to `core.log`. It never reads the files that earlier versions wrote in the data directory itself, so their conversations do not show up (see [Upgrade from a Python version](upgrade-from-python.md)).
-- **`listen`.** The Go core adds the member action `listen`, one exchange for a waiting read and its status (see the [protocol](../protocol/README.md#go-core-only-listen)).
+- **Store versions.** The Go core keeps its stores in `stores/` in the data directory, at schema version 25, and migrates a version 19 through 24 store there forward when it opens it. It answers `Unsupported bridge database version` for a store at any other version and logs the fix to `core.log`. It never reads the files that earlier versions wrote in the data directory itself, so their conversations do not show up (see [Upgrade from a Python version](upgrade-from-python.md)).
+- **`listen`.** The Go core adds the member action `listen`, one exchange for a waiting read and its status (see the [protocol](../protocol/README.md#go-core-only-listen-ping-and-session)).
 
 ## Release binaries
 

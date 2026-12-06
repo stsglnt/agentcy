@@ -2,9 +2,11 @@ package conversation
 
 import (
 	"database/sql"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/witseko/agentcy/internal/tokens"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -76,6 +78,71 @@ func TestReportUsageAfterReinviteAddsToTheSlot(t *testing.T) {
 	joined100 := strings.HasSuffix(rows[0], " 100/50/0/0") || strings.HasSuffix(rows[1], " 100/50/0/0")
 	if !joined7 || !joined100 {
 		t.Fatalf("rows = %v", rows)
+	}
+}
+
+// A reinvite starts the seat's usage from zero, while the conversation total keeps what
+// the earlier chat spent and adds what the new chat reports.
+func TestReinviteResetsSeatUsageButKeepsTheConversationTotal(t *testing.T) {
+	h := newCacheHarness(t, wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}}, "Worker")
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: h.tokens["Worker"], InputTokens: 100, OutputTokens: 50})
+	invited := h.member(&wire.Invite{Workspace: h.workspace, Token: h.tokens["Lead"], Name: "Worker", Reinvite: true})
+	status := h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens["Lead"]})
+	if tokens := field(status, "members", "Worker", "usage", "conversation_tokens").Compact(); tokens != "0" {
+		t.Fatalf("seat conversation_tokens after the reinvite = %s, want 0", tokens)
+	}
+	if total := field(status, "token_usage", "total_tokens").Compact(); total != "150" {
+		t.Fatalf("conversation total_tokens after the reinvite = %s, want 150", total)
+	}
+	joined := h.member(&wire.Join{Workspace: h.workspace, Code: text(invited, "code")})
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: text(joined, "token"), InputTokens: 7, OutputTokens: 3})
+	status = h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens["Lead"]})
+	if tokens := field(status, "members", "Worker", "usage", "conversation_tokens").Compact(); tokens != "10" {
+		t.Fatalf("seat conversation_tokens after the new report = %s, want 10", tokens)
+	}
+	if total := field(status, "token_usage", "total_tokens").Compact(); total != "160" {
+		t.Fatalf("conversation total_tokens after the new report = %s, want 160", total)
+	}
+}
+
+// A reinvite without a model drops the seat's old model, and the new chat's first report
+// that names a model binds the seat to it.
+func TestReinviteReplacesTheSeatModel(t *testing.T) {
+	h := newCacheHarness(t, wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}}, "Worker")
+	oldModel, newModel := "zai/glm-5", "gpt-6"
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: h.tokens["Worker"], InputTokens: 10, OutputTokens: 5, Model: &oldModel})
+	invited := h.member(&wire.Invite{Workspace: h.workspace, Token: h.tokens["Lead"], Name: "Worker", Reinvite: true})
+	status := h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens["Lead"]})
+	if model, found := field(status, "members", "Worker", "usage").Get("model"); found && model.Text != "" {
+		t.Fatalf("model %s survived the reinvite", model.Compact())
+	}
+	joined := h.member(&wire.Join{Workspace: h.workspace, Code: text(invited, "code")})
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: text(joined, "token"), InputTokens: 1, OutputTokens: 1, Model: &newModel})
+	status = h.member(&wire.Status{Workspace: h.workspace, Token: h.tokens["Lead"]})
+	if model := field(status, "members", "Worker", "usage", "model").Compact(); model != `"gpt-6"` {
+		t.Fatalf("seat model after the new report = %s, want \"gpt-6\"", model)
+	}
+}
+
+// After a reinvite onto another model, the ledger keeps the earlier chat's spend under
+// the earlier model and counts only the new chat's spend under the new model.
+func TestReinviteKeepsTheLedgerSpendOfTheEarlierModel(t *testing.T) {
+	h := newCacheHarness(t, wire.Create{Invitees: []wire.Slot{{Name: "Worker"}}}, "Worker")
+	oldModel, newModel := "zai/glm-5", "gpt-6"
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: h.tokens["Worker"], InputTokens: 100, OutputTokens: 50, Model: &oldModel})
+	invited := h.member(&wire.Invite{Workspace: h.workspace, Token: h.tokens["Lead"], Name: "Worker", Reinvite: true})
+	joined := h.member(&wire.Join{Workspace: h.workspace, Code: text(invited, "code")})
+	h.member(&wire.ReportUsage{Workspace: h.workspace, Token: text(joined, "token"), InputTokens: 7, OutputTokens: 3, Model: &newModel})
+	ledger, err := h.shared.Stores.OpenLedger(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spend, err := tokens.ModelSpend(h.ctx, ledger, []string{oldModel, newModel}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int64{oldModel: 150, newModel: 10}; !reflect.DeepEqual(spend, want) {
+		t.Fatalf("ledger spend = %v, want %v", spend, want)
 	}
 }
 

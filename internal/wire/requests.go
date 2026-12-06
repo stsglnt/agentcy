@@ -269,6 +269,20 @@ type ClaimTask struct {
 	TaskID       *int64
 }
 
+// StationRun asks the core for a share of the station's cores for one heavy command. It
+// carries no token: the owner-only socket is the admission rule. The connection stays
+// open for the whole run, and the core frees the grant when it closes.
+type StationRun struct {
+	// Cores is the requested core count, or nil for the default request.
+	Cores *int64
+	// Label names the run in station snapshots.
+	Label string
+	// Directory is the absolute folder of the run, shown in snapshots and never opened.
+	Directory string
+	// Reattach marks a run that kept running while the core restarted.
+	Reattach bool
+}
+
 // Action returns "create".
 func (*Create) Action() string { return "create" }
 
@@ -340,3 +354,6 @@ func (*McpTaskCancel) Action() string { return "mcp_task_cancel" }
 
 // Action returns "claim_task".
 func (*ClaimTask) Action() string { return "claim_task" }
+
+// Action returns "station_run".
+func (*StationRun) Action() string { return "station_run" }
