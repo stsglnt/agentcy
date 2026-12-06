@@ -299,6 +299,10 @@ func (m model) clickZone(id string) (tea.Model, tea.Cmd) {
 		return m.openSearch()
 	case "cores":
 		return m.openCores()
+	case "workplaces":
+		if m.screen != screenWorkplaces && m.canOpenWorkplaces() {
+			return m.openWorkplaces()
+		}
 	case "view":
 		return m.showArchive(argument == "archived")
 	case "tab":

@@ -230,6 +230,7 @@ func press(t *testing.T, m model, key string) (model, tea.Cmd) {
 		"ctrl+d":    {Code: 'd', Mod: tea.ModCtrl},
 		"ctrl+f":    {Code: 'f', Mod: tea.ModCtrl},
 		"ctrl+t":    {Code: 't', Mod: tea.ModCtrl},
+		"ctrl+w":    {Code: 'w', Mod: tea.ModCtrl},
 		"space":     {Code: ' ', Text: " "},
 	}
 	msg, named := keys[key]
@@ -781,7 +782,7 @@ func TestCreateOpensTheInviteWindowForManualSlots(t *testing.T) {
 
 func TestTeamPanelCopiesAMemberPrompt(t *testing.T) {
 	fake := &fakeOperator{}
-	m := chatModel(t, fake)
+	m := sized(chatModel(t, fake), 140, 30)
 	var copied []string
 	m.clipboard = func(text string) error {
 		copied = append(copied, text)
@@ -1508,7 +1509,7 @@ func TestMemberStateShowsOpenTasksAsWorking(t *testing.T) {
 
 func TestRetireFromTeamPanelConfirmsAndCancels(t *testing.T) {
 	fake := &fakeOperator{}
-	m := chatModel(t, fake)
+	m := sized(chatModel(t, fake), 140, 30)
 	m.invitations[testConversation] = map[string]JoinInvitation{
 		foldName("Reviewer"): {Participant: "Reviewer", Code: "W", JoinPrompt: "join W"},
 	}
@@ -1843,7 +1844,7 @@ func TestTeamPanelShowsArchivedSectionAndPreservesOldParticipants(t *testing.T) 
 
 func TestMakeLeadAndRoleSlashCommandsUpdateRunningTUI(t *testing.T) {
 	fake := &fakeOperator{}
-	m := chatModel(t, fake)
+	m := sized(chatModel(t, fake), 140, 30)
 	showsBefore := len(fake.shows)
 	listsBefore := len(fake.lists)
 
@@ -2858,7 +2859,7 @@ func TestReinviteCommandSendsReinvite(t *testing.T) {
 
 func TestPingAndRelaunchCommandsAndPresenceState(t *testing.T) {
 	fake := &fakeOperator{plugins: PluginList{Plugins: []PluginSummary{{Name: "glm", Model: "zai/glm-5"}}}}
-	m := chatModel(t, fake)
+	m := sized(chatModel(t, fake), 140, 30)
 	m.plugins = []string{"glm"}
 
 	// /ping dispatches operator_ping and displays the woken notice.
@@ -2989,11 +2990,11 @@ func TestTopBarDisplaysVersionAndFitsNarrowTerminals(t *testing.T) {
 		wantLeft    string
 		wantRight   string
 	}{
-		{version: "0.8.0", coreVersion: "0.8.0", wantLeft: " agentcy tui v0.8.0  /work", wantRight: "● core v0.8.0 · 0 chats"},
-		{version: "v0.8.0", coreVersion: "0.7.1", wantLeft: " agentcy tui v0.8.0  /work", wantRight: "▲ core v0.7.1 · 0 chats"},
-		{version: "0.8.0", coreLegacy: true, wantLeft: " agentcy tui v0.8.0  /work", wantRight: "▲ core older · 0 chats"},
-		{version: "dev", wantLeft: " agentcy tui dev  /work", wantRight: "● core running · 0 chats"},
-		{version: "", wantLeft: " agentcy  /work", wantRight: "● core running · 0 chats"},
+		{version: "0.8.0", coreVersion: "0.8.0", wantLeft: " agentcy tui v0.8.0  Workplaces / /work", wantRight: "● core v0.8.0 · 0 chats"},
+		{version: "v0.8.0", coreVersion: "0.7.1", wantLeft: " agentcy tui v0.8.0  Workplaces / /work", wantRight: "▲ core v0.7.1 · 0 chats"},
+		{version: "0.8.0", coreLegacy: true, wantLeft: " agentcy tui v0.8.0  Workplaces / /work", wantRight: "▲ core older · 0 chats"},
+		{version: "dev", wantLeft: " agentcy tui dev  Workplaces / /work", wantRight: "● core running · 0 chats"},
+		{version: "", wantLeft: " agentcy  Workplaces / /work", wantRight: "● core running · 0 chats"},
 	}
 	for _, tc := range cases {
 		m := sized(newModel(&fakeOperator{}, "/work"), 120, 30)
@@ -3033,10 +3034,10 @@ func TestTopBarDisplaysVersionAndFitsNarrowTerminals(t *testing.T) {
 		t.Fatalf("80-col topBar width = %d, want 80", width)
 	}
 	stripped := ansi.Strip(rawBar)
-	if !strings.HasPrefix(stripped, " agentcy tui v0.8.0  …") || !strings.Contains(stripped, "core v0.8.0") {
+	if !strings.HasPrefix(stripped, " agentcy tui v0.8.0  Workplaces / …") || !strings.Contains(stripped, "core v0.8.0") {
 		t.Fatalf("expected left-truncated path with TUI and core versions in 80 cols, got %q", stripped)
 	}
-	if len(zones) != 1 || zones[0].id != "cores" || zones[0].x1 > 80 {
+	if len(zones) != 2 || zones[0].id != "workplaces" || zones[1].id != "cores" || zones[1].x1 > 80 {
 		t.Fatalf("80-col zones = %+v", zones)
 	}
 
@@ -3266,7 +3267,7 @@ func TestMentionSuggestionsCompleteTheTypedName(t *testing.T) {
 
 func TestMentionSuggestionsHideOnEscAndIgnoreOtherText(t *testing.T) {
 	fake := &fakeOperator{}
-	m := chatModel(t, fake)
+	m := sized(chatModel(t, fake), 140, 30)
 
 	for _, text := range []string{"hello @Le", "@Nobody", "/ping @Le"} {
 		m.chat.input.SetValue(text)
