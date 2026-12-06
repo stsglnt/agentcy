@@ -5,6 +5,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"sync"
 	"syscall"
 )
@@ -111,6 +112,28 @@ func (file *PrivateConfigFile[T]) read() (*loadedPrivateConfig[T], error) {
 	}
 	value, err := file.parse(data)
 	return &loadedPrivateConfig[T]{identity: identity, value: value, err: err}, nil
+}
+
+// WritePrivateFile replaces the file at path with data, with mode 0600. The new file is
+// written in the same directory and renamed over path, so a failure leaves the old file
+// as it was and removes the temporary file.
+func WritePrivateFile(path string, data []byte) error {
+	// CreateTemp gives the new file mode 0600.
+	temporary, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return err
+	}
+	// After a successful rename the temporary name no longer exists and Remove fails
+	// harmlessly.
+	defer os.Remove(temporary.Name())
+	_, writeErr := temporary.Write(data)
+	modeErr := temporary.Chmod(0o600)
+	syncErr := temporary.Sync()
+	closeErr := temporary.Close()
+	if err := errors.Join(writeErr, modeErr, syncErr, closeErr); err != nil {
+		return err
+	}
+	return os.Rename(temporary.Name(), path)
 }
 
 // checkIdentity verifies that info is a regular file owned by the current user with no

@@ -236,6 +236,7 @@ func press(t *testing.T, m model, key string) (model, tea.Cmd) {
 		"ctrl+o":    {Code: 'o', Mod: tea.ModCtrl},
 		"ctrl+d":    {Code: 'd', Mod: tea.ModCtrl},
 		"ctrl+f":    {Code: 'f', Mod: tea.ModCtrl},
+		"ctrl+t":    {Code: 't', Mod: tea.ModCtrl},
 		"ctrl+w":    {Code: 'w', Mod: tea.ModCtrl},
 		"space":     {Code: ' ', Text: " "},
 	}
@@ -376,6 +377,186 @@ func TestNewChatCreatesThenLaunchesPluginSlots(t *testing.T) {
 	codes := m.invitations[testConversation]
 	if _, kept := codes["lead"]; !kept || len(codes) != 1 {
 		t.Fatalf("kept codes for %v, want only the manual lead", codes)
+	}
+}
+
+const twoTeams = `{
+  "default": "Alpha",
+  "teams": {
+    "Alpha": {"lead": "Boss", "workers": [{"name": "Coder", "plugin": "glm"}]},
+    "Beta": {"lead": "Chief", "workers": [{"name": "Tester"}, {"name": "Writer"}]}
+  }
+}`
+
+// teamsModel returns the UI with a saved teams store in dataDir.
+func teamsModel(fake *fakeOperator, dataDir string) model {
+	m := newModel(fake, "/work")
+	m.teams = newTeamStore(dataDir)
+	return m
+}
+
+// openNewChat presses n and lets the plugin list arrive.
+func openNewChat(t *testing.T, m model) model {
+	t.Helper()
+	m, command := press(t, m, "n")
+	return drive(t, m, command)
+}
+
+// loadTeams reads the saved teams file in dataDir.
+func loadTeams(t *testing.T, dataDir string) *teamBook {
+	t.Helper()
+	book, err := newTeamStore(dataDir).load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return book
+}
+
+// workerNames returns the names of the form's worker rows.
+func workerNames(m model) []string {
+	var names []string
+	for _, row := range m.form.workers {
+		names = append(names, row.name.Value())
+	}
+	return names
+}
+
+func TestNewChatOpensWithTheDefaultTeam(t *testing.T) {
+	fake := &fakeOperator{plugins: PluginList{Plugins: []PluginSummary{{Name: "glm"}, {Name: "codex"}}}}
+	m := sized(teamsModel(fake, writeTeams(t, validTeams, 0o600)), 120, 40)
+	m = openNewChat(t, m)
+	if content := ansi.Strip(m.View().Content); !strings.Contains(content, "TEAM  Review trio (default)") {
+		t.Fatalf("form does not name the default team:\n%s", content)
+	}
+	m = typeText(t, m, "Check retries")
+	m, command := press(t, m, "ctrl+s")
+	m = drive(t, m, command)
+
+	if len(fake.creates) != 1 {
+		t.Fatalf("creates = %+v", fake.creates)
+	}
+	created := fake.creates[0]
+	if created.Lead != "Lead" || !slices.Equal(created.Invitees, []string{"Reviewer", "Tester"}) {
+		t.Fatalf("create request = %+v", created)
+	}
+	if len(fake.launches) != 1 || fake.launches[0].Name != "Reviewer" || fake.launches[0].Plugin != "codex" {
+		t.Fatalf("launches = %+v", fake.launches)
+	}
+}
+
+func TestSavedTeamWithAMissingPluginJoinsByPastedPrompt(t *testing.T) {
+	fake := &fakeOperator{plugins: PluginList{Plugins: []PluginSummary{{Name: "glm"}}}}
+	m := teamsModel(fake, writeTeams(t, validTeams, 0o600))
+	m = openNewChat(t, m)
+	if m.form.workers[0].source != 0 || !strings.Contains(m.status, "Reviewer (codex)") {
+		t.Fatalf("source %d, status %q: want a pasted prompt and a notice", m.form.workers[0].source, m.status)
+	}
+	m = typeText(t, m, "Check retries")
+	m, command := press(t, m, "ctrl+s")
+	drive(t, m, command)
+	if len(fake.creates) != 1 || len(fake.launches) != 0 {
+		t.Fatalf("creates %+v launches %+v, want no launch", fake.creates, fake.launches)
+	}
+}
+
+func TestTeamsWindowSavesTheFormRowsAndTheFormReappliesThem(t *testing.T) {
+	fake := &fakeOperator{plugins: PluginList{Plugins: []PluginSummary{{Name: "glm"}}}}
+	dataDir := t.TempDir()
+	m := teamsModel(fake, dataDir)
+	m = openNewChat(t, m)
+	m, _ = press(t, m, "ctrl+n")
+	m.form.changeSource(1, "right", len(m.plugins))
+	m, _ = press(t, m, "ctrl+t")
+	m, _ = press(t, m, "s")
+	m = typeText(t, m, "Duos")
+	m, _ = press(t, m, "enter")
+
+	want := savedTeam{Lead: "Lead", Workers: []savedWorker{{Name: "Worker"}, {Name: "Worker 2", Plugin: "glm"}}}
+	book := loadTeams(t, dataDir)
+	if book.Default != "Duos" || !slices.Equal(book.Teams["Duos"].Workers, want.Workers) || book.Teams["Duos"].Lead != want.Lead {
+		t.Fatalf("saved book = %+v", book)
+	}
+
+	m, _ = press(t, m, "esc")
+	m, _ = press(t, m, "esc")
+	m = openNewChat(t, m)
+	if m.form.team != "Duos" || !slices.Equal(workerNames(m), []string{"Worker", "Worker 2"}) || m.form.workers[1].source != 1 {
+		t.Fatalf("reopened form has team %q workers %v", m.form.team, workerNames(m))
+	}
+}
+
+func TestApplyingATeamReplacesTheRowsAndKeepsTheBrief(t *testing.T) {
+	fake := &fakeOperator{plugins: PluginList{Plugins: []PluginSummary{{Name: "glm"}}}}
+	m := teamsModel(fake, writeTeams(t, twoTeams, 0o600))
+	m = openNewChat(t, m)
+	m = typeText(t, m, "Keep me")
+	m, _ = press(t, m, "ctrl+t")
+	if content := ansi.Strip(m.View().Content); !strings.Contains(content, "Saved teams") || !strings.Contains(content, "Beta") {
+		t.Fatalf("teams window does not list the teams:\n%s", content)
+	}
+	m, _ = press(t, m, "down")
+	m, _ = press(t, m, "enter")
+
+	if m.teamsWindow.open || m.form.team != "Beta" || m.form.leadName.Value() != "Chief" {
+		t.Fatalf("window open %v, team %q, lead %q", m.teamsWindow.open, m.form.team, m.form.leadName.Value())
+	}
+	if !slices.Equal(workerNames(m), []string{"Tester", "Writer"}) || m.form.brief.Value() != "Keep me" {
+		t.Fatalf("workers %v, brief %q", workerNames(m), m.form.brief.Value())
+	}
+}
+
+func TestTeamsWindowChangesTheDefaultAndDeletesATeam(t *testing.T) {
+	dataDir := writeTeams(t, twoTeams, 0o600)
+	m := teamsModel(&fakeOperator{}, dataDir)
+	m = openNewChat(t, m)
+	m, _ = press(t, m, "ctrl+t")
+	m, _ = press(t, m, "down")
+	m, _ = press(t, m, "d")
+	if book := loadTeams(t, dataDir); book.Default != "Beta" {
+		t.Fatalf("default = %q, want Beta", book.Default)
+	}
+	m, _ = press(t, m, "d")
+	if book := loadTeams(t, dataDir); book.Default != "" {
+		t.Fatalf("default = %q, want none", book.Default)
+	}
+	m, _ = press(t, m, "x")
+	m, _ = press(t, m, "esc")
+	if _, kept := loadTeams(t, dataDir).Teams["Beta"]; !kept {
+		t.Fatal("esc deleted the team")
+	}
+	m, _ = press(t, m, "x")
+	m, _ = press(t, m, "enter")
+	book := loadTeams(t, dataDir)
+	if _, kept := book.Teams["Beta"]; kept || len(book.Teams) != 1 {
+		t.Fatalf("teams after delete = %+v", book.Teams)
+	}
+	if m.teamsWindow.selected != 0 {
+		t.Fatalf("selected = %d after delete", m.teamsWindow.selected)
+	}
+}
+
+func TestNewChatWithoutATeamStoreKeepsTheBuiltInRoster(t *testing.T) {
+	m := openNewChat(t, newModel(&fakeOperator{}, "/work"))
+	if m.form.team != "" || m.form.leadName.Value() != "Lead" || !slices.Equal(workerNames(m), []string{"Worker"}) {
+		t.Fatalf("team %q lead %q workers %v", m.form.team, m.form.leadName.Value(), workerNames(m))
+	}
+	m, _ = press(t, m, "ctrl+t")
+	m, _ = press(t, m, "s")
+	m = typeText(t, m, "Solo")
+	m, _ = press(t, m, "enter")
+	if m.popup.kind != popupError || !strings.Contains(m.popup.text, "not available") {
+		t.Fatalf("popup = %+v, want the disabled store error", m.popup)
+	}
+}
+
+func TestNewChatWithABrokenTeamsFileKeepsTheBuiltInRoster(t *testing.T) {
+	m := teamsModel(&fakeOperator{}, writeTeams(t, `{"teams": 1}`, 0o600))
+	m = openNewChat(t, m)
+	if m.popup.kind != popupError || !strings.Contains(m.popup.text, "Saved teams not loaded") {
+		t.Fatalf("popup = %+v", m.popup)
+	}
+	if m.form.leadName.Value() != "Lead" || !slices.Equal(workerNames(m), []string{"Worker"}) {
+		t.Fatalf("lead %q workers %v", m.form.leadName.Value(), workerNames(m))
 	}
 }
 

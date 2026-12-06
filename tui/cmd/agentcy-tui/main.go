@@ -44,6 +44,7 @@ func run() error {
 	}
 	ui := newModel(NewClient(home), directory)
 	ui.dataDir = home
+	ui.teams = newTeamStore(home)
 	// Opened from a folder without chats, such as the home or data directory, the UI starts
 	// on the workplace list so the human can reach any project's chats without a cd.
 	ui.workplaces.openWhenEmpty = true

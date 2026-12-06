@@ -24,18 +24,23 @@ func TestPostMessageForwardsCheckpoint(t *testing.T) {
 	}
 }
 
-// A join that carries a checkpoint gets 'next', which also tells the chat to page on
-// when more messages follow; a join without one gets none.
-func TestJoinFromCheckpointAddsNext(t *testing.T) {
+// Every join's 'next' asks the member to title its session by the naming rule. A join
+// that carries a checkpoint also says how to continue, and tells the chat to page on when
+// more messages follow.
+func TestJoinNextAsksForTheSessionTitleAndContinuesFromTheCheckpoint(t *testing.T) {
+	rename := `Check your session title now. If your app lets you rename this session, set its title to "[ab12] W (worker) - Fix the cache".`
 	base := "You continue this slot from its checkpoint. Read older history only if a task needs it."
 	more := base + " More messages follow your checkpoint than one page holds: read on after the cursor with wait_seconds=0 until more is false, and check conversation_status for your open tasks before you act."
+	member := `"conversation":"c0ffeeab12","participant":"W","role":"worker","brief":"Fix the cache\nDetails","token":"tok"`
 	cases := []struct {
 		answer   string
 		wantNext string
 	}{
-		{`{"conversation":"c","participant":"W","token":"tok","checkpoint":{"id":4,"label":"W","body":"State"},"messages":[],"cursor":4,"more":false}`, base},
-		{`{"conversation":"c","participant":"W","token":"tok","checkpoint":{"id":4,"label":"W","body":"State"},"messages":[],"cursor":4,"more":true}`, more},
-		{`{"conversation":"c","participant":"W","token":"tok","messages":[],"cursor":0,"more":true}`, ""},
+		{`{` + member + `,"checkpoint":{"id":4,"label":"W","body":"State"},"messages":[],"cursor":4,"more":false}`, rename + " " + base},
+		{`{` + member + `,"checkpoint":{"id":4,"label":"W","body":"State"},"messages":[],"cursor":4,"more":true}`, rename + " " + more},
+		{`{` + member + `,"messages":[],"cursor":0,"more":true}`, rename},
+		{`{"conversation":"c0ffeeab12","participant":"Lead","role":"lead","brief":"Fix the cache","token":"tok","messages":[],"cursor":0,"more":false}`,
+			`Check your session title now. If your app lets you rename this session, set its title to "[ab12] Lead - Fix the cache".`},
 	}
 	for index, testCase := range cases {
 		core := &fakeCore{answers: map[string]string{"join": testCase.answer}}
@@ -49,9 +54,8 @@ func TestJoinFromCheckpointAddsNext(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		next, found := result.Get("next")
-		if next.StringOf() != testCase.wantNext || found != (testCase.wantNext != "") {
-			t.Errorf("case %d: next = %q (found %v), want %q", index, next.StringOf(), found, testCase.wantNext)
+		if next, _ := result.Get("next"); next.StringOf() != testCase.wantNext {
+			t.Errorf("case %d: next = %q, want %q", index, next.StringOf(), testCase.wantNext)
 		}
 	}
 }

@@ -43,6 +43,10 @@ func (m model) zones() []zone {
 		_, hintSpans := m.hintBar(m.conceptsHelp(), m.hintBarWidth())
 		return place(hintSpans, 1, m.height-1)
 	}
+	if m.teamsWindow.open {
+		_, hintSpans := m.hintBar(m.teamsHelp(), m.hintBarWidth())
+		return place(hintSpans, 1, m.height-1)
+	}
 	bodyHeight := max(m.height-2, 1)
 	help := m.mainHelp()
 	switch m.screen {
