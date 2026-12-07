@@ -155,10 +155,11 @@ FROM message
 WHERE message.author = ? AND message.created >= ? AND message.body = ?
 	AND message.kind IS ? AND message.recipient IS ? AND message.reply_to IS ? AND message.due_minutes IS ?
 	AND message.supersedes IS ? AND coalesce(message.is_checkpoint, 0) = ?
+	AND NOT EXISTS (SELECT 1 FROM shared_file WHERE shared_file.message = message.id)
 ORDER BY message.id DESC
 LIMIT 1 OFFSET 0`
 
-// recentDuplicate finds the newest identical message of the author within the
+// recentDuplicate finds the newest identical message without attachments within the
 // deduplication window. SQLite's IS treats NULL as equal to NULL, matching SQLAlchemy's
 // filter_by semantics.
 func recentDuplicate(ctx context.Context, tx *sql.Tx, author int64, content postContent, now int64) (sql.NullInt64, error) {

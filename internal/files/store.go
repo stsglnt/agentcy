@@ -30,8 +30,7 @@ const (
 // MaxUploadsInProgress caps the uploads in progress across every conversation.
 const MaxUploadsInProgress = 16
 
-// UploadIdleTimeout is the time after its last chunk after which Sweep deletes an upload
-// in progress.
+// UploadIdleTimeout is how long an upload can go without a chunk before cleanup removes it.
 const UploadIdleTimeout = 10 * time.Minute
 
 // The patterns of the names in the files directory. Every name is checked against one of
@@ -85,15 +84,15 @@ func Open(dataDir string) (*Store, error) {
 // Append writes chunk at offset of the upload named by stagingKey, a digest of 64
 // lowercase hex characters that the core derives. Offset 0 starts the upload and fails
 // when a part file of that key already exists. Any other offset must equal the bytes
-// written so far. An upload that would grow past wire.MaxImageBytes is deleted.
-func (store *Store) Append(stagingKey string, offset int64, chunk []byte) error {
+// written so far. A chunk that would exceed a byte cap ends the upload.
+func (store *Store) Append(stagingKey string, offset int64, chunk []byte, now time.Time) error {
 	if !stagingKeyPattern.MatchString(stagingKey) {
 		return ErrInvalidName
 	}
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 	path := store.partPath(stagingKey)
-	handle, err := store.openPart(path, offset)
+	handle, err := store.openPart(path, offset, now)
 	if err != nil {
 		return err
 	}
@@ -108,21 +107,24 @@ func (store *Store) Append(stagingKey string, offset int64, chunk []byte) error 
 	if offset+int64(len(chunk)) > wire.MaxImageBytes {
 		return errors.Join(ErrUploadTooLarge, os.Remove(path))
 	}
+	total, err := store.directoryBytes()
+	if err != nil {
+		return errors.Join(err, removeIfPresent(path))
+	}
+	if total+int64(len(chunk)) > wire.MaxFilesDirectoryBytes {
+		return errors.Join(ErrFilesDirectory, removeIfPresent(path))
+	}
 	_, err = handle.Write(chunk)
 	return err
 }
 
 // openPart opens the part file of an upload for appending without following a symbolic
 // link. Offset 0 creates it, after checking the cap on uploads in progress.
-func (store *Store) openPart(path string, offset int64) (*os.File, error) {
+func (store *Store) openPart(path string, offset int64, now time.Time) (*os.File, error) {
 	flags := os.O_WRONLY | os.O_APPEND | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
 	if offset == 0 {
-		uploads, err := store.countParts()
-		if err != nil {
+		if err := store.checkUploadSlot(now); err != nil {
 			return nil, err
-		}
-		if uploads >= MaxUploadsInProgress {
-			return nil, ErrTooManyUploads
 		}
 		flags |= os.O_CREATE | os.O_EXCL
 	}
@@ -136,6 +138,22 @@ func (store *Store) openPart(path string, offset int64) (*os.File, error) {
 		return nil, ErrUploadOffset
 	}
 	return nil, err
+}
+
+// checkUploadSlot reclaims idle uploads when all slots are occupied.
+func (store *Store) checkUploadSlot(now time.Time) error {
+	uploads, err := store.countParts()
+	if err != nil || uploads < MaxUploadsInProgress {
+		return err
+	}
+	deleted, err := store.sweepUploads(now)
+	if err != nil {
+		return err
+	}
+	if uploads-deleted >= MaxUploadsInProgress {
+		return ErrTooManyUploads
+	}
+	return nil
 }
 
 // Adopt ends the upload named by stagingKey: it reads the part file back, sniffs it,
@@ -269,8 +287,13 @@ func (store *Store) Sweep(now time.Time) (SweepCounts, error) {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 	blobs, blobErr := sweepDirectory(store.directory, blobNamePattern.MatchString, now.Add(-wire.MaxFileAge))
-	uploads, uploadErr := sweepDirectory(filepath.Join(store.directory, incomingDirectory), isPartName, now.Add(-UploadIdleTimeout))
+	uploads, uploadErr := store.sweepUploads(now)
 	return SweepCounts{Blobs: blobs, Uploads: uploads}, errors.Join(blobErr, uploadErr)
+}
+
+// sweepUploads removes staging parts that have exceeded the idle timeout.
+func (store *Store) sweepUploads(now time.Time) (int, error) {
+	return sweepDirectory(filepath.Join(store.directory, incomingDirectory), isPartName, now.Add(-UploadIdleTimeout))
 }
 
 // sweepDirectory deletes the regular files of directory whose names match and whose

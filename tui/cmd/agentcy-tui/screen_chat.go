@@ -78,9 +78,11 @@ type chatState struct {
 	loadingOlder   bool
 	hasOlder       bool
 	hasNewer       bool
-	version        uint64
-	linesCache     *transcriptLinesCache
-	input          textinput.Model
+	// filesRemovedThrough keeps close-driven expiry across overlapping transcript requests.
+	filesRemovedThrough int64
+	version             uint64
+	linesCache          *transcriptLinesCache
+	input               textinput.Model
 	// mention is the state of the @Name suggestions under the message line.
 	mention mentionState
 	summary textinput.Model
@@ -360,9 +362,11 @@ func (m model) flushPendingShow(next model, cmd tea.Cmd) (tea.Model, tea.Cmd) {
 	return next, cmd
 }
 
-// applyChatLifecycle drops modal prompts and cached codes that are no longer valid after
-// an external close or retirement.
-func (m *model) applyChatLifecycle() {
+// applyChatLifecycle expires cached files and drops prompts and codes invalidated by a close
+// or retirement.
+func (m *model) applyChatLifecycle(filesRemovedThrough int64) {
+	m.chat.filesRemovedThrough = max(m.chat.filesRemovedThrough, filesRemovedThrough)
+	m.expireChatFiles(time.Now())
 	if !m.chat.loaded || len(m.chat.view.Status.Members) == 0 {
 		return
 	}
@@ -404,7 +408,7 @@ func (m model) onShowStatus(msg showMsg) (tea.Model, tea.Cmd) {
 	if rolesChanged {
 		m.chat.version++
 	}
-	m.applyChatLifecycle()
+	m.applyChatLifecycle(msg.view.FilesRemovedThrough)
 	m.restoreSelection(selectedName)
 	m.syncOpenChatInList()
 	m = m.succeed()
@@ -421,7 +425,7 @@ func (m model) onShowWindow(msg showMsg) (tea.Model, tea.Cmd) {
 	m.chat.view = msg.view
 	m.chat.loaded = true
 	m.chat.version++
-	m.applyChatLifecycle()
+	m.applyChatLifecycle(msg.view.FilesRemovedThrough)
 	m.syncOpenChatInList()
 	m = m.succeed()
 	switch msg.mode {
@@ -471,9 +475,6 @@ func (m model) onShowOlder(msg showMsg) (tea.Model, tea.Cmd) {
 	m.chat.view.Status = msg.view.Status
 	m.chat.view.TotalMessages = msg.view.TotalMessages
 	m.chat.hasOlder = msg.view.More
-	m.applyChatLifecycle()
-	m.restoreSelection(selectedName)
-	m.syncOpenChatInList()
 	older := filterBefore(msg.view.Messages, m.chat.messages[0].ID)
 	if len(older) > 0 {
 		combined := make([]TranscriptMessage, 0, len(older)+len(m.chat.messages))
@@ -484,6 +485,9 @@ func (m model) onShowOlder(msg showMsg) (tea.Model, tea.Cmd) {
 	} else if rolesChanged {
 		m.chat.version++
 	}
+	m.applyChatLifecycle(msg.view.FilesRemovedThrough)
+	m.restoreSelection(selectedName)
+	m.syncOpenChatInList()
 	m.clampChatScroll()
 	return m.succeed(), nil
 }
@@ -518,7 +522,7 @@ func (m model) onShowAfter(msg showMsg) (tea.Model, tea.Cmd) {
 	m.chat.cursor = msg.view.Cursor
 	m.chat.view = msg.view
 	m.chat.loaded = true
-	m.applyChatLifecycle()
+	m.applyChatLifecycle(msg.view.FilesRemovedThrough)
 	m.restoreSelection(selectedName)
 	m.syncOpenChatInList()
 	if wasScrolledUp && len(added) > 0 {

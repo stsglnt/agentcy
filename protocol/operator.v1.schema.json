@@ -404,6 +404,11 @@
         "status": {
           "$ref": "#/$defs/ConversationStatus"
         },
+        "files_removed_through": {
+          "description": "Highest shared file ID removed by a close in this conversation.",
+          "type": "integer",
+          "minimum": 1
+        },
         "messages": {
           "items": {
             "$ref": "#/$defs/TranscriptMessage"
@@ -3229,6 +3234,19 @@
       "title": "TokenBalance",
       "type": "object"
     },
+    "TranscriptFile": {
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string" },
+        "media_type": { "type": "string" },
+        "size": { "type": "integer", "minimum": 1 },
+        "expired": { "type": "boolean" },
+        "expires_at": { "type": "integer" }
+      },
+      "required": ["id", "name", "media_type", "size"],
+      "type": "object"
+    },
     "TranscriptMessage": {
       "additionalProperties": false,
       "description": "Show one published message with its author and creation time.",
@@ -3284,6 +3302,10 @@
           ],
           "default": null,
           "title": "Reply To"
+        },
+        "files": {
+          "items": { "$ref": "#/$defs/TranscriptFile" },
+          "type": "array"
         }
       },
       "required": [

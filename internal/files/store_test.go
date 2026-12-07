@@ -43,7 +43,7 @@ func upload(t *testing.T, store *Store, key string, data []byte) {
 	t.Helper()
 	for offset := 0; offset < len(data); offset += wire.MaxUploadChunkBytes {
 		end := min(offset+wire.MaxUploadChunkBytes, len(data))
-		if err := store.Append(key, int64(offset), data[offset:end]); err != nil {
+		if err := store.Append(key, int64(offset), data[offset:end], time.Now()); err != nil {
 			t.Fatalf("append at %d: %v", offset, err)
 		}
 	}
@@ -107,18 +107,18 @@ func TestUploadIsAdoptedUnderARandomReadOnlyName(t *testing.T) {
 
 func TestAppendRefusesAChunkThatDoesNotContinueTheUpload(t *testing.T) {
 	store, _ := newStore(t)
-	if err := store.Append(stagingKey(1), 0, []byte("abc")); err != nil {
+	if err := store.Append(stagingKey(1), 0, []byte("abc"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	for _, offset := range []int64{0, 2, 5} {
-		if err := store.Append(stagingKey(1), offset, []byte("d")); !errors.Is(err, ErrUploadOffset) {
+		if err := store.Append(stagingKey(1), offset, []byte("d"), time.Now()); !errors.Is(err, ErrUploadOffset) {
 			t.Errorf("offset %d: %v, want ErrUploadOffset", offset, err)
 		}
 	}
-	if err := store.Append(stagingKey(1), 3, []byte("def")); err != nil {
+	if err := store.Append(stagingKey(1), 3, []byte("def"), time.Now()); err != nil {
 		t.Errorf("offset 3: %v", err)
 	}
-	if err := store.Append(stagingKey(2), 3, []byte("x")); !errors.Is(err, ErrUploadNotFound) {
+	if err := store.Append(stagingKey(2), 3, []byte("x"), time.Now()); !errors.Is(err, ErrUploadNotFound) {
 		t.Errorf("chunk of an upload that never started: %v, want ErrUploadNotFound", err)
 	}
 }
@@ -126,7 +126,7 @@ func TestAppendRefusesAChunkThatDoesNotContinueTheUpload(t *testing.T) {
 func TestAppendDeletesAnUploadOverTheCap(t *testing.T) {
 	store, directory := newStore(t)
 	upload(t, store, stagingKey(1), make([]byte, wire.MaxImageBytes))
-	err := store.Append(stagingKey(1), wire.MaxImageBytes, []byte("x"))
+	err := store.Append(stagingKey(1), wire.MaxImageBytes, []byte("x"), time.Now())
 	if !errors.Is(err, ErrUploadTooLarge) {
 		t.Fatalf("%v, want ErrUploadTooLarge", err)
 	}
@@ -144,7 +144,7 @@ func TestAppendAndAdoptDoNotFollowASymbolicLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, offset := range []int64{0, int64(len("secret"))} {
-		if err := store.Append(stagingKey(1), offset, []byte("more")); err == nil {
+		if err := store.Append(stagingKey(1), offset, []byte("more"), time.Now()); err == nil {
 			t.Errorf("append at %d through a symbolic link was accepted", offset)
 		}
 	}
@@ -163,7 +163,7 @@ func TestAppendAndAdoptDoNotFollowASymbolicLink(t *testing.T) {
 func TestNamesAreCheckedBeforeAnyPathJoin(t *testing.T) {
 	store, _ := newStore(t)
 	for _, key := range []string{"", "../" + stagingKey(1)[3:], strings.Repeat("A", 64), stagingKey(1) + "0"} {
-		if err := store.Append(key, 0, []byte("x")); !errors.Is(err, ErrInvalidName) {
+		if err := store.Append(key, 0, []byte("x"), time.Now()); !errors.Is(err, ErrInvalidName) {
 			t.Errorf("Append(%q): %v, want ErrInvalidName", key, err)
 		}
 		if _, _, err := store.Adopt(key); !errors.Is(err, ErrInvalidName) {
@@ -186,26 +186,27 @@ func TestNamesAreCheckedBeforeAnyPathJoin(t *testing.T) {
 func TestUploadsInProgressAreCapped(t *testing.T) {
 	store, _ := newStore(t)
 	for number := range MaxUploadsInProgress {
-		if err := store.Append(stagingKey(number), 0, []byte("x")); err != nil {
+		if err := store.Append(stagingKey(number), 0, []byte("x"), time.Now()); err != nil {
 			t.Fatalf("upload %d: %v", number, err)
 		}
 	}
-	if err := store.Append(stagingKey(MaxUploadsInProgress), 0, []byte("x")); !errors.Is(err, ErrTooManyUploads) {
+	if err := store.Append(stagingKey(MaxUploadsInProgress), 0, []byte("x"), time.Now()); !errors.Is(err, ErrTooManyUploads) {
 		t.Fatalf("%v, want ErrTooManyUploads", err)
 	}
-	if err := store.Append(stagingKey(0), 1, []byte("y")); err != nil {
+	if err := store.Append(stagingKey(0), 1, []byte("y"), time.Now()); err != nil {
 		t.Errorf("an upload in progress cannot continue: %v", err)
 	}
 	if _, _, err := store.Adopt(stagingKey(0)); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Append(stagingKey(MaxUploadsInProgress), 0, []byte("x")); err != nil {
+	if err := store.Append(stagingKey(MaxUploadsInProgress), 0, []byte("x"), time.Now()); err != nil {
 		t.Errorf("after one upload ended: %v", err)
 	}
 }
 
 func TestAdoptRefusesAFileThatFillsTheDirectory(t *testing.T) {
 	store, directory := newStore(t)
+	upload(t, store, stagingKey(1), []byte("one byte too many"))
 	// A sparse file of the full directory size uses no disk space.
 	filler, err := os.Create(filepath.Join(directory, "0123456789abcdef0123456789abcdef.txt"))
 	if err != nil {
@@ -215,11 +216,59 @@ func TestAdoptRefusesAFileThatFillsTheDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	filler.Close()
-	upload(t, store, stagingKey(1), []byte("one byte too many"))
 	if _, _, err := store.Adopt(stagingKey(1)); !errors.Is(err, ErrFilesDirectory) {
 		t.Fatalf("%v, want ErrFilesDirectory", err)
 	}
 	assertMissing(t, incomingPath(directory, stagingKey(1)))
+}
+
+func TestAppendEnforcesDirectoryQuotaIncludingPendingUploads(t *testing.T) {
+	store, directory := newStore(t)
+	filler := filepath.Join(directory, "0123456789abcdef0123456789abcdef.txt")
+	if err := os.WriteFile(filler, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(filler, wire.MaxFilesDirectoryBytes-3); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	started, refused := stagingKey(1), stagingKey(2)
+	if err := store.Append(started, 0, []byte("abc"), now); err != nil {
+		t.Fatalf("append up to the cap: %v", err)
+	}
+	if err := store.Append(refused, 0, []byte("d"), now); !errors.Is(err, ErrFilesDirectory) {
+		t.Errorf("start over the cap: %v, want ErrFilesDirectory", err)
+	}
+	assertMissing(t, incomingPath(directory, refused))
+	if err := store.Append(started, 3, []byte("d"), now); !errors.Is(err, ErrFilesDirectory) {
+		t.Errorf("continue over the cap: %v, want ErrFilesDirectory", err)
+	}
+	assertMissing(t, incomingPath(directory, started))
+	if err := store.Append(refused, 0, []byte("abc"), now); err != nil {
+		t.Errorf("reuse space after a refused upload: %v", err)
+	}
+}
+
+func TestStartingUploadReclaimsAnIdleSlot(t *testing.T) {
+	store, directory := newStore(t)
+	now := time.Now().Truncate(time.Second)
+	for number := range MaxUploadsInProgress {
+		if err := store.Append(stagingKey(number), 0, []byte("x"), now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldest := incomingPath(directory, stagingKey(0))
+	cutoff := now.Add(-UploadIdleTimeout)
+	if err := os.Chtimes(oldest, cutoff, cutoff); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(stagingKey(MaxUploadsInProgress), 0, []byte("new"), now); err != nil {
+		t.Fatalf("starting with an idle slot: %v", err)
+	}
+	assertMissing(t, oldest)
+	if err := store.Append(stagingKey(1), 1, []byte("y"), now); err != nil {
+		t.Errorf("continuing a live upload: %v", err)
+	}
 }
 
 func TestAdoptDeletesAFileThatFailsTheSniff(t *testing.T) {

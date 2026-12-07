@@ -67,6 +67,7 @@ type messageFile struct {
 	mediaType string
 	size      int64
 	expired   bool
+	expiresAt int64
 }
 
 // sharedFile is one row of shared_file with its derived expiry.
@@ -81,7 +82,7 @@ const selectSharedFile = `SELECT id, name, media_type, size, removed IS NOT NULL
 FROM shared_file
 WHERE id = ? AND room = ?`
 
-const selectMessageFilesPrefix = `SELECT message, id, name, media_type, size, removed IS NOT NULL OR created <= ?
+const selectMessageFilesPrefix = `SELECT message, id, name, media_type, size, removed IS NOT NULL OR created <= ?, created
 FROM shared_file
 WHERE message IN (`
 
@@ -144,10 +145,12 @@ func loadMessageFiles(ctx context.Context, tx *sql.Tx, messageIDs []int64, now i
 	byMessage := map[int64][]messageFile{}
 	for rows.Next() {
 		var message int64
+		var created int64
 		var file messageFile
-		if err := rows.Scan(&message, &file.id, &file.name, &file.mediaType, &file.size, &file.expired); err != nil {
+		if err := rows.Scan(&message, &file.id, &file.name, &file.mediaType, &file.size, &file.expired, &created); err != nil {
 			return nil, err
 		}
+		file.expiresAt = created + fileAgeSeconds
 		byMessage[message] = append(byMessage[message], file)
 	}
 	return byMessage, rows.Err()
@@ -170,8 +173,8 @@ func attachFiles(ctx context.Context, tx *sql.Tx, rows []messageRow, now int64) 
 }
 
 // filesValue returns the files field of a message: id, name, media_type and size of each
-// file, and expired only when it is true.
-func filesValue(attached []messageFile) wire.Value {
+// file, and expired only when it is true. Operator pages also include the live expiry time.
+func filesValue(attached []messageFile, includeExpiry bool) wire.Value {
 	values := make([]wire.Value, 0, len(attached))
 	for _, file := range attached {
 		value := wire.NewObject()
@@ -181,6 +184,8 @@ func filesValue(attached []messageFile) wire.Value {
 		value.Set("size", wire.IntValue(file.size))
 		if file.expired {
 			value.Set("expired", wire.BoolValue(true))
+		} else if includeExpiry {
+			value.Set("expires_at", wire.IntValue(file.expiresAt))
 		}
 		values = append(values, value)
 	}
@@ -245,7 +250,7 @@ func (handler *Handler) shareFile(ctx context.Context, workspace string, request
 		return core.Outcome{}, err
 	}
 	stagingKey := digest(request.Token + "\n" + request.Upload)
-	if err := store.Append(stagingKey, request.Offset, chunk); err != nil {
+	if err := store.Append(stagingKey, request.Offset, chunk, time.Unix(now, 0)); err != nil {
 		return core.Outcome{}, handler.fileError(err, fileStorageFailed)
 	}
 	if !request.Final {
@@ -374,8 +379,8 @@ func visibleFile(ctx context.Context, tx *sql.Tx, member *participant, id, now i
 	return file, nil
 }
 
-// canSeeFile reports whether the member uploaded the file or can see the message that
-// carries it.
+// canSeeFile allows the uploader, transcript readers, and the current owner of an open task
+// that carries the file.
 func canSeeFile(ctx context.Context, tx *sql.Tx, member *participant, file sharedFile) (bool, error) {
 	if file.uploader == member.ID {
 		return true, nil
@@ -383,7 +388,12 @@ func canSeeFile(ctx context.Context, tx *sql.Tx, member *participant, file share
 	if !file.message.Valid {
 		return false, nil
 	}
-	return messageVisible(ctx, tx, member, file.message.Int64)
+	messageID := file.message.Int64
+	visible, err := messageVisible(ctx, tx, member, messageID)
+	if err != nil || visible {
+		return visible, err
+	}
+	return ownsOpenTask(ctx, tx, member, messageID)
 }
 
 // messageVisible reports whether the member's catch-up read would show a message. It uses
@@ -577,6 +587,14 @@ func sameAttachedFiles(ctx context.Context, tx *sql.Tx, message int64, ids []int
 func markRoomFilesRemoved(ctx context.Context, tx *sql.Tx, room string, now int64) error {
 	_, err := tx.ExecContext(ctx, removeRoomFiles, now, room)
 	return err
+}
+
+// filesRemovedThrough lets an operator invalidate cached files even after a room reopens.
+// Closing removes every file in the room, and new files have higher IDs.
+func filesRemovedThrough(ctx context.Context, tx *sql.Tx, room string) (int64, error) {
+	const query = `SELECT max(id) FROM shared_file WHERE room = ? AND removed IS NOT NULL`
+	id, err := firstInteger(ctx, tx, query, room)
+	return id.Int64, err
 }
 
 // unlinkRemovedFiles deletes the stored files of the removed files of each room after a

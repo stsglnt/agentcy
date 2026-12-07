@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -45,7 +46,7 @@ var viewerEnvironment = []string{
 var errFileLocation = errors.New("The core named a file outside the shared files folder; it was not opened")
 
 // fileOpenedMsg reports how opening a shared file ended. Path is the verified path, empty
-// when err is set. Launched is set when a viewer was started.
+// when err is set. Launched is set when the launcher reports success.
 type fileOpenedMsg struct {
 	conversation string
 	file         int64
@@ -69,18 +70,13 @@ func systemViewer() func(string) error {
 	return startViewer(program)
 }
 
-// startViewer returns a function that starts program with the file path as its only
-// argument: no shell, an allow-listed environment, and no wait for the viewer to close.
+// startViewer returns a function that runs the desktop launcher with an allow-listed
+// environment and the file path as its only argument.
 func startViewer(program string) func(string) error {
 	return func(path string) error {
 		command := exec.Command(program, path)
 		command.Env = allowedEnvironment()
-		if err := command.Start(); err != nil {
-			return err
-		}
-		// Wait in the background so the finished viewer process is reaped.
-		go func() { _ = command.Wait() }()
-		return nil
+		return command.Run()
 	}
 }
 
@@ -157,7 +153,7 @@ func (m model) onFileOpened(msg fileOpenedMsg) model {
 	switch {
 	case msg.err != nil:
 		if msg.conversation == m.chat.id && fileIsGone(msg.err, msg.file) {
-			m = m.markFileExpired(msg.file)
+			m.expireFiles(func(file TranscriptFile) bool { return file.ID == msg.file })
 		}
 		return m.showError(fmt.Sprintf("File #%d not opened: %v", msg.file, msg.err))
 	case msg.launched:
@@ -178,25 +174,53 @@ func fileIsGone(err error, fileID int64) bool {
 		coreErr.Message == fmt.Sprintf("Unknown file #%d", fileID)
 }
 
-// markFileExpired marks a file of the loaded messages as expired and redraws the
-// transcript. The message list is copied first, because earlier models share it.
-func (m model) markFileExpired(fileID int64) model {
-	messages := slices.Clone(m.chat.messages)
-	for index, message := range messages {
-		position := slices.IndexFunc(message.Files, func(file TranscriptFile) bool { return file.ID == fileID })
-		if position < 0 {
+// expireChatFiles removes file actions at their age limit or after the core reports a close.
+func (m *model) expireChatFiles(now time.Time) {
+	m.expireFiles(func(file TranscriptFile) bool {
+		return file.ID <= m.chat.filesRemovedThrough ||
+			(file.ExpiresAt > 0 && file.ExpiresAt <= now.Unix())
+	})
+}
+
+// expireFiles updates the transcript and dismisses any menu with an expired file action.
+func (m *model) expireFiles(shouldExpire func(TranscriptFile) bool) {
+	var messages []TranscriptMessage
+	for index, message := range m.chat.messages {
+		updated := m.expiredMessageFiles(message.Files, shouldExpire)
+		if updated == nil {
 			continue
 		}
-		changed := slices.Clone(message.Files)
-		changed[position].Expired = true
-		messages[index].Files = changed
+		if messages == nil {
+			messages = slices.Clone(m.chat.messages)
+		}
+		messages[index].Files = updated
 	}
-	m.chat.messages = messages
-	m.chat.version++
-	if m.chat.linesCache != nil {
-		*m.chat.linesCache = transcriptLinesCache{}
+	if messages != nil {
+		m.chat.messages = messages
+		m.chat.version++
+		if m.chat.linesCache != nil {
+			*m.chat.linesCache = transcriptLinesCache{}
+		}
 	}
-	return m
+}
+
+// expiredMessageFiles copies a message's attachments only when one newly expires.
+func (m *model) expiredMessageFiles(attached []TranscriptFile, shouldExpire func(TranscriptFile) bool) []TranscriptFile {
+	var updated []TranscriptFile
+	for index, file := range attached {
+		if file.Expired || !shouldExpire(file) {
+			continue
+		}
+		if updated == nil {
+			updated = slices.Clone(attached)
+		}
+		updated[index].Expired = true
+		buttonID := fileButtonID(file.ID)
+		if slices.ContainsFunc(m.contextMenu.items, func(item contextItem) bool { return item.id == buttonID }) {
+			m.contextMenu = contextMenuState{}
+		}
+	}
+	return updated
 }
 
 // fileButtonID names the Open button of a file line.

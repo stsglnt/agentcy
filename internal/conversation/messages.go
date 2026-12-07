@@ -50,7 +50,7 @@ func (row messageRow) fields() wire.Value {
 		message.Set("role", wire.TextValue(roleLabel(roleHuman)))
 	}
 	if len(row.Files) > 0 {
-		message.Set("files", filesValue(row.Files))
+		message.Set("files", filesValue(row.Files, false))
 	}
 	return message
 }

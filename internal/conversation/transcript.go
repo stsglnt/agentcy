@@ -18,10 +18,11 @@ WHERE message.room = ?`
 // transcriptPage selects one page of a transcript. Forward reads use after; backward
 // reads use tail (the latest page) or before (an older page).
 type transcriptPage struct {
-	after    int64
-	before   *int64
-	tail     bool
-	pageSize int
+	after         int64
+	before        *int64
+	tail          bool
+	pageSize      int
+	includeExpiry bool
 }
 
 // transcriptMessage is one published message with its set fields.
@@ -57,7 +58,7 @@ func transcript(ctx context.Context, tx *sql.Tx, room string, page transcriptPag
 	if backward {
 		slices.Reverse(messages)
 	}
-	if err := attachTranscriptFiles(ctx, tx, messages, now); err != nil {
+	if err := attachTranscriptFiles(ctx, tx, messages, now, page.includeExpiry); err != nil {
 		return err
 	}
 	totalMessages, err := roomMessageCount(ctx, tx, room)
@@ -116,7 +117,7 @@ func transcriptMessages(ctx context.Context, tx *sql.Tx, query string, arguments
 }
 
 // attachTranscriptFiles sets files on each transcript message that carries any.
-func attachTranscriptFiles(ctx context.Context, tx *sql.Tx, messages []transcriptMessage, now int64) error {
+func attachTranscriptFiles(ctx context.Context, tx *sql.Tx, messages []transcriptMessage, now int64, includeExpiry bool) error {
 	ids := make([]int64, 0, len(messages))
 	for _, message := range messages {
 		ids = append(ids, message.id)
@@ -127,7 +128,7 @@ func attachTranscriptFiles(ctx context.Context, tx *sql.Tx, messages []transcrip
 	}
 	for _, message := range messages {
 		if attached := byMessage[message.id]; len(attached) > 0 {
-			message.value.Set("files", filesValue(attached))
+			message.value.Set("files", filesValue(attached, includeExpiry))
 		}
 	}
 	return nil

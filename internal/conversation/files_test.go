@@ -369,6 +369,37 @@ func TestIsolatedWorkerCannotReadAPeerLaneFile(t *testing.T) {
 	}
 }
 
+func TestReassignedWorkerCanReadOpenTaskAttachment(t *testing.T) {
+	room := newFileRoom(t, true)
+	fileID := room.mustShare("Lead", []byte("task notes"), "notes.txt")
+	ann := "Ann"
+	task, refusal := room.post("Lead", wire.Post{
+		Kind: kindTask, Body: "Read the notes", To: &ann, DueMinutes: int64Ptr(30), Files: []int64{fileID},
+	})
+	if refusal != "" {
+		t.Fatal(refusal)
+	}
+	taskID := integer(task, "message_id")
+	unknown := fmt.Sprintf("Unknown file #%d", fileID)
+	if _, refusal := room.readFile("Bob", fileID, 0); refusal != unknown {
+		t.Fatalf("read before reassignment: %q, want %q", refusal, unknown)
+	}
+	room.must(&wire.Retire{Workspace: testWorkspace, Token: room.tokens["Lead"], Name: ann})
+	assignedTask := room.must(&wire.Read{Workspace: testWorkspace, Token: room.tokens["Bob"], TaskID: &taskID})
+	if attachments := field(assignedTask, "task", "files").Items; len(attachments) != 1 || integer(attachments[0], "id") != fileID {
+		t.Fatalf("wrong attachments on inherited task: %v", attachments)
+	}
+	if result, refusal := room.readFile("Bob", fileID, 0); refusal != "" || text(result, "text") != "task notes" {
+		t.Fatalf("read after reassignment: %v, %q", result, refusal)
+	}
+	if _, refusal := room.post("Bob", wire.Post{Kind: kindDone, Body: "Read the notes", ReplyTo: &taskID}); refusal != "" {
+		t.Fatal(refusal)
+	}
+	if _, refusal := room.readFile("Bob", fileID, 0); refusal != unknown {
+		t.Errorf("read after task completion: %q, want %q", refusal, unknown)
+	}
+}
+
 func TestProposalWithFilesIsRejected(t *testing.T) {
 	room := newFileRoom(t, false)
 	fileID := room.mustShare("Ann", []byte("draft\n"), "draft.txt")
@@ -415,6 +446,37 @@ func TestRetryWithTheSameSubmissionReturnsTheSameMessage(t *testing.T) {
 	}
 	if _, refusal := room.post("Ann", wire.Post{SubmissionID: "s1", Body: "Log attached"}); refusal != submissionIDReused {
 		t.Errorf("retry without the files: refusal = %q", refusal)
+	}
+}
+
+func TestPlainPostDeduplicatesOnlyAgainstPlainMessages(t *testing.T) {
+	room := newFileRoom(t, false)
+	first, refusal := room.post("Ann", wire.Post{
+		Body: "Update", Files: []int64{room.mustShare("Ann", []byte("first"), "first.txt")},
+	})
+	if refusal != "" {
+		t.Fatal(refusal)
+	}
+	plain := wire.Post{SubmissionID: "plain", Body: "Update"}
+	posted, refusal := room.post("Ann", plain)
+	if refusal != "" {
+		t.Fatal(refusal)
+	}
+	plainID := integer(posted, "message_id")
+	if plainID == integer(first, "message_id") {
+		t.Fatal("plain post returned the attached message's ID")
+	}
+	if result, refusal := room.post("Ann", plain); refusal != "" || integer(result, "message_id") != plainID {
+		t.Fatalf("plain retry: %v, %q", result, refusal)
+	}
+	if _, refusal := room.post("Ann", wire.Post{
+		Body: plain.Body, Files: []int64{room.mustShare("Ann", []byte("second"), "second.txt")},
+	}); refusal != "" {
+		t.Fatal(refusal)
+	}
+	plain.SubmissionID = "plain-again"
+	if result, refusal := room.post("Ann", plain); refusal != "" || integer(result, "message_id") != plainID {
+		t.Errorf("plain duplicate after another attached post: %v, %q", result, refusal)
 	}
 }
 
@@ -492,6 +554,31 @@ func TestOperatorCloseRemovesFiles(t *testing.T) {
 		t.Fatal(refusal)
 	}
 	assertGone(t, path)
+}
+
+func TestOperatorShowReportsExpiryAndFilesRemovedBeforeReopen(t *testing.T) {
+	room := newFileRoom(t, false)
+	fileID, messageID, _ := room.shareAndPost()
+	request := &wire.OperatorShow{ConversationHeader: room.header()}
+	page, refusal := room.operator(request)
+	if refusal != "" {
+		t.Fatal(refusal)
+	}
+	attached, _ := messageFiles(t, page, messageID)
+	if got, want := integer(attached.Items[0], "expires_at"), room.now+fileAgeSeconds; got != want {
+		t.Errorf("expires_at = %d, want %d", got, want)
+	}
+	room.must(&wire.Close{Workspace: testWorkspace, Token: room.tokens["Lead"]})
+	room.must(&wire.Reopen{Workspace: testWorkspace, Token: room.tokens["Lead"]})
+	newID := room.mustShare("Ann", []byte("new file"), "new.txt")
+	request.After = messageID
+	page, refusal = room.operator(request)
+	if refusal != "" {
+		t.Fatal(refusal)
+	}
+	if got := integer(page, "files_removed_through"); got != fileID || got >= newID {
+		t.Errorf("files_removed_through = %d, closed file = %d, live file = %d", got, fileID, newID)
+	}
 }
 
 func TestFilesExpireAfter24Hours(t *testing.T) {

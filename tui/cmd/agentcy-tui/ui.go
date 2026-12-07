@@ -311,7 +311,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		return m.onWheel(msg.Mouse())
 	case tickMsg:
-		return m.onTick()
+		return m.onTick(time.Time(msg))
 	case infoMsg:
 		return m.onInfo(msg), nil
 	case pluginsMsg:
@@ -473,7 +473,7 @@ func (m model) updateFocusedInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // onTick polls the open conversation, expires transient notices, and refreshes the list.
-func (m model) onTick() (tea.Model, tea.Cmd) {
+func (m model) onTick(now time.Time) (tea.Model, tea.Cmd) {
 	m.ticks++
 	m = m.expirePopup()
 	if m.statusTicks > 0 {
@@ -484,6 +484,7 @@ func (m model) onTick() (tea.Model, tea.Cmd) {
 	}
 	commands := []tea.Cmd{tick()}
 	if m.chat.id != "" && m.screen == screenChat {
+		m.expireChatFiles(now)
 		var poll tea.Cmd
 		switch {
 		case !m.chat.loaded:

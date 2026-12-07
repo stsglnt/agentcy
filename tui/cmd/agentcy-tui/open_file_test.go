@@ -3,9 +3,11 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -312,6 +314,61 @@ func TestExpiredReplyMarksTheFileExpired(t *testing.T) {
 	}
 	if fileMessages[0].Files[0].Expired {
 		t.Error("marking the file expired changed the shared message list")
+	}
+}
+
+func TestViewerExitFailureIsReported(t *testing.T) {
+	program, err := exec.LookPath("false")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeOperator{}
+	home := newFileHome(t, fake, 3)
+	m := withMessages(t, home.attach(sized(chatModel(t, fake), 120, 30)), fileMessages)
+	m.viewer = startViewer(program)
+
+	next, command := m.openSharedFile(3)
+	m = drive(t, next.(model), command)
+	if !strings.Contains(m.popup.text, "File #3 not opened: exit status") {
+		t.Errorf("popup = %q, want a launcher exit error", m.popup.text)
+	}
+}
+
+func TestTickExpiresLoadedFilesAndDismissesTheirMenu(t *testing.T) {
+	expiresAt := time.Now().Add(time.Hour).Truncate(time.Second)
+	messages := []TranscriptMessage{{
+		ID: 1, Label: "Lead", Body: "See the attached log.",
+		Files: []TranscriptFile{{ID: 3, Name: "run.txt", Size: 30, ExpiresAt: expiresAt.Unix()}},
+	}}
+	m := withMessages(t, sized(chatModel(t, &fakeOperator{}), 120, 30), messages)
+	menu, _ := m.openFilesMenu()
+	m = menu.(model)
+	if !m.contextMenu.open {
+		t.Fatal("live file was missing from the menu")
+	}
+	next, _ := m.Update(tickMsg(expiresAt))
+	m = next.(model)
+	if m.contextMenu.open || len(m.liveFiles()) != 0 {
+		t.Fatal("expired file still has a menu action")
+	}
+	if line := screenLine(t, m, "[file #3 "); !strings.Contains(line, "expired") || strings.Contains(line, "Open") {
+		t.Errorf("expired file line = %q", line)
+	}
+}
+
+func TestStatusExpiresCachedFilesAfterCloseAndReopen(t *testing.T) {
+	m := withMessages(t, sized(chatModel(t, &fakeOperator{}), 120, 30), fileMessages)
+	view := m.chat.view
+	view.Messages = nil
+	view.Status.Open = true
+	view.FilesRemovedThrough = 4
+	next, _ := m.Update(showMsg{mode: showStatus, conversation: testConversation, view: view})
+	m = next.(model)
+	if live := m.liveFiles(); len(live) != 1 || live[0].ID != 5 {
+		t.Fatalf("live files after reopen = %v, want only file #5", live)
+	}
+	if line := screenLine(t, m, "[file #3 "); !strings.Contains(line, "expired") || strings.Contains(line, "Open") {
+		t.Errorf("expired file line = %q", line)
 	}
 }
 

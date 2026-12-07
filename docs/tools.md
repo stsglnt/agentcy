@@ -150,7 +150,7 @@ How files are stored and who sees them:
 
 - **Storage.** The core keeps each file in `files/` in the agentcy home with owner-only permissions. Only the core reads and writes it. A worker gets the content through `read_file` and never reads that folder.
 - **Lifetime.** The core removes a file when the conversation closes, and 24 hours after it was shared in any case. An hourly sweep removes expired files. A reopened conversation does not bring them back.
-- **Visibility.** The uploader can read a file. So can each participant who can see the message that carries it. This is the same rule as `read_messages`, so an isolated conversation hides a file from the other lanes. Anyone else gets "Unknown file".
+- **Visibility.** The uploader and each participant who can read the message can read its files. The current owner of an open task can also read files attached to the task, including after reassignment in an isolated conversation. Other participants get "Unknown file".
 - **Not allowed.** A sealed proposal and a post of the human cannot carry files.
 - **The human.** The terminal UI shows a line for each file with an **Open** button (see [Open shared files](terminal-ui.md#open-shared-files)). `agentcy show` and the export list the metadata of each file and never its bytes.
 

@@ -152,15 +152,24 @@ func (rejoin *rejoinContext) set(result wire.Value) []string {
 	return bodies
 }
 
+// ownsOpenTask reports whether the member currently owns the open task with this ID.
+func ownsOpenTask(ctx context.Context, tx *sql.Tx, member *participant, id int64) (bool, error) {
+	room, err := roomState(ctx, tx, member.Room)
+	if err != nil {
+		return false, err
+	}
+	task := room.board.tasks[id]
+	return task != nil && !task.done && task.owner.Valid && task.owner.Int64 == member.ID, nil
+}
+
 // readAssignedTask returns one open assignment to its current owner, including a task
 // they inherited from another lane. It cannot retrieve unrelated transcript messages.
 func readAssignedTask(ctx context.Context, scope writeScope, member *participant, id int64) (wire.Value, error) {
-	room, err := roomState(ctx, scope.tx, member.Room)
+	owns, err := ownsOpenTask(ctx, scope.tx, member, id)
 	if err != nil {
 		return wire.Value{}, err
 	}
-	task := room.board.tasks[id]
-	if task == nil || task.done || !task.owner.Valid || task.owner.Int64 != member.ID {
+	if !owns {
 		return wire.Value{}, reject("Unknown open task assigned to you")
 	}
 	rows, err := messagesByID(ctx, scope.tx, member.Room, []int64{id}, scope.now)

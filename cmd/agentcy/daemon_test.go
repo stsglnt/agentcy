@@ -21,7 +21,7 @@ func TestSweepFilesOnceLogsCountsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	stagingKey := strings.Repeat("ab", 32)
-	if err := fileStore.Append(stagingKey, 0, []byte("old note\n")); err != nil {
+	if err := fileStore.Append(stagingKey, 0, []byte("old note\n"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	blob, _, err := fileStore.Adopt(stagingKey)

@@ -547,6 +547,8 @@ type TranscriptFile struct {
 	Size      int64  `json:"size"`
 	// Expired is set once the file was deleted at close or after its maximum age.
 	Expired bool `json:"expired,omitempty"`
+	// ExpiresAt is the Unix time when a live file reaches its maximum age.
+	ExpiresAt int64 `json:"expires_at,omitempty"`
 }
 
 // ConversationView holds the title, brief, status and one transcript page. Directory is the
@@ -563,6 +565,8 @@ type ConversationView struct {
 	More          bool                `json:"more"`
 	Cursor        int64               `json:"cursor"`
 	TotalMessages *int                `json:"total_messages,omitempty"`
+	// FilesRemovedThrough is the highest file ID removed by a close in this conversation.
+	FilesRemovedThrough int64 `json:"files_removed_through,omitempty"`
 }
 
 // JoinInvitation holds a slot's join code and a ready join prompt. The code is a secret.
