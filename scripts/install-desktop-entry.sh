@@ -4,7 +4,7 @@
 #
 # Usage: install-desktop-entry.sh BRIDGE ICON WORKSPACE WINDOW_SCRIPT
 #   BRIDGE         the absolute path of bin/agentcy
-#   ICON           the absolute path of packaging/icon.svg
+#   ICON           the absolute path of packaging/linux/agentcy-ui.svg
 #   WORKSPACE      the absolute path of the project folder the UI opens
 #   WINDOW_SCRIPT  the absolute path of packaging/linux/agentcy-window.py
 #

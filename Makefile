@@ -155,7 +155,7 @@ ui: check-bridge ## Open the terminal UI in WORKSPACE (default: the current fold
 
 desktop-entry: check-workspace check-bridge ## Add a launcher for the terminal UI of WORKSPACE and pin it to the GNOME dock (Linux)
 	@test "$$(uname -s)" = Linux || { echo "desktop-entry supports only Linux"; exit 1; }
-	@sh scripts/install-desktop-entry.sh "$(BRIDGE)" "$(CURDIR)/packaging/icon.svg" "$(WORKSPACE_PATH)" \
+	@sh scripts/install-desktop-entry.sh "$(BRIDGE)" "$(CURDIR)/packaging/linux/agentcy-ui.svg" "$(WORKSPACE_PATH)" \
 		"$(CURDIR)/packaging/linux/agentcy-window.py"
 
 http: check-bridge ## Serve over HTTP for a remote chat (WORKSPACE=project folder, default: the current folder; PUBLIC_HOST=tunnel host, HTTP_PORT=8765)

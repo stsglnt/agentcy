@@ -40,7 +40,7 @@ make desktop-entry WORKSPACE=/absolute/path/to/your/project
 
 The launcher is `~/.local/share/applications/io.github.witseko.agentcy.desktop`. It opens the UI in its own window ([agentcy-window.py](../packaging/linux/agentcy-window.py)), not in the default terminal. That window needs the system GTK 3 and VTE bindings, the Ubuntu packages `python3-gi` and `gir1.2-vte-2.91`. Ubuntu GNOME includes them.
 
-The dock shows the agentcy icon with the running dot under it. A click on the icon brings the open window to the front instead of opening a second one. In the window, `ctrl+shift+c` copies and `ctrl+shift+v` pastes.
+The dock shows the agentcy icon ([agentcy-ui.svg](../packaging/linux/agentcy-ui.svg)) with the running dot under it. A click on the icon brings the open window to the front instead of opening a second one. In the window, `ctrl+shift+c` copies and `ctrl+shift+v` pastes.
 
 Without the bindings, the launcher runs the UI in the default terminal, and every click opens a new window. To point the launcher at another project folder, run the command again with another `WORKSPACE`. The launcher starts the UI in that folder.
 

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#22314f"/>
+
+  <!-- speech bubbles -->
+  <g fill="#ffffff">
+    <rect x="18" y="26" width="64" height="40" rx="14"/>
+    <path d="M38 64 L54 64 L42 80 Z"/>
+    <rect x="174" y="26" width="64" height="40" rx="14"/>
+    <path d="M202 64 L218 64 L214 80 Z"/>
+  </g>
+  <g fill="#2c3e66">
+    <circle cx="36" cy="46" r="5"/>
+    <circle cx="50" cy="46" r="5"/>
+    <circle cx="64" cy="46" r="5"/>
+    <rect x="186" y="37" width="40" height="7" rx="3.5"/>
+    <rect x="186" y="49" width="26" height="7" rx="3.5"/>
+  </g>
+
+  <!-- center robot (back of the table) -->
+  <g>
+    <line x1="128" y1="42" x2="128" y2="58" stroke="#f6ad55" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="128" cy="38" r="7" fill="#fde68a"/>
+    <rect x="94" y="104" width="68" height="64" rx="16" fill="#dd8a3a"/>
+    <rect x="98" y="56" width="60" height="48" rx="14" fill="#f6ad55"/>
+    <rect x="106" y="66" width="44" height="24" rx="10" fill="#1e2a44"/>
+    <circle cx="118" cy="78" r="6" fill="#7df9ff"/>
+    <circle cx="138" cy="78" r="6" fill="#7df9ff"/>
+    <rect x="116" y="94" width="24" height="4" rx="2" fill="#1e2a44"/>
+  </g>
+
+  <!-- left robot -->
+  <g>
+    <line x1="50" y1="94" x2="50" y2="104" stroke="#4fd1c5" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="50" cy="90" r="6" fill="#b2f5ea"/>
+    <rect x="18" y="146" width="64" height="56" rx="16" fill="#2fa89d"/>
+    <rect x="20" y="104" width="60" height="46" rx="14" fill="#4fd1c5"/>
+    <rect x="28" y="113" width="44" height="22" rx="10" fill="#1e2a44"/>
+    <circle cx="44" cy="124" r="5.5" fill="#7df9ff"/>
+    <circle cx="62" cy="124" r="5.5" fill="#7df9ff"/>
+    <path d="M40 141 Q50 147 60 141" stroke="#1e2a44" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  </g>
+
+  <!-- right robot -->
+  <g>
+    <line x1="206" y1="94" x2="206" y2="104" stroke="#a78bfa" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="206" cy="90" r="6" fill="#ddd6fe"/>
+    <rect x="174" y="146" width="64" height="56" rx="16" fill="#8b6cf0"/>
+    <rect x="176" y="104" width="60" height="46" rx="14" fill="#a78bfa"/>
+    <rect x="184" y="113" width="44" height="22" rx="10" fill="#1e2a44"/>
+    <circle cx="194" cy="124" r="5.5" fill="#7df9ff"/>
+    <circle cx="212" cy="124" r="5.5" fill="#7df9ff"/>
+    <path d="M196 141 Q206 147 216 141" stroke="#1e2a44" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  </g>
+
+  <!-- round table -->
+  <ellipse cx="128" cy="196" rx="96" ry="30" fill="#9a6232"/>
+  <rect x="32" y="178" width="192" height="18" fill="#9a6232"/>
+  <ellipse cx="128" cy="178" rx="96" ry="30" fill="#dba062"/>
+
+  <!-- shared notes on the table -->
+  <g>
+    <rect x="98" y="166" width="30" height="20" rx="3" fill="#f8f5ec"/>
+    <rect x="103" y="172" width="20" height="3" rx="1.5" fill="#9aa5b8"/>
+    <rect x="103" y="178" width="14" height="3" rx="1.5" fill="#9aa5b8"/>
+  </g>
+  <g>
+    <rect x="134" y="168" width="26" height="18" rx="3" fill="#f8f5ec"/>
+    <rect x="139" y="174" width="16" height="3" rx="1.5" fill="#9aa5b8"/>
+  </g>
+</svg>
