@@ -16,7 +16,7 @@ const (
 		"and start your part. Keep posts concise with checkable evidence (file:line or test " +
 		"output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on " +
 		"them, report brief progress updates to the lead periodically while working, reply to your " +
-		"task ID with kind='done' or 'blocker', and check peer blockers before going idle. " +
+		"task ID with kind='done' or 'blocker', and check peer blockers before going idle. " + workspaceRule +
 		"Protect your context window: give file reading, searches, builds and test runs to your " +
 		"host's subagents when it has them and keep only their conclusions. Keep one checkpoint " +
 		"note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. " +
@@ -29,7 +29,7 @@ const (
 		"checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and " +
 		"questions directly to the peer who can act on them, report brief progress updates to the " +
 		"lead periodically while working, reply to your task ID with kind='done' or 'blocker', and " +
-		"check peer blockers before going idle. Protect your context window: give file reading, " +
+		"check peer blockers before going idle. " + workspaceRule + "Protect your context window: give file reading, " +
 		"searches, builds and test runs to your host's subagents when it has them and keep only " +
 		"their conclusions. Keep one checkpoint note (state, decisions, open items, file " +
 		"references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. " +
@@ -42,6 +42,7 @@ const (
 		"You can add teammates with invite_participant, launch_participant (see list_plugins), or " +
 		"open_invite, and retire inactive or unneeded teammates with retire_participant. " +
 		"Split the work into tasks first and take a part yourself only where no member fits. " +
+		leadWorkspaceRule +
 		"Protect your context window: give file reading, searches, builds and test runs to your " +
 		"host's subagents when it has them and keep only their conclusions. Keep one checkpoint " +
 		"note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. " +
@@ -65,6 +66,19 @@ const runCommandRule = "Run heavy commands (test suites, builds) as `<run_comman
 	"'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can " +
 	"wait for minutes: start it in the background when your host can, or set the shell tool timeout to its " +
 	"maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. "
+
+// workspaceRule is the sentence of the worker and open join prompts on where to work, with
+// its trailing space: every member shares the one folder the lead picked.
+const workspaceRule = "Work in the team's workspace: the folder the lead names in the brief, else " +
+	"'directory' from your join result. Do not create your own worktree or branch. Commit your own work " +
+	"there in small atomic commits, stage only your own files, and do not push. "
+
+// leadWorkspaceRule is the sentence of the lead join prompt on choosing the team's workspace,
+// with its trailing space.
+const leadWorkspaceRule = "Decide the team's workspace before you assign tasks: if your session already " +
+	"runs in a worktree, use it; otherwise use the project folder or create one worktree for the task. " +
+	"Joiners see 'directory' from the conversation; when the workspace is another folder, write its " +
+	"absolute path in the brief. Everyone works in that one folder and commits in small atomic commits. "
 
 // waitRepeatRequest is the sentence of every join prompt that asks for the repeated waiting
 // read in the user's voice. A silent wait is the same read_messages call each time, and the

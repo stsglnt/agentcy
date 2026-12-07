@@ -320,6 +320,9 @@ func status(ctx context.Context, tx *sql.Tx, book *usageBook, member *participan
 	}
 	result.Set("members", entries)
 	result.Set("participant", wire.TextValue(member.Label))
+	if err := setStoredDirectory(ctx, tx, member.Room, result); err != nil {
+		return statusOutcome{}, err
+	}
 	statusGoalFields(result, visibleGoals[0])
 	roundFields(result, member.Round, member.RoundDeadline)
 	if tokenState.balance != nil {

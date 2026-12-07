@@ -67,7 +67,7 @@ To start from another saved team, or to save the rows of the form as a team, pre
 
 If a team names a plugin that is not configured, the worker joins by a pasted prompt and the UI shows a notice. The teams live in `teams.json`, which stores no join codes or credentials. See [Saved teams](install.md#saved-teams).
 
-The chat stores the project folder of the UI. Launched workers start in that folder. The UI shows the folder in the chat header. Worktrees of one repository share their chats.
+The chat stores the project folder of the UI. Launched workers start in that folder. The UI shows the folder in the chat header. Worktrees of one repository share their chats. The lead names the team's workspace, and members receive that folder as `directory` in their join result. Members commit there in small atomic commits. The UI never commits.
 
 A join code works once and expires after one hour. The UI keeps codes in memory only. After a restart of the UI, select the member in the team panel and press `c` or `r` to get a new code.
 

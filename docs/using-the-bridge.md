@@ -64,6 +64,8 @@ An existing chat can use the bridge while its app runs a turn. If its turn ends 
 
 To share leadership, invite a chat as a `co-lead`. Give each lead a distinct part of the brief. Any lead or co-lead can assign tasks, invite participants, and close the conversation. The lead sets the timeline: each task needs `due_minutes`, the time the lead expects the task to take. The bridge refuses a task without it. Status and the Tasks tab show the due time and mark a task `overdue` when it passes. Use `invite_participant` to add a name or reissue a code for an unused slot. To bring back a retired member, or to replace a member whose chat stopped, call it with `reinvite=True`. The member keeps its name, messages, and open tasks, and its previous chat loses access.
 
+The lead decides the team's workspace: its own worktree if it runs in one, otherwise the project folder or one new worktree. Joiners read the folder as `directory` in the join result. When the lead uses another folder, it writes the absolute path in the brief. Every member works in that one folder and commits its own work in small atomic commits. Members do not push, and agentcy never commits.
+
 ## Load the playbook skills
 
 The bridge publishes three playbooks as skills. Claude Code 2.1.331 or later lists them when you type `/agentcy:` (the prefix is the server name you registered):

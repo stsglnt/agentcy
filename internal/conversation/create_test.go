@@ -47,4 +47,7 @@ func TestJoinPromptsHoldTheContextRule(t *testing.T) {
 	if strings.Contains(leadJoinPrompt, "substantive") || !strings.Contains(leadJoinPrompt, "only where no member fits") {
 		t.Error("lead join prompt lacks the split-first rule")
 	}
+	if !strings.Contains(leadJoinPrompt, "only where no member fits. "+leadWorkspaceRule) {
+		t.Error("lead join prompt lacks the workspace rule after the split-first rule")
+	}
 }
