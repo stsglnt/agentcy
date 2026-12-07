@@ -26,6 +26,8 @@ type toolCall struct {
 	// requestState is the state sealed in the call's verified requestState, or "" when the
 	// call carries none.
 	requestState string
+	// images collects the images that the result carries after its JSON text.
+	images *[]imageBlock
 }
 
 // sameNames binds each argument to the request field of the same name.
@@ -61,8 +63,8 @@ var (
 	tokenArguments      = sameNames("token")
 	joinArguments       = sameNames("code", "name", "model", "token_budget")
 	usageArguments      = sameNames("token", "input_tokens", "output_tokens", "model", "cache_read_tokens", "cache_creation_tokens", "session", "context_tokens", "context_window")
-	postArguments       = sameNames("token", "submission_id", "body", "kind", "to", "reply_to", "due_minutes", "supersedes", "checkpoint")
-	freshPostArguments  = sameNames("submission_id", "body", "kind", "to", "reply_to", "supersedes")
+	postArguments       = sameNames("token", "submission_id", "body", "kind", "to", "reply_to", "due_minutes", "supersedes", "checkpoint", "files")
+	freshPostArguments  = sameNames("submission_id", "body", "kind", "to", "reply_to", "supersedes", "files")
 	readArguments       = sameNames("token", "after", "wait_seconds", "task_id")
 	freshReadArguments  = sameNames("after", "wait_seconds")
 	launchArguments     = []wire.Argument{
@@ -113,6 +115,8 @@ func (shim *shimServer) memberTools() map[string]toolFunction {
 		"report_usage":         shim.reportUsage,
 		"post_message":         shim.postMessage,
 		"read_messages":        shim.readMessages,
+		"share_file":           shim.shareFile,
+		"read_file":            shim.readFile,
 		"launch_participant":   shim.launchParticipant,
 		"conversation_status":  shim.conversationStatus,
 		"release_proposals":    shim.sender(func() wire.Request { return &wire.Release{Workspace: shim.workspace} }, tokenArguments),

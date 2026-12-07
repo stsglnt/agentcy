@@ -240,7 +240,7 @@ func TestFreshWorkerJoinCarriesRunCommandWithAKnownPath(t *testing.T) {
 		{"", ""},
 	} {
 		core := &fakeCore{answers: map[string]string{"join": `{"conversation":"c","token":"secret-token","brief":"B"}`}}
-		server, err := NewFreshWorkerServer(testWorkspace, "join-code", core, nil, test.executable)
+		server, err := NewFreshWorkerServer(testWorkspace, "join-code", core, nil, test.executable, "")
 		if err != nil {
 			t.Fatal(err)
 		}

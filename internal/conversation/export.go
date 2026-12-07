@@ -125,10 +125,10 @@ func boundedExport(result wire.Value, tooLarge string) (wire.Value, error) {
 	return result, nil
 }
 
-// exportData reads the conversation, its participants, its published messages and its
-// tasks for the renderer. A nil viewer sees everything. A viewer that cannot manage an
-// isolated conversation sees what its own reads return, and the tasks come only from
-// those messages.
+// exportData reads the conversation, its participants, its published messages with the
+// metadata of their shared files, and its tasks for the renderer. A nil viewer sees
+// everything. A viewer that cannot manage an isolated conversation sees what its own reads
+// return, and the tasks come only from those messages.
 func (handler *Handler) exportData(ctx context.Context, tx *sql.Tx, workspace string, human *humanRoom, viewer *participant) (export.Conversation, error) {
 	room := human.Room
 	titleSource := human.Brief
@@ -251,7 +251,8 @@ const selectExportMessages = `SELECT message.id, message.author, message.recipie
 FROM message
 WHERE `
 
-// exportMessages reads the published messages of a room in ID order that viewer may see.
+// exportMessages reads the published messages of a room in ID order that viewer may see,
+// each with the metadata of the files it carries.
 func exportMessages(ctx context.Context, tx *sql.Tx, room string, viewer *participant) ([]export.Message, error) {
 	condition, arguments, err := exportVisibility(ctx, tx, room, viewer)
 	if err != nil {
@@ -274,7 +275,43 @@ func exportMessages(ctx context.Context, tx *sql.Tx, room string, viewer *partic
 		message.ReplyTo, message.Supersedes = replyTo.Int64, supersedes.Int64
 		messages = append(messages, message)
 	}
-	return messages, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	return messages, attachExportFiles(ctx, tx, room, messages)
+}
+
+const selectExportFiles = `SELECT message, id, name, media_type, size
+FROM shared_file
+WHERE room = ? AND message IS NOT NULL
+ORDER BY id`
+
+// attachExportFiles sets Files on each exported message that carries shared files: ID,
+// name, media type and size. The export never holds the bytes or the location of a file.
+func attachExportFiles(ctx context.Context, tx *sql.Tx, room string, messages []export.Message) error {
+	indexOf := make(map[int64]int, len(messages))
+	for index, message := range messages {
+		indexOf[message.ID] = index
+	}
+	rows, err := tx.QueryContext(ctx, selectExportFiles, room)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var messageID int64
+		var file export.MessageFile
+		if err := rows.Scan(&messageID, &file.ID, &file.Name, &file.MediaType, &file.Size); err != nil {
+			return err
+		}
+		if index, exported := indexOf[messageID]; exported {
+			messages[index].Files = append(messages[index].Files, file)
+		}
+	}
+	return rows.Err()
 }
 
 // exportVisibility returns the WHERE condition of the messages that viewer may export.

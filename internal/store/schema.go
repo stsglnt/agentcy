@@ -9,12 +9,13 @@ import (
 
 // SchemaVersion is the current workspace store version. Version 19 stores live in
 // StoresDirectory, where no older store exists, so the migrations start at version 19.
-const SchemaVersion = 27
+const SchemaVersion = 28
 
 // The first schema in StoresDirectory, the first schema with context fill, the first
 // schema with checkpoints, the first schema with concepts, the first schema with concept
 // reviews bound to revisions, the first schema with concept source fingerprints, and the
-// first schema with per-seat previous chat usage, and the first schema with pauses.
+// first schema with per-seat previous chat usage, the first schema with pauses, and the
+// first schema with goals.
 const (
 	storesSchemaVersion          = 19
 	contextSchemaVersion         = 20
@@ -24,6 +25,7 @@ const (
 	conceptEvidenceSchemaVersion = 24
 	seatUsageSchemaVersion       = 25
 	pauseSchemaVersion           = 26
+	goalSchemaVersion            = 27
 )
 
 // LedgerSchemaVersion is the current token ledger version. Version 1 is the ledger that
@@ -104,8 +106,13 @@ func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
 			return err
 		}
 	}
+	if current < goalSchemaVersion {
+		if _, err := tx.ExecContext(ctx, version27Changes); err != nil {
+			return err
+		}
+	}
 	if current < SchemaVersion {
-		_, err := tx.ExecContext(ctx, version27Changes)
+		_, err := tx.ExecContext(ctx, version28Changes)
 		return err
 	}
 	return nil
@@ -263,6 +270,31 @@ const version27Changes = `CREATE TABLE goal (
 	CONSTRAINT goal_state CHECK (state IN ('active', 'met', 'dropped'))
 );
 CREATE UNIQUE INDEX goal_room_slot ON goal (room, coalesce(slot, 0));`
+
+// Version 28 keeps the files that participants share. blob is the server-generated file
+// name in the files directory; name is the display name the uploader gave and never
+// reaches a path. message is NULL until a post attaches the file, and a file attaches to
+// at most one message. removed is the time the core deleted the blob, NULL while it may
+// exist. A file is expired when removed is set or when it is older than the maximum age.
+const version28Changes = `CREATE TABLE shared_file (
+	id INTEGER NOT NULL,
+	room VARCHAR NOT NULL,
+	uploader INTEGER NOT NULL,
+	message INTEGER,
+	name VARCHAR NOT NULL,
+	media_type VARCHAR NOT NULL,
+	size INTEGER NOT NULL,
+	blob VARCHAR NOT NULL,
+	created INTEGER NOT NULL,
+	removed INTEGER,
+	PRIMARY KEY (id),
+	UNIQUE (blob),
+	FOREIGN KEY(room) REFERENCES conversation (id),
+	FOREIGN KEY(uploader) REFERENCES participant (id),
+	FOREIGN KEY(message) REFERENCES message (id)
+);
+CREATE INDEX shared_file_message ON shared_file (message) WHERE message IS NOT NULL;
+CREATE INDEX shared_file_room ON shared_file (room, removed);`
 
 // upgradeLedger migrates a version 1 ledger to LedgerSchemaVersion.
 func upgradeLedger(ctx context.Context, tx *sql.Tx, current int) error {

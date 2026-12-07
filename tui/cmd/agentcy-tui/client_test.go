@@ -231,6 +231,7 @@ var exampleTypes = map[string][2]reflect.Type{
 	"operator_archive":            {reflect.TypeFor[ArchiveRequest](), reflect.TypeFor[ArchivedConversation]()},
 	"operator_rename":             {reflect.TypeFor[RenameRequest](), reflect.TypeFor[RenamedConversation]()},
 	"operator_search":             {reflect.TypeFor[SearchRequest](), reflect.TypeFor[SearchResults]()},
+	"operator_file":               {reflect.TypeFor[FileRequest](), reflect.TypeFor[SharedFileLocation]()},
 }
 
 // actionsWithoutTUIClient are the operator actions that the agentcy CLI sends and the

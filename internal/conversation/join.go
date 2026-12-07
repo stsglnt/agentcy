@@ -32,7 +32,7 @@ type joinedMember struct {
 // open_tasks previews the slot's open tasks that are not on that page. It sets messages,
 // cursor and more on result, in that order.
 func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member joinedMember, result wire.Value, now int64) error {
-	rejoin, err := loadRejoinContext(ctx, tx, member)
+	rejoin, err := loadRejoinContext(ctx, tx, member, now)
 	if err != nil {
 		return err
 	}
@@ -46,6 +46,9 @@ func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member jo
 	query, arguments := initialMessagesQuery(member, scope)
 	rows, err := queryMessageRows(ctx, tx, query, false, arguments...)
 	if err != nil {
+		return err
+	}
+	if err := attachFiles(ctx, tx, rows, now); err != nil {
 		return err
 	}
 	messages, bodies := messagePage(rows)
@@ -191,8 +194,8 @@ type joinedSlot struct {
 	token string
 }
 
-// joinResult starts a join result with the conversation, the member, the roster, the
-// brief, the goals the member sees and the token, in Python's order.
+// joinResult starts a join result with the conversation, its project folder when stored,
+// the member, the roster, the brief, the goals the member sees and the token.
 func joinResult(ctx context.Context, tx *sql.Tx, slot joinedSlot) (wire.Value, error) {
 	members, err := roster(ctx, tx, slot.room)
 	if err != nil {
@@ -200,6 +203,9 @@ func joinResult(ctx context.Context, tx *sql.Tx, slot joinedSlot) (wire.Value, e
 	}
 	result := wire.NewObject()
 	result.Set("conversation", wire.TextValue(slot.room))
+	if err := setStoredDirectory(ctx, tx, slot.room, result); err != nil {
+		return wire.Value{}, err
+	}
 	result.Set("participant", wire.TextValue(slot.label))
 	result.Set("role", wire.TextValue(roleLabel(slot.role)))
 	result.Set("roster", members)

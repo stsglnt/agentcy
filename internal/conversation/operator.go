@@ -138,6 +138,7 @@ func operatorShow(ctx context.Context, tx *sql.Tx, book *usageBook, request *wir
 		return wire.Value{}, err
 	}
 	current.value.Delete("participant")
+	current.value.Delete("directory")
 	titleSource := human.Brief
 	if human.title.Valid && human.title.String != "" {
 		titleSource = human.title.String
@@ -150,8 +151,15 @@ func operatorShow(ctx context.Context, tx *sql.Tx, book *usageBook, request *wir
 	result.Set("created", nullableInt(human.created))
 	result.Set("archived", wire.BoolValue(human.archived))
 	result.Set("status", current.value)
-	page := transcriptPage{after: request.After, before: request.Before, tail: request.Tail, pageSize: operatorPageSize}
-	err = transcript(ctx, tx, request.Conversation, page, result)
+	removedThrough, err := filesRemovedThrough(ctx, tx, request.Conversation)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	if removedThrough > 0 {
+		result.Set("files_removed_through", wire.IntValue(removedThrough))
+	}
+	page := transcriptPage{after: request.After, before: request.Before, tail: request.Tail, pageSize: operatorPageSize, includeExpiry: true}
+	err = transcript(ctx, tx, request.Conversation, page, result, now)
 	return result, err
 }
 

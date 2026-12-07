@@ -104,13 +104,17 @@ func laterWake(ctx context.Context, tx *sql.Tx, member *participant, after, last
 // readPage returns the full view from cursor zero, and only other members' new messages
 // after it, without recording usage (read in repository.py with record_usage=False). It
 // also returns the page's typed readiness metadata and message bodies for usage estimation.
-func readPage(ctx context.Context, tx *sql.Tx, member *participant, after int64) (core.WaitPage, []string, error) {
+// now decides which attached files have expired.
+func readPage(ctx context.Context, tx *sql.Tx, member *participant, after, now int64) (core.WaitPage, []string, error) {
 	scope, err := loadReadScope(ctx, tx, member.Room, after)
 	if err != nil {
 		return core.WaitPage{}, nil, err
 	}
 	rows, err := readRows(ctx, tx, member, after, scope)
 	if err != nil {
+		return core.WaitPage{}, nil, err
+	}
+	if err := attachFiles(ctx, tx, rows, now); err != nil {
 		return core.WaitPage{}, nil, err
 	}
 	messages, bodies := messagePage(rows)
@@ -231,7 +235,7 @@ func read(ctx context.Context, scope writeScope, member *participant, request *w
 	if request.TaskID != nil {
 		return readAssignedTask(ctx, scope, member, *request.TaskID)
 	}
-	page, bodies, err := readPage(ctx, scope.tx, member, request.After)
+	page, bodies, err := readPage(ctx, scope.tx, member, request.After, scope.now)
 	if err != nil {
 		return wire.Value{}, err
 	}

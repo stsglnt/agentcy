@@ -15,6 +15,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"slices"
 	"syscall"
 	"time"
 
@@ -39,6 +40,10 @@ func instructions() string {
 		"lead-conversation before you create or lead a conversation and join-conversation " +
 		"when you join one. Leads assign tasks (kind='task' with 'to' and due_minutes) and " +
 		"split the work into tasks first and take a part only where no member fits. " +
+		"Leads decide the team's workspace before they assign tasks: their session's worktree if it runs in one, " +
+		"else the project folder or one new worktree, named in the brief when it differs from 'directory' in the " +
+		"create or join result. Everyone else works in that folder, creates no worktree or branch of their own, " +
+		"commits their own work in small atomic commits, stages only their own files, and does not push. " +
 		"Leads record a lasting outcome with set_goal (team goal, or 'member' for one member's goal). " +
 		"Read 'goals' when you join. Propose a goal change with a note that replies to the goal message. The core queues heavy runs across all " +
 		"conversations on the computer, so leads assign no process limits: they watch 'station' in conversation_status and " +
@@ -94,6 +99,9 @@ type Config struct {
 	// Executable is the absolute path of this agentcy binary, or "" when unknown. The
 	// stdio shim gives it to joining members and creating leads as run_command.
 	Executable string
+	// DataDir is the resolved agentcy home. share_file refuses the files inside it, and
+	// "" turns file sharing off.
+	DataDir string
 }
 
 // shimServer holds what the tool handlers and the result shaping share.
@@ -120,6 +128,9 @@ type shimServer struct {
 	// add none.
 	// Only a local stdio shim sets it: over HTTP the path names another machine.
 	runCommand string
+	// dataDir is the agentcy home, whose files share_file refuses, or "" when file sharing
+	// is off.
+	dataDir string
 }
 
 // NewServer builds the MCP server of the main shim.
@@ -145,13 +156,19 @@ func NewServer(config Config) (*mcp.Server, error) {
 		skills:         skills,
 	}
 	shim.closedFromAllStores = !config.OverHTTP
-	if !config.OverHTTP {
-		shim.runCommand = paths.RunCommand(config.Executable)
-	}
 	shim.tools = shim.memberTools()
+	var omitted []string
+	if config.OverHTTP {
+		// Over HTTP a path names another machine, so a remote chat cannot share files.
+		omitted = append(omitted, "share_file")
+		delete(shim.tools, "share_file")
+	} else {
+		shim.runCommand = paths.RunCommand(config.Executable)
+		shim.dataDir = config.DataDir
+	}
 	icon := mcp.Icon{Source: "data:image/png;base64," + base64.StdEncoding.EncodeToString(serverIcon), MIMEType: "image/png", Sizes: []string{"64x64"}}
 	implementation := &mcp.Implementation{Name: "agentcy", Version: config.Version, Icons: []mcp.Icon{icon}}
-	server, err := shim.build(implementation, protocol.MCPTools, protocol.MCPToolsLegacy, protocol.MCPToolsAdditions)
+	server, err := shim.build(implementation, protocol.MCPTools, protocol.MCPToolsLegacy, protocol.MCPToolsAdditions, omitted...)
 	if err != nil {
 		return nil, err
 	}
@@ -162,14 +179,16 @@ func NewServer(config Config) (*mcp.Server, error) {
 }
 
 // build creates the SDK server, registers the golden tools of each era plus the additive
-// golden tools in order, and installs the result shaping.
-func (shim *shimServer) build(implementation *mcp.Implementation, golden, legacyGolden, additive []byte) (*mcp.Server, error) {
+// golden tools in order, and installs the result shaping. A golden tool without a tool
+// function in shim.tools fails the build, except an omitted one, which this server does
+// not serve in either era.
+func (shim *shimServer) build(implementation *mcp.Implementation, golden, legacyGolden, additive []byte, omitted ...string) (*mcp.Server, error) {
 	shim.serverInfo = serverInfoValue(implementation)
 	server := mcp.NewServer(implementation, &mcp.ServerOptions{
 		Instructions: shim.instructions,
 		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 	})
-	entries, err := eraTools(golden, additive)
+	entries, err := servedTools(golden, additive, omitted)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +212,7 @@ func (shim *shimServer) build(implementation *mcp.Implementation, golden, legacy
 	if len(entries) != len(shim.tools) {
 		return nil, fmt.Errorf("golden tool list has %d tools, the shim has %d", len(entries), len(shim.tools))
 	}
-	legacyEntries, err := eraTools(legacyGolden, additive)
+	legacyEntries, err := servedTools(legacyGolden, additive, omitted)
 	if err != nil {
 		return nil, err
 	}
@@ -223,6 +242,17 @@ func eraTools(golden, additive []byte) ([]wire.Value, error) {
 		return nil, err
 	}
 	return addGoldenTools(entries, additive)
+}
+
+// servedTools returns the tool entries of one era without the omitted tools.
+func servedTools(golden, additive []byte, omitted []string) ([]wire.Value, error) {
+	entries, err := eraTools(golden, additive)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(entries, func(entry wire.Value) bool {
+		return slices.Contains(omitted, textField(entry, "name"))
+	}), nil
 }
 
 // serverInfoValue returns the server identity in the member order of the Python shim's
@@ -256,19 +286,23 @@ type toolExchange struct {
 	requestState      string
 	value             wire.Value
 	hasValue          bool
+	// images are the image blocks of the result, after its JSON text.
+	images []imageBlock
 }
 
 type toolExchangeKey struct{}
 
 // toolHandler adapts a tool function to the SDK: the result becomes one indented JSON
-// text block, and an error becomes an error result in the Python shim's words.
+// text block followed by the image blocks the tool collected, and an error becomes an
+// error result in the Python shim's words.
 func (shim *shimServer) toolHandler(name string, function toolFunction) mcp.ToolHandler {
 	return func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		exchange, viaCallTool := ctx.Value(toolExchangeKey{}).(*toolExchange)
 		if !viaCallTool {
 			exchange = &toolExchange{arguments: argumentsValue(request.Params.Arguments)}
 		}
-		call := toolCall{ctx: ctx, request: request, tool: name, arguments: exchange.arguments}
+		var images []imageBlock
+		call := toolCall{ctx: ctx, request: request, tool: name, arguments: exchange.arguments, images: &images}
 		call.requestState = shim.handlerRequestState(request.Params, exchange)
 		result, err := function(call)
 		var ask *askUser
@@ -283,9 +317,14 @@ func (shim *shimServer) toolHandler(name string, function toolFunction) mcp.Tool
 		if viaCallTool {
 			exchange.value = result
 			exchange.hasValue = true
+			exchange.images = images
 			return &mcp.CallToolResult{}, nil
 		}
-		return textResult(result.Indented(), false), nil
+		toolResult := textResult(result.Indented(), false)
+		for _, image := range images {
+			toolResult.Content = append(toolResult.Content, &mcp.ImageContent{Data: image.data, MIMEType: image.mediaType})
+		}
+		return toolResult, nil
 	}
 }
 

@@ -19,6 +19,9 @@ func (handler *Handler) Member(ctx context.Context, request wire.Request, now ti
 	workspace := handler.storeKey(ctx, meta)
 	outcome, err := handler.member(ctx, request, workspace, meta, now.Unix())
 	if err == nil {
+		if _, closed := request.(*wire.Close); closed {
+			handler.unlinkRemovedFiles(ctx, outcome.Notify)
+		}
 		for _, room := range outcome.Notify {
 			handler.wakeFreshRuns(room.Workspace)
 		}
@@ -57,7 +60,7 @@ func (handler *Handler) member(ctx context.Context, request wire.Request, worksp
 	case *wire.ListClosed:
 		return handler.listClosed(ctx, typed)
 	case *wire.ReadClosed:
-		return handler.readClosed(ctx, typed)
+		return handler.readClosed(ctx, typed, unix)
 	case *wire.SearchConcepts:
 		return handler.searchConcepts(ctx, typed)
 	case *wire.ExportConversation:
@@ -78,6 +81,10 @@ func (handler *Handler) member(ctx context.Context, request wire.Request, worksp
 		return handler.memberPlugins(ctx, workspace, typed)
 	case *wire.ReportUsage:
 		return handler.memberReportUsage(ctx, workspace, typed, unix)
+	case *wire.ShareFile:
+		return handler.shareFile(ctx, workspace, typed, unix)
+	case *wire.ReadFile:
+		return handler.readFile(ctx, workspace, typed, unix)
 	}
 	return handler.participantRequest(ctx, request, workspace, meta, unix)
 }
@@ -166,8 +173,8 @@ func describeMemberRequest(request wire.Request) memberMeta {
 	return describeTokenRequest(request)
 }
 
-// describeTokenRequest describes the token-authenticated member requests whose wake
-// behavior is the default: wake the member's room after the write.
+// describeTokenRequest describes the other token-authenticated member requests. All but
+// the file requests keep the default wake behavior: wake the member's room after the write.
 func describeTokenRequest(request wire.Request) memberMeta {
 	switch typed := request.(type) {
 	case *wire.Listen:
@@ -202,6 +209,10 @@ func describeTokenRequest(request wire.Request) memberMeta {
 		return tokenMeta(typed.Token, typed.Workspace)
 	case *wire.Release:
 		return tokenMeta(typed.Token, typed.Workspace)
+	case *wire.ShareFile:
+		return fileMeta(typed.Token, typed.Workspace)
+	case *wire.ReadFile:
+		return fileMeta(typed.Token, typed.Workspace)
 	}
 	return memberMeta{}
 }
@@ -209,6 +220,12 @@ func describeTokenRequest(request wire.Request) memberMeta {
 // tokenMeta describes a request that a participant token authenticates.
 func tokenMeta(token, hint string) memberMeta {
 	return memberMeta{credential: participantToken, secret: token, hint: hint}
+}
+
+// fileMeta describes share_file and read_file: a participant token authenticates them,
+// and they wake no room because they add no message.
+func fileMeta(token, hint string) memberMeta {
+	return memberMeta{credential: participantToken, secret: token, hint: hint, noWake: true}
 }
 
 // participantRequest applies a request of an authenticated member and wakes its room,
@@ -303,7 +320,7 @@ func (handler *Handler) applyParticipant(ctx context.Context, tx *sql.Tx, worksp
 		res, err := postInRound(ctx, scope, member, submissionRequest{
 			submissionID: typed.SubmissionID, body: typed.Body, kind: typed.Kind, to: typed.To,
 			replyTo: typed.ReplyTo, dueMinutes: typed.DueMinutes, supersedes: typed.Supersedes,
-			checkpoint: typed.Checkpoint,
+			checkpoint: typed.Checkpoint, files: typed.Files,
 		})
 		return res, nil, err
 	case *wire.ClaimTask:
@@ -370,13 +387,13 @@ func (handler *Handler) closedWorkspace(ctx context.Context, workspace, conversa
 
 // readClosed reads a closed conversation without creating a store. With all set, it reads
 // the conversation from the store that holds it, whatever store the caller names.
-func (handler *Handler) readClosed(ctx context.Context, request *wire.ReadClosed) (core.Outcome, error) {
+func (handler *Handler) readClosed(ctx context.Context, request *wire.ReadClosed, now int64) (core.Outcome, error) {
 	workspace := handler.closedWorkspace(ctx, request.Workspace, request.Conversation, request.All)
 	if !handler.stores.Exists(workspace) {
 		return core.Outcome{}, reject(unknownClosed)
 	}
 	result, err := handler.readResult(ctx, workspace, func(ctx context.Context, tx *sql.Tx) (wire.Value, error) {
-		return readClosed(ctx, tx, request.Conversation, request.After)
+		return readClosed(ctx, tx, request.Conversation, request.After, now)
 	})
 	return core.Outcome{Result: result}, err
 }

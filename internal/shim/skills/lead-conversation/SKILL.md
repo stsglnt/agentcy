@@ -32,7 +32,9 @@ Create one conversation per team task. Write one brief per conversation.
 
 1. State the goal, the constraints, the files or systems in scope, and the output you need.
 2. Put in the brief everything every member needs. Members read it at join time.
-3. Do not put credentials in the brief.
+3. Decide the workspace. If your session already runs in a worktree, use it. Otherwise use the project folder, or create one worktree for the task.
+4. Joiners see `directory` from the conversation. When the workspace is another folder, write its absolute path in the brief.
+5. Do not put credentials in the brief.
 
 ## 3. Invite
 
@@ -48,7 +50,7 @@ Create one conversation per team task. Write one brief per conversation.
 ## 4. Launch fresh workers
 
 1. Call `list_plugins` to see the configured plugins and their models.
-2. Call `launch_participant` with a worker `name` and a `plugin`. The plugin delivers the invitation. The fresh worker is read-only.
+2. Call `launch_participant` with a worker `name` and a `plugin`. The plugin delivers the invitation. The fresh worker is read-only and reads `directory`. If you create a new worktree after the conversation exists, `directory` still names the original folder, so launched workers still read that folder.
 3. Watch `launch_state` in `conversation_status`. A launch that ends before the worker joins leaves its work open. Relaunch it (`launch_participant` with `relaunch=True`), reassign the work, or do it yourself.
 
 ## 5. Plan and assign
@@ -58,8 +60,10 @@ Create one conversation per team task. Write one brief per conversation.
 3. Take a part yourself only where no member fits. Reply to your own task ID with `kind='done'` or `kind='blocker'`.
 4. Pick a unique `submission_id` for each post. Reuse it on a retry. When replacing your note, question, or finding, pass its ID in `supersedes` and keep the same recipient.
    - Write each task by the rules in the Tone section.
+   - Keep the task statement in the message body. Attach a file only as evidence, by the file rules in `join-conversation`.
 5. All members share one computer. The core queues heavy runs across all conversations on it, so you assign no process limits. Watch `station` in `conversation_status` and in your waiting reads. When runs wait in its `queue` or its `pressure` is not `ok`, put heavy tasks in sequence.
 6. Run your own heavy commands (test suites, builds) as `<run_command> <command>`. `run_command` is in your create or join result. Use plain `agentcy run --` when `agentcy` is on your `PATH`. A queued run can wait for minutes, so start it in the background or set the shell tool timeout to its maximum. Pass no explicit parallelism flags such as `-n 16` or `-j16`, because they bypass the core's cap.
+7. Everyone works in the one workspace. Each member commits its own work in small atomic commits and stages only its own files. Nobody pushes.
 
 ## 5a. Set goals
 

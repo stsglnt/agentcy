@@ -18,10 +18,11 @@ WHERE message.room = ?`
 // transcriptPage selects one page of a transcript. Forward reads use after; backward
 // reads use tail (the latest page) or before (an older page).
 type transcriptPage struct {
-	after    int64
-	before   *int64
-	tail     bool
-	pageSize int
+	after         int64
+	before        *int64
+	tail          bool
+	pageSize      int
+	includeExpiry bool
 }
 
 // transcriptMessage is one published message with its set fields.
@@ -32,8 +33,8 @@ type transcriptMessage struct {
 
 // transcript returns one page of published messages in ascending ID order and sets
 // messages, more, cursor and total_messages on result, in that order (transcript in
-// operator.py).
-func transcript(ctx context.Context, tx *sql.Tx, room string, page transcriptPage, result wire.Value) error {
+// operator.py). A message that carries files gets them; now decides which have expired.
+func transcript(ctx context.Context, tx *sql.Tx, room string, page transcriptPage, result wire.Value, now int64) error {
 	query := transcriptColumns
 	arguments := []any{room}
 	backward := page.tail || page.before != nil
@@ -56,6 +57,9 @@ func transcript(ctx context.Context, tx *sql.Tx, room string, page transcriptPag
 	messages = messages[:min(len(messages), page.pageSize)]
 	if backward {
 		slices.Reverse(messages)
+	}
+	if err := attachTranscriptFiles(ctx, tx, messages, now, page.includeExpiry); err != nil {
+		return err
 	}
 	totalMessages, err := roomMessageCount(ctx, tx, room)
 	if err != nil {
@@ -110,4 +114,22 @@ func transcriptMessages(ctx context.Context, tx *sql.Tx, query string, arguments
 		messages = append(messages, transcriptMessage{id: id, value: value})
 	}
 	return messages, rows.Err()
+}
+
+// attachTranscriptFiles sets files on each transcript message that carries any.
+func attachTranscriptFiles(ctx context.Context, tx *sql.Tx, messages []transcriptMessage, now int64, includeExpiry bool) error {
+	ids := make([]int64, 0, len(messages))
+	for _, message := range messages {
+		ids = append(ids, message.id)
+	}
+	byMessage, err := loadMessageFiles(ctx, tx, ids, now)
+	if err != nil {
+		return err
+	}
+	for _, message := range messages {
+		if attached := byMessage[message.id]; len(attached) > 0 {
+			message.value.Set("files", filesValue(attached, includeExpiry))
+		}
+	}
+	return nil
 }

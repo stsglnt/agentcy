@@ -205,6 +205,11 @@ type model struct {
 	// core, used to mark it in the cores window.
 	processes CoreProcesses
 	dataDir   string
+	// viewer starts the desktop viewer on a verified shared file, or is nil when this
+	// machine has none. remote is set in an SSH session, where the human's screen is on
+	// another machine, so the UI shows the file's path instead of starting a viewer.
+	viewer func(string) error
+	remote bool
 	// popup is the error or success notice drawn over the screen.
 	popup popupState
 	// taskAlert stops a close or an archive while tasks are unfinished.
@@ -306,7 +311,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		return m.onWheel(msg.Mouse())
 	case tickMsg:
-		return m.onTick()
+		return m.onTick(time.Time(msg))
 	case infoMsg:
 		return m.onInfo(msg), nil
 	case pluginsMsg:
@@ -371,6 +376,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onCopied(msg), nil
 	case textCopiedMsg:
 		return m.onTextCopied(msg), nil
+	case fileOpenedMsg:
+		return m.onFileOpened(msg), nil
 	case pastedMsg:
 		return m.onPasted(msg), nil
 	case tea.ClipboardMsg:
@@ -466,7 +473,7 @@ func (m model) updateFocusedInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // onTick polls the open conversation, expires transient notices, and refreshes the list.
-func (m model) onTick() (tea.Model, tea.Cmd) {
+func (m model) onTick(now time.Time) (tea.Model, tea.Cmd) {
 	m.ticks++
 	m = m.expirePopup()
 	if m.statusTicks > 0 {
@@ -477,6 +484,7 @@ func (m model) onTick() (tea.Model, tea.Cmd) {
 	}
 	commands := []tea.Cmd{tick()}
 	if m.chat.id != "" && m.screen == screenChat {
+		m.expireChatFiles(now)
 		var poll tea.Cmd
 		switch {
 		case !m.chat.loaded:

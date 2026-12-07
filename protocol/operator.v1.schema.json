@@ -404,6 +404,11 @@
         "status": {
           "$ref": "#/$defs/ConversationStatus"
         },
+        "files_removed_through": {
+          "description": "Highest shared file ID removed by a close in this conversation.",
+          "type": "integer",
+          "minimum": 1
+        },
         "messages": {
           "items": {
             "$ref": "#/$defs/TranscriptMessage"
@@ -3229,6 +3234,19 @@
       "title": "TokenBalance",
       "type": "object"
     },
+    "TranscriptFile": {
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string" },
+        "media_type": { "type": "string" },
+        "size": { "type": "integer", "minimum": 1 },
+        "expired": { "type": "boolean" },
+        "expires_at": { "type": "integer" }
+      },
+      "required": ["id", "name", "media_type", "size"],
+      "type": "object"
+    },
     "TranscriptMessage": {
       "additionalProperties": false,
       "description": "Show one published message with its author and creation time.",
@@ -3284,6 +3302,10 @@
           ],
           "default": null,
           "title": "Reply To"
+        },
+        "files": {
+          "items": { "$ref": "#/$defs/TranscriptFile" },
+          "type": "array"
         }
       },
       "required": [
@@ -3875,6 +3897,55 @@
       ],
       "title": "SetGoal",
       "type": "object"
+    },
+    "OpenFile": {
+      "additionalProperties": false,
+      "description": "Return the path, display name and media type of one live shared file of the conversation, so the human can open it.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "directory": {
+          "maxLength": 4096,
+          "pattern": "^/[^\\x00]*$",
+          "title": "Directory",
+          "type": "string"
+        },
+        "conversation": {
+          "pattern": "^[a-f0-9]{24}$",
+          "title": "Conversation",
+          "type": "string"
+        },
+        "action": {
+          "const": "operator_file",
+          "title": "Action",
+          "type": "string"
+        },
+        "file": {
+          "maximum": 9223372036854775807,
+          "minimum": 1,
+          "title": "File",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "key",
+        "directory",
+        "conversation",
+        "action",
+        "file"
+      ],
+      "title": "OpenFile",
+      "type": "object"
     }
   },
   "title": "agentcy operator protocol v1",
@@ -3959,6 +4030,9 @@
     },
     {
       "$ref": "#/$defs/StationStatus"
+    },
+    {
+      "$ref": "#/$defs/OpenFile"
     }
   ]
 }

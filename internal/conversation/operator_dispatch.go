@@ -17,6 +17,9 @@ import (
 func (handler *Handler) Operator(ctx context.Context, request wire.OperatorRequest, now time.Time) (core.Outcome, error) {
 	outcome, err := handler.operator(ctx, request, now)
 	if err == nil {
+		if _, closed := request.(*wire.OperatorClose); closed {
+			handler.unlinkRemovedFiles(ctx, outcome.Notify)
+		}
 		for _, room := range outcome.Notify {
 			handler.wakeFreshRuns(room.Workspace)
 		}
@@ -51,6 +54,8 @@ func describeOperatorRequest(request wire.OperatorRequest) operatorMeta {
 	case *wire.OperatorExport:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, readOnly: true}
 	case *wire.OperatorConcepts:
+		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, readOnly: true}
+	case *wire.OperatorFile:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, readOnly: true}
 	case *wire.OperatorVerifyConcept:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
@@ -223,6 +228,8 @@ func (handler *Handler) applyOperatorRead(ctx context.Context, tx *sql.Tx, works
 		return handler.operatorExport(ctx, tx, workspace, typed, now)
 	case *wire.OperatorConcepts:
 		return handler.operatorConcepts(ctx, tx, workspace, typed)
+	case *wire.OperatorFile:
+		return handler.operatorFile(ctx, tx, typed, now)
 	}
 	return wire.Value{}, errUnknownOperation
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/witseko/agentcy/internal/core"
+	"github.com/witseko/agentcy/internal/files"
 	"github.com/witseko/agentcy/internal/store"
 	"github.com/witseko/agentcy/internal/wire"
 )
@@ -27,11 +28,16 @@ type fixture struct {
 	book  *usageBook
 }
 
-// newTestShared returns the shared resources of dataDir and closes their stores when
-// the test ends.
+// newTestShared returns the shared resources of dataDir, with a shared file store in
+// dataDir, and closes their stores when the test ends.
 func newTestShared(t *testing.T, dataDir string, logger *log.Logger) Shared {
 	t.Helper()
 	shared := NewShared(dataDir, logger)
+	fileStore, err := files.Open(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared.Files = fileStore
 	t.Cleanup(func() {
 		if err := shared.Stores.Close(); err != nil {
 			t.Error(err)

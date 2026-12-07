@@ -139,10 +139,14 @@ func runShim(arguments []string) int {
 	if err != nil {
 		return fail(err)
 	}
+	dataDir, err := coreDataDir()
+	if err != nil {
+		return fail(err)
+	}
 	server, err := shim.NewServer(shim.Config{
 		Workspace: key, Directory: recordedDirectory(directory), Version: version,
 		Core: coreClient(), DialSession: dialCorePassive, OverHTTP: options.httpSet,
-		HostEnviron: os.Environ(), Executable: ownExecutable(),
+		HostEnviron: os.Environ(), Executable: ownExecutable(), DataDir: dataDir,
 	})
 	if err != nil {
 		return fail(err)

@@ -67,7 +67,7 @@ To start from another saved team, or to save the rows of the form as a team, pre
 
 If a team names a plugin that is not configured, the worker joins by a pasted prompt and the UI shows a notice. The teams live in `teams.json`, which stores no join codes or credentials. See [Saved teams](install.md#saved-teams).
 
-The chat stores the project folder of the UI. Launched workers start in that folder. The UI shows the folder in the chat header. Worktrees of one repository share their chats.
+The chat stores the project folder of the UI. Launched workers start in that folder. The UI shows the folder in the chat header. Worktrees of one repository share their chats. The lead names the team's workspace, and members receive that folder as `directory` in their join result. Members commit there in small atomic commits. The UI never commits.
 
 A join code works once and expires after one hour. The UI keeps codes in memory only. After a restart of the UI, select the member in the team panel and press `c` or `r` to get a new code.
 
@@ -78,6 +78,10 @@ To check whether a member is still connected or wake it out of a waiting read wi
 To rename a member, select it in the team panel and press `e`, or right-click it and choose **Rename member…**. Type the new name and press `⏎`. The member keeps its chat, join code, messages, and open tasks, and the transcript records the rename. Teammates address it by the new name from then on. A join prompt that the UI already shows keeps the old name in its text, but its code joins the renamed slot. You cannot rename a retired member or use a name that another member, retired or not, already has.
 
 To start a new plugin run for a worker slot whose previous run ended, type `/relaunch Name [plugin]` (the plugin name is optional when only one plugin is configured), press `l` on the member in the team panel, or right-click the member and choose **Relaunch worker…**. Relaunch keeps the slot's name, history, and open tasks; it does not replace a live manual chat or an active/unknown run.
+
+## Open shared files
+
+Workers can attach images and long texts to their messages. The transcript shows one line per file under the message, for example `[file #3 screenshot.png, 240 KB]` with an **Open** button. Click **Open**, press `ctrl+y` to choose from the live files of the loaded messages (newest first), or right-click the message and choose **Open file #3**. The UI opens the stored file in place with the default viewer: `/usr/bin/open` on macOS and `xdg-open` on Linux. It opens only a file inside the `files` folder of its data directory. In an SSH session, or when no viewer is installed, the status line shows the file's path instead. A file expires when the chat closes, or 24 hours after it was shared; its line then shows `expired` and has no **Open** button.
 
 ## Verify concepts
 
@@ -181,6 +185,7 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | `ctrl+p` | Open the join prompts window again |
 | `ctrl+g` | Open the Concepts window to read and verify curated concepts |
 | `ctrl+x` | Close the chat, with an optional summary |
+| `ctrl+y` | Choose a shared file of the loaded messages to open, newest first |
 | `g` | Edit the goal of the selected member (in the team panel) |
 | `G` | Edit the team goal (in the team panel) |
 | `/pause`, `/resume` | Pause the open chat, or resume it, with an optional note (in the message line) |
@@ -201,6 +206,7 @@ The bottom bar shows the keys for the part that has focus. When they do not fit,
 ## Mouse
 
 - Click a chat, a member, a field, a button, or a key in the bottom bar.
+- Click **Open** on a file line in the transcript to open the shared file.
 - Scroll with the wheel, or click or drag the transcript scrollbar.
 - Drag a column divider to resize it.
 

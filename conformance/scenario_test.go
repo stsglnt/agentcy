@@ -74,6 +74,8 @@ func startScenario(t *testing.T) *scenario {
 	s.operatorKey = server.operatorKey(t)
 	normalizer.addLiteral(s.operatorKey, "<operator-key>")
 	normalizer.addLiteral(server.home, "<home>")
+	// The core names shared files under the resolved home, which differs on macOS (/private/tmp).
+	normalizer.addLiteral(resolvePath(t, server.home), "<home>")
 	// Registered after startDaemon, so it runs before the daemon stops.
 	t.Cleanup(s.checkGolden)
 	return s
