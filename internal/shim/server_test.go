@@ -251,6 +251,17 @@ func TestServerInstructionsMentionGoals(t *testing.T) {
 	}
 }
 
+// The server instructions tell leads to pick one workspace and everyone else to reuse it.
+func TestServerInstructionsHoldTheWorkspaceRule(t *testing.T) {
+	text := instructions()
+	for _, want := range []string{"Leads decide the team's workspace", "one new worktree", "'directory'",
+		"creates no worktree or branch", "small atomic commits", "stages only their own files", "does not push"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("server instructions lack %q", want)
+		}
+	}
+}
+
 func TestGoldenToolListsMatchTheTranscripts(t *testing.T) {
 	for golden, transcript := range map[string]string{
 		string(protocol.MCPTools):       "../../protocol/mcp-transcripts/tools-list.2026-07-28.json",
