@@ -3,13 +3,14 @@
 <- {
   "result": {
     "conversation": "<room-1>",
+    "directory": "<checkout>",
     "token": "<token-1>",
     "invitations": {
       "Manual": "<code-1>"
     },
-    "join_prompt": "[<room-tag-1>] Relaunch runs: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Relaunch runs\".",
+    "join_prompt": "[<room-tag-1>] Relaunch runs: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Work in the team's workspace: the folder the lead names in the brief, else 'directory' from your join result. Do not create your own worktree or branch. Commit your own work there in small atomic commits, stage only your own files, and do not push. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Relaunch runs\".",
     "join_prompts": {
-      "Manual": "[<room-tag-1>] Manual (worker) - Relaunch runs: Use agentcy to join with <code-1>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Manual (worker) - Relaunch runs\"."
+      "Manual": "[<room-tag-1>] Manual (worker) - Relaunch runs: Use agentcy to join with <code-1>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Work in the team's workspace: the folder the lead names in the brief, else 'directory' from your join result. Do not create your own worktree or branch. Commit your own work there in small atomic commits, stage only your own files, and do not push. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Manual (worker) - Relaunch runs\"."
     },
     "role": "lead",
     "roster": {
@@ -25,6 +26,7 @@
 <- {
   "result": {
     "conversation": "<room-1>",
+    "directory": "<checkout>",
     "participant": "Manual",
     "role": "worker",
     "roster": {
@@ -140,6 +142,7 @@
       }
     },
     "participant": "Lead",
+    "directory": "<checkout>",
     "station": "<station>"
   }
 }
@@ -180,7 +183,8 @@
         ]
       }
     },
-    "participant": "Lead"
+    "participant": "Lead",
+    "directory": "<checkout>"
   }
 }
 
