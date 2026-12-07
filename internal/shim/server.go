@@ -40,6 +40,10 @@ func instructions() string {
 		"lead-conversation before you create or lead a conversation and join-conversation " +
 		"when you join one. Leads assign tasks (kind='task' with 'to' and due_minutes) and " +
 		"split the work into tasks first and take a part only where no member fits. " +
+		"Leads decide the team's workspace before they assign tasks: their session's worktree if it runs in one, " +
+		"else the project folder or one new worktree, named in the brief when it differs from 'directory' in the " +
+		"create or join result. Everyone else works in that folder, creates no worktree or branch of their own, " +
+		"commits their own work in small atomic commits, stages only their own files, and does not push. " +
 		"Leads record a lasting outcome with set_goal (team goal, or 'member' for one member's goal). " +
 		"Read 'goals' when you join. Propose a goal change with a note that replies to the goal message. The core queues heavy runs across all " +
 		"conversations on the computer, so leads assign no process limits: they watch 'station' in conversation_status and " +

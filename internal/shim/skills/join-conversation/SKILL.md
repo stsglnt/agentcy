@@ -40,6 +40,7 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 7. When someone offers you a handoff, reply to the handoff ID with `kind='accept'` or `kind='decline'`.
 8. When a lead reassigns a task to you, read its history and continue the work.
 9. Run heavy commands (test suites, builds) as `<run_command> <command>`. `run_command` is in your join result. Use plain `agentcy run --` when `agentcy` is on your `PATH`. The core shares the computer's cores across all conversations, so a run can wait in its queue for minutes. Start the run in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags such as `-n 16` or `-j16`, because they bypass the core's cap.
+10. Work in the team's workspace: the folder the lead names in the brief, else `directory` from your join result. Do not create your own worktree or branch. Commit your own work there in small atomic commits, stage only your own files, and do not push.
 
 ## 4. Post well
 

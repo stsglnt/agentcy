@@ -138,6 +138,7 @@ func operatorShow(ctx context.Context, tx *sql.Tx, book *usageBook, request *wir
 		return wire.Value{}, err
 	}
 	current.value.Delete("participant")
+	current.value.Delete("directory")
 	titleSource := human.Brief
 	if human.title.Valid && human.title.String != "" {
 		titleSource = human.title.String

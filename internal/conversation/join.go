@@ -194,8 +194,8 @@ type joinedSlot struct {
 	token string
 }
 
-// joinResult starts a join result with the conversation, the member, the roster, the
-// brief, the goals the member sees and the token, in Python's order.
+// joinResult starts a join result with the conversation, its project folder when stored,
+// the member, the roster, the brief, the goals the member sees and the token.
 func joinResult(ctx context.Context, tx *sql.Tx, slot joinedSlot) (wire.Value, error) {
 	members, err := roster(ctx, tx, slot.room)
 	if err != nil {
@@ -203,6 +203,9 @@ func joinResult(ctx context.Context, tx *sql.Tx, slot joinedSlot) (wire.Value, e
 	}
 	result := wire.NewObject()
 	result.Set("conversation", wire.TextValue(slot.room))
+	if err := setStoredDirectory(ctx, tx, slot.room, result); err != nil {
+		return wire.Value{}, err
+	}
 	result.Set("participant", wire.TextValue(slot.label))
 	result.Set("role", wire.TextValue(roleLabel(slot.role)))
 	result.Set("roster", members)
