@@ -11,6 +11,7 @@ import (
 const (
 	retiredError           = "You have been retired from this conversation"
 	conversationClosed     = "Conversation is closed"
+	conversationPaused     = "Conversation is paused. Wait until the user resumes it"
 	invalidToken           = "Invalid participant token"
 	unknownParticipant     = "Unknown participant in this conversation"
 	submissionIDReused     = "Submission ID already used for a different message"

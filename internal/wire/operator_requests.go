@@ -159,6 +159,18 @@ type OperatorReopen struct {
 	Note *string
 }
 
+// OperatorPause pauses an open conversation with an optional note.
+type OperatorPause struct {
+	ConversationHeader
+	Note *string
+}
+
+// OperatorResume resumes a paused conversation with an optional note.
+type OperatorResume struct {
+	ConversationHeader
+	Note *string
+}
+
 // OperatorArchive moves a closed conversation to the archive, or back.
 type OperatorArchive struct {
 	ConversationHeader
@@ -257,6 +269,12 @@ func (*OperatorClose) Action() string { return "operator_close" }
 
 // Action returns "operator_reopen".
 func (*OperatorReopen) Action() string { return "operator_reopen" }
+
+// Action returns "operator_pause".
+func (*OperatorPause) Action() string { return "operator_pause" }
+
+// Action returns "operator_resume".
+func (*OperatorResume) Action() string { return "operator_resume" }
 
 // Action returns "operator_archive".
 func (*OperatorArchive) Action() string { return "operator_archive" }

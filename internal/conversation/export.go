@@ -315,12 +315,17 @@ func exportTasks(ctx context.Context, tx *sql.Tx, room string, visible map[int64
 	if err != nil {
 		return nil, err
 	}
+	// The export reads no clock, so a current pause counts with no length yet.
+	pauses, err := roomPauses(ctx, tx, room, 0)
+	if err != nil {
+		return nil, err
+	}
 	tasks := make([]export.Task, 0, len(timelines.origins))
 	for id, origin := range timelines.origins {
 		state := board.tasks[id]
 		exported := export.Task{
 			ID: id, Title: taskTitle(origin.body), State: state.stateLabel(),
-			Due: state.due.Int64, Events: timelines.eventIDs[id],
+			Due: pausedDue(state.due, state.start, pauses).Int64, Events: timelines.eventIDs[id],
 		}
 		if state.owner.Valid {
 			exported.Owner = timelines.labels[state.owner.Int64]

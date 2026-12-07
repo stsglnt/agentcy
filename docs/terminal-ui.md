@@ -142,6 +142,12 @@ To list each store with its folder, run [`agentcy stores`](using-the-bridge.md#l
 
 The chat's ID shows at the right end of its tab row. Click it to copy it. Right-click the chat in the list or its header and choose **Copy chat ID**, or **Copy read command** for a ready `agentcy show ID` line. Paste either into another agent so it can read the chat. The command works from any folder. See [Read a chat by its ID](using-the-bridge.md#read-a-chat-by-its-id).
 
+## Pause a chat
+
+Pause an open chat to stop its team for a while without closing it, for example while you wait for a review. Type `/pause`, optionally with a note for the team, or right-click the chat in the list or its header and choose **Pause chat**. The header shows **PAUSED**, and the chat list shows `paused`. While a chat is paused, its chats cannot post and stop listening, its fresh workers stop, and task due times do not count down. You can still post.
+
+To continue, click **Resume** in the header, type `/resume` with an optional note, or choose **Resume chat**. The fresh workers that the pause stopped start again in their slots, and the status line names them.
+
 ## Archive and search old chats
 
 When a chat closes, it moves into the **CLOSED** section under the open chats. The section is collapsed by default. Click its header, or select it and press `⏎`, to expand or collapse it.
@@ -177,6 +183,7 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | `ctrl+x` | Close the chat, with an optional summary |
 | `g` | Edit the goal of the selected member (in the team panel) |
 | `G` | Edit the team goal (in the team panel) |
+| `/pause`, `/resume` | Pause the open chat, or resume it, with an optional note (in the message line) |
 | `ctrl+o` | Turn the mouse off so the terminal can select text, or back on |
 | `/` | Search all chats (in the chat list) |
 | `a` | Archive the selected closed chat, or move it back from the archive (in the chat list) |

@@ -9,12 +9,12 @@ import (
 
 // SchemaVersion is the current workspace store version. Version 19 stores live in
 // StoresDirectory, where no older store exists, so the migrations start at version 19.
-const SchemaVersion = 26
+const SchemaVersion = 27
 
 // The first schema in StoresDirectory, the first schema with context fill, the first
 // schema with checkpoints, the first schema with concepts, the first schema with concept
 // reviews bound to revisions, the first schema with concept source fingerprints, and the
-// first schema with per-seat token counts of earlier chats.
+// first schema with per-seat previous chat usage, and the first schema with pauses.
 const (
 	storesSchemaVersion          = 19
 	contextSchemaVersion         = 20
@@ -22,7 +22,8 @@ const (
 	conceptSchemaVersion         = 22
 	reviewRevisionSchemaVersion  = 23
 	conceptEvidenceSchemaVersion = 24
-	previousUsageSchemaVersion   = 25
+	seatUsageSchemaVersion       = 25
+	pauseSchemaVersion           = 26
 )
 
 // LedgerSchemaVersion is the current token ledger version. Version 1 is the ledger that
@@ -93,13 +94,18 @@ func upgradeWorkspace(ctx context.Context, tx *sql.Tx, current int) error {
 			return err
 		}
 	}
-	if current < previousUsageSchemaVersion {
+	if current < seatUsageSchemaVersion {
 		if _, err := tx.ExecContext(ctx, version25Changes); err != nil {
 			return err
 		}
 	}
+	if current < pauseSchemaVersion {
+		if _, err := tx.ExecContext(ctx, version26Changes); err != nil {
+			return err
+		}
+	}
 	if current < SchemaVersion {
-		_, err := tx.ExecContext(ctx, version26Changes)
+		_, err := tx.ExecContext(ctx, version27Changes)
 		return err
 	}
 	return nil
@@ -221,12 +227,28 @@ ALTER TABLE participant_usage ADD COLUMN previous_output_tokens INTEGER DEFAULT 
 ALTER TABLE participant_usage ADD COLUMN previous_cache_read_tokens INTEGER DEFAULT 0 NOT NULL;
 ALTER TABLE participant_usage ADD COLUMN previous_cache_creation_tokens INTEGER DEFAULT 0 NOT NULL;`
 
-// Version 26 keeps the current goal of a conversation: one row per slot, and slot NULL is
+// Version 26 lets a conversation pause. paused_at is the time of the current pause, NULL
+// while the conversation runs. conversation_pause keeps each finished pause, so a task's
+// due time can leave out the time its conversation was paused. assignment.paused marks a
+// fresh run that a pause stopped, so the resume can relaunch it.
+const version26Changes = `ALTER TABLE conversation ADD COLUMN paused_at INTEGER;
+ALTER TABLE assignment ADD COLUMN paused INTEGER DEFAULT 0 NOT NULL;
+CREATE TABLE conversation_pause (
+	id INTEGER NOT NULL,
+	room VARCHAR NOT NULL,
+	started INTEGER NOT NULL,
+	ended INTEGER NOT NULL,
+	PRIMARY KEY (id),
+	FOREIGN KEY(room) REFERENCES conversation (id)
+);
+CREATE INDEX conversation_pause_room ON conversation_pause (room, started);`
+
+// Version 27 keeps the current goal of a conversation: one row per slot, and slot NULL is
 // the team goal. SQLite treats NULLs as distinct in a UNIQUE constraint, so a unique index
 // on coalesce(slot, 0) keeps one team goal per conversation (no participant has ID 0).
 // message is the latest goal message of the row, so a note can reply to it. A goal stays
 // with its slot through a reinvite and a relaunch, because the row names the slot.
-const version26Changes = `CREATE TABLE goal (
+const version27Changes = `CREATE TABLE goal (
 	room VARCHAR NOT NULL,
 	slot INTEGER,
 	body VARCHAR NOT NULL,

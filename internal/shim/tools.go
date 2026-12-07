@@ -73,6 +73,7 @@ var (
 	}
 	closeArguments          = sameNames("token", "summary")
 	reopenArguments         = sameNames("token", "note")
+	pauseArguments          = sameNames("token", "note")
 	listClosedArguments     = sameNames("archived")
 	searchConceptsArguments = sameNames("query")
 	readClosedArguments     = sameNames("conversation", "after")
@@ -117,6 +118,8 @@ func (shim *shimServer) memberTools() map[string]toolFunction {
 		"release_proposals":    shim.sender(func() wire.Request { return &wire.Release{Workspace: shim.workspace} }, tokenArguments),
 		"close_conversation":   shim.closeConversation,
 		"reopen_conversation":  shim.sender(func() wire.Request { return &wire.Reopen{Workspace: shim.workspace} }, reopenArguments),
+		"pause_conversation":   shim.sender(func() wire.Request { return &wire.Pause{Workspace: shim.workspace} }, pauseArguments),
+		"resume_conversation":  shim.sender(func() wire.Request { return &wire.Resume{Workspace: shim.workspace} }, pauseArguments),
 		"list_closed_conversations": shim.sender(func() wire.Request {
 			return &wire.ListClosed{Workspace: shim.workspace, All: shim.closedFromAllStores}
 		}, listClosedArguments),

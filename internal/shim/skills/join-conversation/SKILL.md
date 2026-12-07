@@ -23,7 +23,7 @@ The tool descriptions and the `next` field are authoritative. If this skill diff
 1. Call `read_messages` with your token, `after` set to your newest `cursor`, and `wait_seconds=45`. 45 is the maximum.
 2. Do what `next` says.
 3. If 'more' is true, read the remaining pages with `wait_seconds=0`.
-4. Stop when `next` says to stop, when you are retired, or when the conversation closes. Then report the outcome to your user.
+4. Stop when `next` says to stop, when you are retired, or when the conversation closes or is paused. Then report the outcome to your user.
 5. Quiet waits are limited. When `next` says to stop, tell your user that the conversation is quiet.
 6. In a sealed round, `next` also tells you when to wait for release.
 

@@ -74,6 +74,10 @@ func describeOperatorRequest(request wire.OperatorRequest) operatorMeta {
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
 	case *wire.OperatorReopen:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
+	case *wire.OperatorPause:
+		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: true}
+	case *wire.OperatorResume:
+		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation}
 	case *wire.OperatorArchive:
 		return operatorMeta{directory: typed.Directory, conversation: typed.Conversation, notifiesRoom: typed.DeprecateTasks}
 	case *wire.OperatorRename:
@@ -112,6 +116,9 @@ func (handler *Handler) operator(ctx context.Context, request wire.OperatorReque
 	}
 	if launch, isLaunch := request.(*wire.OperatorLaunch); isLaunch {
 		return handler.operatorLaunch(ctx, workspace, launch, now.Unix())
+	}
+	if resume, isResume := request.(*wire.OperatorResume); isResume {
+		return handler.operatorResume(ctx, workspace, resume, now.Unix())
 	}
 	unix := now.Unix()
 	var result wire.Value
@@ -293,6 +300,9 @@ func (handler *Handler) applyHumanAction(ctx context.Context, tx *sql.Tx, worksp
 		return res, nil, err
 	case *wire.OperatorReopen:
 		res, err := reopenConversation(ctx, tx, &human.participant, typed.Note, now)
+		return res, nil, err
+	case *wire.OperatorPause:
+		res, err := pauseConversation(ctx, tx, &human.participant, typed.Note, now)
 		return res, nil, err
 	case *wire.OperatorVerifyConcept:
 		res, err := handler.verifyConcept(ctx, tx, workspace, &human.participant, typed, now)

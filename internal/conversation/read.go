@@ -146,6 +146,10 @@ func readPage(ctx context.Context, tx *sql.Tx, member *participant, after int64)
 	if closed {
 		result.Set("closed", wire.BoolValue(true))
 	}
+	paused := member.paused()
+	if paused {
+		result.Set("paused", wire.BoolValue(true))
+	}
 	if member.Retired {
 		result.Set("retired", wire.BoolValue(true))
 	}
@@ -156,9 +160,9 @@ func readPage(ctx context.Context, tx *sql.Tx, member *participant, after int64)
 	}
 	return core.WaitPage{
 		Page:          result,
-		Ready:         closed || member.Retired || hasWake,
+		Ready:         closed || paused || member.Retired || hasWake,
 		HasMessages:   len(messages) > 0,
-		EndsSettle:    closed || member.Retired || more,
+		EndsSettle:    closed || paused || member.Retired || more,
 		RoundDeadline: roundDeadline,
 		Filter:        newReaderFilter(member, after, scope.isolated),
 	}, bodies, nil

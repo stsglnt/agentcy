@@ -58,6 +58,9 @@ func launchAuthority(ctx context.Context, tx *sql.Tx, token string) (*participan
 	if !member.Open {
 		return nil, reject(conversationClosed)
 	}
+	if member.paused() {
+		return nil, reject(launchWhilePaused)
+	}
 	return member, nil
 }
 

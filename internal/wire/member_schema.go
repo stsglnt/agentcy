@@ -116,6 +116,18 @@ func (request *Reopen) schema() requestSchema {
 	)}
 }
 
+func (request *Pause) schema() requestSchema {
+	return requestSchema{title: "Pause", fields: append(memberFields(&request.Workspace, &request.Token, request.Action()),
+		&optionalTextField{key: "note", target: &request.Note, rule: checkBody},
+	)}
+}
+
+func (request *Resume) schema() requestSchema {
+	return requestSchema{title: "Resume", fields: append(memberFields(&request.Workspace, &request.Token, request.Action()),
+		&optionalTextField{key: "note", target: &request.Note, rule: checkBody},
+	)}
+}
+
 func (request *Status) schema() requestSchema {
 	return requestSchema{title: "Status", fields: memberFields(&request.Workspace, &request.Token, request.Action())}
 }

@@ -159,6 +159,20 @@ func TestWorkerCannotSetGoalsAndTargetsAreChecked(t *testing.T) {
 	}
 }
 
+func TestLeadCannotSetGoalsWhilePaused(t *testing.T) {
+	h := newGoalHarness(t, false)
+	h.now++
+	h.member(&wire.Pause{Workspace: h.workspace, Token: h.tokens["Lead"]})
+	if got := h.setGoalRefused("Lead", nil, "Ship the retry fix"); got != conversationPaused {
+		t.Errorf("set_goal while paused = %q, want %q", got, conversationPaused)
+	}
+	h.now++
+	h.member(&wire.Resume{Workspace: h.workspace, Token: h.tokens["Lead"]})
+	if got := text(field(h.setGoal("Lead", nil, "Ship the retry fix", nil), "goal"), "text"); got != "Ship the retry fix" {
+		t.Errorf("team goal after resume = %q", got)
+	}
+}
+
 func TestGoalStateChangeClearAndRetry(t *testing.T) {
 	h := newGoalHarness(t, false)
 	first := h.setGoal("Lead", pointer("Worker A"), "Fix the flaky test", nil)

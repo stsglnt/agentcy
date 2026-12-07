@@ -64,6 +64,9 @@ func setGoal(ctx context.Context, scope writeScope, actor *participant, change g
 	if err := checkManager(actor, "Only a lead, co-lead or the human can set goals"); err != nil {
 		return wire.Value{}, err
 	}
+	if err := checkNotPaused(actor); err != nil {
+		return wire.Value{}, err
+	}
 	state := goalActive
 	if change.state != nil {
 		state = *change.state

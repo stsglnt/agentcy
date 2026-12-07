@@ -2296,6 +2296,118 @@
       "title": "ReopenConversation",
       "type": "object"
     },
+    "PauseConversation": {
+      "additionalProperties": false,
+      "description": "Pause an open conversation with an optional note.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "directory": {
+          "maxLength": 4096,
+          "pattern": "^/[^\\x00]*$",
+          "title": "Directory",
+          "type": "string"
+        },
+        "conversation": {
+          "pattern": "^[a-f0-9]{24}$",
+          "title": "Conversation",
+          "type": "string"
+        },
+        "action": {
+          "const": "operator_pause",
+          "title": "Action",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 8192,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "version",
+        "key",
+        "directory",
+        "conversation",
+        "action"
+      ],
+      "title": "PauseConversation",
+      "type": "object"
+    },
+    "ResumeConversation": {
+      "additionalProperties": false,
+      "description": "Resume a paused conversation with an optional note.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "directory": {
+          "maxLength": 4096,
+          "pattern": "^/[^\\x00]*$",
+          "title": "Directory",
+          "type": "string"
+        },
+        "conversation": {
+          "pattern": "^[a-f0-9]{24}$",
+          "title": "Conversation",
+          "type": "string"
+        },
+        "action": {
+          "const": "operator_resume",
+          "title": "Action",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 8192,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "version",
+        "key",
+        "directory",
+        "conversation",
+        "action"
+      ],
+      "title": "ResumeConversation",
+      "type": "object"
+    },
     "ReopenedConversation": {
       "additionalProperties": false,
       "description": "Confirm that the conversation is open again.",
@@ -2310,6 +2422,45 @@
         "reopened"
       ],
       "title": "ReopenedConversation",
+      "type": "object"
+    },
+    "PausedConversation": {
+      "additionalProperties": false,
+      "description": "Confirm that the conversation is paused.",
+      "properties": {
+        "paused": {
+          "const": true,
+          "title": "Paused",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "paused"
+      ],
+      "title": "PausedConversation",
+      "type": "object"
+    },
+    "ResumedConversation": {
+      "additionalProperties": false,
+      "description": "Confirm that the conversation runs again. relaunched names the fresh runs that the pause stopped and the resume started again; it is present only when the pause stopped runs.",
+      "properties": {
+        "resumed": {
+          "const": true,
+          "title": "Resumed",
+          "type": "boolean"
+        },
+        "relaunched": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Relaunched",
+          "type": "array"
+        }
+      },
+      "required": [
+        "resumed"
+      ],
+      "title": "ResumedConversation",
       "type": "object"
     },
     "RetireParticipant": {
@@ -3781,6 +3932,12 @@
     },
     {
       "$ref": "#/$defs/ReopenConversation"
+    },
+    {
+      "$ref": "#/$defs/PauseConversation"
+    },
+    {
+      "$ref": "#/$defs/ResumeConversation"
     },
     {
       "$ref": "#/$defs/ArchiveConversation"

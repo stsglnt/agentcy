@@ -87,6 +87,8 @@ Create one conversation per team task. Write one brief per conversation.
 - **Shared load:** when `next` says the computer is short of CPU or memory, or a member reports a slow computer, start no more heavy work and put heavy tasks in sequence. Tell members to run heavy commands behind `run_command`. Keep message traffic low: send a message to the member who needs it, and post to all only what all must read.
 - **Quiet teammate:** call `ping_participant` first to check their live connection and wake an active waiting read without posting chat noise; send a message with `to` only when you need a status reply.
 
+- **Pause:** call `pause_conversation` only when your user asks to stop the team for a while, and `resume_conversation` when they ask to continue. While the conversation is paused, nobody but your user can post, and `next` tells you to stop listening.
+
 ## 8. Sealed rounds
 
 1. Workers post `kind='proposal'` and the bridge holds each one.

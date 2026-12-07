@@ -226,6 +226,8 @@ var exampleTypes = map[string][2]reflect.Type{
 	"operator_post":               {reflect.TypeFor[PostRequest](), reflect.TypeFor[PostedMessage]()},
 	"operator_close":              {reflect.TypeFor[CloseRequest](), reflect.TypeFor[ClosedConversation]()},
 	"operator_reopen":             {reflect.TypeFor[ReopenRequest](), reflect.TypeFor[ReopenedConversation]()},
+	"operator_pause":              {reflect.TypeFor[PauseRequest](), reflect.TypeFor[PausedConversation]()},
+	"operator_resume":             {reflect.TypeFor[PauseRequest](), reflect.TypeFor[ResumedConversation]()},
 	"operator_archive":            {reflect.TypeFor[ArchiveRequest](), reflect.TypeFor[ArchivedConversation]()},
 	"operator_rename":             {reflect.TypeFor[RenameRequest](), reflect.TypeFor[RenamedConversation]()},
 	"operator_search":             {reflect.TypeFor[SearchRequest](), reflect.TypeFor[SearchResults]()},

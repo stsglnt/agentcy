@@ -41,19 +41,21 @@ type Run struct {
 	Deadline        int64
 	Round           string
 	CancelRequested bool
-	Open            bool
-	Retired         bool
-	CurrentRound    string
-	RoundDeadline   int64
+	// Paused marks a run that a pause of its conversation stops.
+	Paused        bool
+	Open          bool
+	Retired       bool
+	CurrentRound  string
+	RoundDeadline int64
 }
 
-// StopReason returns "cancelled" when the run must stop because its conversation closed,
-// its slot retired, a cancel was requested, its round ended or the round deadline
-// passed; "timed_out" when its own deadline passed; and "" otherwise
+// StopReason returns "cancelled" when the run must stop because its conversation closed
+// or paused, its slot retired, a cancel was requested, its round ended or the round
+// deadline passed; "timed_out" when its own deadline passed; and "" otherwise
 // (AssignmentWorker.stop_reason).
 func StopReason(run Run, now time.Time) string {
 	unix := now.Unix()
-	if !run.Open || run.Retired || run.CancelRequested || (run.Round != "" && run.Round != run.CurrentRound) {
+	if !run.Open || run.Paused || run.Retired || run.CancelRequested || (run.Round != "" && run.Round != run.CurrentRound) {
 		return StateCancelled
 	}
 	if run.RoundDeadline != 0 && run.RoundDeadline <= unix {

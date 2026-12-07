@@ -324,6 +324,8 @@ func (m model) clickZone(id string) (tea.Model, tea.Cmd) {
 		return m.jumpToSelectedTask()
 	case "reopen":
 		return m.reopenChat(m.chat.id, "")
+	case "resume":
+		return m.pauseChat(m.chat.id, "", false)
 	case "archive":
 		return m.requestArchive(m.chat.id, !m.chat.view.Archived)
 	case "copy-id":

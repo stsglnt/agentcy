@@ -120,6 +120,20 @@ type Reopen struct {
 	Note      *string
 }
 
+// Pause pauses an open conversation and optionally records a note.
+type Pause struct {
+	Workspace string
+	Token     string
+	Note      *string
+}
+
+// Resume resumes a paused conversation and optionally records a note.
+type Resume struct {
+	Workspace string
+	Token     string
+	Note      *string
+}
+
 // Status reads the current activity of conversation members.
 type Status struct {
 	Workspace string
@@ -323,6 +337,12 @@ func (*Close) Action() string { return "close" }
 
 // Action returns "reopen".
 func (*Reopen) Action() string { return "reopen" }
+
+// Action returns "pause".
+func (*Pause) Action() string { return "pause" }
+
+// Action returns "resume".
+func (*Resume) Action() string { return "resume" }
 
 // Action returns "status".
 func (*Status) Action() string { return "status" }

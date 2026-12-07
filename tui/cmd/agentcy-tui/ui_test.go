@@ -48,6 +48,9 @@ type fakeOperator struct {
 	memberRenames []RenameParticipantRequest
 	budgets       []SetMemberBudgetRequest
 	posts         []PostRequest
+	pauses        []PauseRequest
+	resumes       []PauseRequest
+	relaunched    []string
 	closes        []CloseRequest
 	reopens       []ReopenRequest
 	invites       []InviteRequest
@@ -223,6 +226,16 @@ func (f *fakeOperator) Close(request CloseRequest) (ClosedConversation, error) {
 func (f *fakeOperator) Reopen(request ReopenRequest) (ReopenedConversation, error) {
 	f.reopens = append(f.reopens, request)
 	return ReopenedConversation{Reopened: true}, nil
+}
+
+func (f *fakeOperator) Pause(request PauseRequest) (PausedConversation, error) {
+	f.pauses = append(f.pauses, request)
+	return PausedConversation{Paused: true}, nil
+}
+
+func (f *fakeOperator) Resume(request PauseRequest) (ResumedConversation, error) {
+	f.resumes = append(f.resumes, request)
+	return ResumedConversation{Resumed: true, Relaunched: f.relaunched}, nil
 }
 
 // press sends a named key, such as "enter", "tab" or "ctrl+x".
@@ -2641,6 +2654,70 @@ func TestReopenClosedChatViaButtonAndSlashCommand(t *testing.T) {
 	m = drive(t, next.(model), cmd)
 	if len(fake.reopens) != 2 || fake.reopens[1].Note != "Need one more check" {
 		t.Fatalf("/reopen requests = %+v", fake.reopens)
+	}
+}
+
+func TestPauseAndResumeOpenChatViaButtonsAndSlashCommands(t *testing.T) {
+	fake := &fakeOperator{
+		view: ConversationView{
+			Conversation: testConversation,
+			Brief:        "Demo prep",
+			Status: ConversationStatus{
+				Open: true,
+				Members: map[string]MemberStatus{
+					"Lead":  {Role: "lead", State: "replied"},
+					"Human": {Role: "human", State: "human"},
+				},
+			},
+		},
+		relaunched: []string{"Runner"},
+	}
+	m := sized(newModel(fake, "/work"), 160, 30)
+	next, cmd := m.openChat(testConversation)
+	m = drive(t, next.(model), cmd)
+	var pause *contextItem
+	for _, item := range m.chatConversationMenuItems() {
+		if item.id == "chat:pause" {
+			pause = &item
+		}
+	}
+	if pause == nil {
+		t.Fatal("the chat menu has no Pause chat item")
+	}
+	next, cmd = pause.action(m)
+	m = drive(t, next.(model), cmd)
+	if len(fake.pauses) != 1 || fake.pauses[0].Conversation != testConversation {
+		t.Fatalf("pause menu requests = %+v", fake.pauses)
+	}
+
+	fake.view.Status.Paused = true
+	next, cmd = m.refreshChat()
+	m = drive(t, next.(model), cmd)
+	if buttons, _ := m.headerButtons(); !strings.Contains(ansi.Strip(buttons), "Resume") {
+		t.Fatalf("paused header buttons = %q", ansi.Strip(buttons))
+	}
+	if parts := m.headerLayout(160); !strings.Contains(ansi.Strip(parts.state), "PAUSED") {
+		t.Errorf("paused header state = %q", ansi.Strip(parts.state))
+	}
+	next, cmd = m.clickZone("resume")
+	m = drive(t, next.(model), cmd)
+	if len(fake.resumes) != 1 || fake.resumes[0].Conversation != testConversation {
+		t.Fatalf("resume button requests = %+v", fake.resumes)
+	}
+	m = typeText(t, m, "/resume Review landed")
+	next, cmd = press(t, m, "enter")
+	m = drive(t, next.(model), cmd)
+	if len(fake.resumes) != 2 || fake.resumes[1].Note != "Review landed" {
+		t.Fatalf("/resume requests = %+v", fake.resumes)
+	}
+	if !strings.Contains(ansi.Strip(m.View().Content), "Relaunched Runner") {
+		t.Errorf("resume status does not name the relaunched run")
+	}
+	m = typeText(t, m, "/pause Waiting on review")
+	next, cmd = press(t, m, "enter")
+	drive(t, next.(model), cmd)
+	if len(fake.pauses) != 2 || fake.pauses[1].Note != "Waiting on review" {
+		t.Fatalf("/pause requests = %+v", fake.pauses)
 	}
 }
 

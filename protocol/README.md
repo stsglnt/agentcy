@@ -78,6 +78,8 @@ when the chat that created it had none.
 | `operator_post` | Post a `note` or `question` as the human. Reuse `submission_id` on retries. The core rejects `due_minutes` here: only a lead's `task` accepts it. |
 | `operator_close` | Close the conversation. An optional summary becomes the human's message. With `deprecate_tasks: true`, every unfinished task ends as `deprecated` in the same step: each gets a `deprecate` message from the human. |
 | `operator_reopen` | Reopen a closed conversation (unarchiving it if archived). An optional note becomes the human's message. Previously expired join codes stay expired. |
+| `operator_pause` | Pause an open conversation. An optional note becomes the human's message, followed by the event `Human paused the conversation.` While paused, chats cannot post, claim tasks, set goals, write concepts, or launch workers; the human can still post; waiting reads return at once with `paused: true`; running fresh runs are cancelled; and task due times stop counting. Status and the conversation list show `paused: true`, and status adds `paused_at`. Rejects a closed conversation. Repeating it is safe. Returns `paused`. |
+| `operator_resume` | Resume a paused conversation. An optional note becomes the human's message, followed by the event `Human resumed the conversation.` Relaunches, as the human, each fresh run that the pause cancelled; a relaunch that fails becomes an event. Returns `resumed`, and `relaunched` (the slot names relaunched) when the pause stopped any run. Repeating it is safe. |
 | `operator_archive` | Archive a closed conversation with `archived: true`, or return it to the active list with `archived: false`. Members keep read access. `deprecate_tasks: true` works as in `operator_close`. |
 | `operator_rename` | Set a custom `title` of up to 80 characters on one line, at any conversation state. Pass `title: null` to use the first line of the brief again. Returns the title that lists now show. Join prompts keep the topic from the brief. |
 | `operator_search` | Find every word of `query` in the briefs and published messages of all conversations, archived ones included. Each word also matches longer words. Returns up to 50 hits, best first, each with the conversation, title, project folder, archived flag, message ID, author, time, and a short snippet. A brief hit has no message ID or author. Pass `all: true` (Go core only) to search every store: the result holds the 50 newest hits of all stores, newest first, because match ranks of different stores do not compare. |
@@ -186,7 +188,7 @@ Three files pin the request side of the protocol:
 
 | File | Content |
 | --- | --- |
-| [member.v1.schema.json](member.v1.schema.json) | JSON schema of the 24 request actions: the 19 generated from the models of the former Python core, plus `listen`, `ping`, `session`, `station_run`, and `rename_participant`, added by hand (see "Go core only" below and "Station" above). It shows fields, types, and limits. It cannot show the rules below, so use the cases for them. |
+| [member.v1.schema.json](member.v1.schema.json) | JSON schema of the 26 request actions: the 19 generated from the models of the former Python core, plus `listen`, `ping`, `session`, `station_run`, `rename_participant`, `pause`, and `resume`, added by hand (see "Go core only" below and "Station" above). It shows fields, types, and limits. It cannot show the rules below, so use the cases for them. |
 | [member.v1.cases.json](member.v1.cases.json) | Accept and reject cases, derived by running the real validator, never written by hand. |
 | `internal/wire/cases_test.go` | Replays every case against the Go validator. |
 
@@ -213,7 +215,7 @@ Rules that the schema does not show, and that the cases cover:
 - Unknown fields are rejected. A repeated key keeps its last value.
 - `create` needs an invitee or `open_invite`, and `deadline_minutes` needs `sealed`.
 
-[operator.v1.cases.json](operator.v1.cases.json) holds the same kind of cases for the 23
+[operator.v1.cases.json](operator.v1.cases.json) holds the same kind of cases for the 25
 `operator_*` actions (all but `operator_info` and `operator_stores`), and `internal/wire/operator_cases_test.go` and
 `internal/core/operatorkey_test.go` replay them against the Go validator and the core's key check. All cases use the key `fake-operator-key-0001` as the core's key. A
 case adds `error`, the string the core answers, when the core rejects the line. The order of the
@@ -289,7 +291,7 @@ command: change a case only when the rule it pins changes on purpose, and check 
 
 ### Go core only: isolated tasks and message compaction
 
-Six member actions (`claim_task`, `export_conversation`, `write_concept`, `list_concepts`, `search_concepts`, and `rename_participant`) and two optional fields on existing member actions exist only in
+Eight member actions (`claim_task`, `export_conversation`, `write_concept`, `list_concepts`, `search_concepts`, `rename_participant`, `pause`, and `resume`) and two optional fields on existing member actions exist only in
 the Go core (`agentcy core`). All are additive so every case in [member.v1.cases.json](member.v1.cases.json)
 remains valid and older shims receive unchanged v1 responses.
 
@@ -315,8 +317,10 @@ remains valid and older shims receive unchanged v1 responses.
 | `list_concepts` | `workspace` (64-hex), `token` | Return `{concepts}`, the curated concepts of the caller's conversation in the `operator_concepts` shape. Does not wake waiting reads. In an isolated conversation, leads and co-leads only. |
 | `search_concepts` | `workspace` (64-hex), `query` (1 to 200 characters), optional `all` (bool, default `false`) | Return `{concepts}`: up to 50 curated concepts of closed conversations whose title, description, tags, or body match every query word as a prefix, in the caller's store, or in every store with `all: true`. Each hit has `conversation`, `directory`, `path`, `type`, `title`, `status`, `trust`, `stale`, `stale_sources`, `updated`, and `excerpt`. Within one store the best matches come first; with `all`, the newest. Needs no token. The stdio shim sets `all`, the HTTP bridge does not. |
 | `rename_participant` | `workspace` (64-hex), `token`, `name`, `new_name` | Give an active participant a new name, as `operator_rename_participant` does for the human, with the same rules and result. Leads and co-leads only, in an open conversation. |
+| `pause` | `workspace` (64-hex), `token`, optional `note` | Pause the open conversation, as `operator_pause` does for the human, with the same rules and result. Leads and co-leads only. A `read` or `listen` page of a paused conversation has `paused: true` and returns at once. |
+| `resume` | `workspace` (64-hex), `token`, optional `note` | Resume the paused conversation, as `operator_resume` does for the human, and relaunch the stopped fresh runs with the caller's authority. Leads and co-leads only. |
 
-The shim and the fresh worker serve the MCP tool for `claim_task` (the shim also serves `export_conversation`, `write_concept`, `list_concepts`, `search_concepts`, and `rename_participant`), and the new `isolated` and `supersedes` tool arguments, from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json) and [mcp-tools.fresh-worker.additions.golden.json](mcp-tools.fresh-worker.additions.golden.json), appended to the recorded tool lists of both eras. `go test ./internal/shim` checks their limits against the wire limits.
+The shim and the fresh worker serve the MCP tool for `claim_task` (the shim also serves `export_conversation`, `write_concept`, `list_concepts`, `search_concepts`, `rename_participant`, `pause_conversation`, and `resume_conversation`), and the new `isolated` and `supersedes` tool arguments, from [mcp-tools.additions.golden.json](mcp-tools.additions.golden.json) and [mcp-tools.fresh-worker.additions.golden.json](mcp-tools.fresh-worker.additions.golden.json), appended to the recorded tool lists of both eras. `go test ./internal/shim` checks their limits against the wire limits.
 
 The shim applies the `descriptions` updates in its additions file to both eras. The `create_conversation` description supports creation through the configured bridge, including stdio in a VM. It also says that on a local stdio bridge the result holds `run_command`, the wrapper for heavy commands (see "Station" above).
 

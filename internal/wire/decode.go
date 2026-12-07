@@ -61,6 +61,8 @@ var memberRequests = map[string]func() Request{
 	"listen":              func() Request { return &Listen{} },
 	"close":               func() Request { return &Close{} },
 	"reopen":              func() Request { return &Reopen{} },
+	"pause":               func() Request { return &Pause{} },
+	"resume":              func() Request { return &Resume{} },
 	"status":              func() Request { return &Status{} },
 	"invite":              func() Request { return &Invite{} },
 	"release":             func() Request { return &Release{} },
