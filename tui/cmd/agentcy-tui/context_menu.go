@@ -980,15 +980,25 @@ func (m model) rightClickChat(x int, y int, row int, bodyHeight int) model {
 
 // transcriptMessageAt returns the transcript message drawn at a center-column body row.
 func (m model) transcriptMessageAt(row int, bodyHeight int) (TranscriptMessage, bool) {
-	if !m.chat.loaded || len(m.chat.messages) == 0 {
+	lineIndex, width, found := m.transcriptLineIndexAt(row, bodyHeight)
+	if !found {
 		return TranscriptMessage{}, false
+	}
+	return m.messageAtTranscriptLine(lineIndex, width)
+}
+
+// transcriptLineIndexAt maps a center-column body row to an index inside
+// transcriptLines(width) and returns that width.
+func (m model) transcriptLineIndexAt(row int, bodyHeight int) (int, int, bool) {
+	if !m.chat.loaded || len(m.chat.messages) == 0 {
+		return 0, 0, false
 	}
 	_, center, _ := m.columnWidths()
 	headerLen := m.chatHeaderHeight(center)
 	transcriptHeight := max(bodyHeight-headerLen-composerLines, 1)
 	visibleRow := row - headerLen
 	if visibleRow < 0 || visibleRow >= transcriptHeight {
-		return TranscriptMessage{}, false
+		return 0, 0, false
 	}
 	lines := m.transcriptLines(center)
 	hidden := min(m.chat.scroll, max(len(lines)-transcriptHeight, 0))
@@ -996,34 +1006,44 @@ func (m model) transcriptMessageAt(row int, bodyHeight int) (TranscriptMessage, 
 	start := max(end-transcriptHeight, 0)
 	lineIndex := start + visibleRow
 	if lineIndex < 0 || lineIndex >= end {
-		return TranscriptMessage{}, false
+		return 0, 0, false
 	}
-	return m.messageAtTranscriptLine(lineIndex, center)
+	return lineIndex, center, true
 }
 
 // messageAtTranscriptLine maps a line index inside transcriptLines(width) to its TranscriptMessage.
 func (m model) messageAtTranscriptLine(lineIndex int, width int) (TranscriptMessage, bool) {
+	message, _, found := m.transcriptLineOwner(lineIndex, width)
+	return message, found
+}
+
+// transcriptLineOwner maps a line index inside transcriptLines(width) to its message and
+// the line's offset among that message's lines, where 0 is the header line. The blank line
+// after a message belongs to no message.
+func (m model) transcriptLineOwner(lineIndex int, width int) (TranscriptMessage, int, bool) {
 	cursor := 0
 	if m.chat.hasOlder {
 		cursor = 1
 	}
-	cache := m.chat.linesCache
 	for _, message := range m.chat.messages {
-		var msgLines int
-		if cache != nil && cache.width == width {
-			if cached, ok := cache.perMessage[message.ID]; ok && len(cached.lines) > 0 {
-				msgLines = len(cached.lines) - 1
-			}
-		}
-		if msgLines == 0 {
-			msgLines = 1 + len(wrapLines(message.Body, width-1, messageIndent))
-		}
+		msgLines := m.messageLineCount(message, width)
 		if lineIndex >= cursor && lineIndex < cursor+msgLines {
-			return message, true
+			return message, lineIndex - cursor, true
 		}
 		cursor += msgLines + 1
 	}
-	return TranscriptMessage{}, false
+	return TranscriptMessage{}, 0, false
+}
+
+// messageLineCount returns the lines singleMessageLines draws for a message without its
+// trailing blank line: the header, the wrapped body and one line per shared file.
+func (m model) messageLineCount(message TranscriptMessage, width int) int {
+	if cache := m.chat.linesCache; cache != nil && cache.width == width {
+		if cached, ok := cache.perMessage[message.ID]; ok && len(cached.lines) > 0 {
+			return len(cached.lines) - 1
+		}
+	}
+	return 1 + len(wrapLines(message.Body, width-1, messageIndent)) + len(message.Files)
 }
 
 // transcriptMessageMenuItems builds context operations for a message in the chat transcript.
@@ -1033,6 +1053,11 @@ func (m model) transcriptMessageMenuItems(message TranscriptMessage) []contextIt
 			id: "msg:copy", label: "Copy message",
 			action: func(m model) (tea.Model, tea.Cmd) { return m.copyText("message", message.Body) },
 		},
+	}
+	for _, file := range message.Files {
+		if !file.Expired {
+			items = append(items, openFileItem(file))
+		}
 	}
 	isOpen := !m.chat.loaded || m.chat.view.Status.Open
 	author := message.Label

@@ -71,8 +71,9 @@ func advanceCheckpoint(ctx context.Context, tx *sql.Tx, author, message int64, c
 // placeholder per ID and the closing parenthesis.
 const messagesByIDCondition = `message.room = ? AND message.id IN (`
 
-// messagesByID loads the messages of room with the given IDs, in ID order.
-func messagesByID(ctx context.Context, tx *sql.Tx, room string, ids []int64) ([]messageRow, error) {
+// messagesByID loads the messages of room with the given IDs, in ID order, with their
+// files; now decides which files have expired.
+func messagesByID(ctx context.Context, tx *sql.Tx, room string, ids []int64, now int64) ([]messageRow, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -81,7 +82,11 @@ func messagesByID(ctx context.Context, tx *sql.Tx, room string, ids []int64) ([]
 		arguments = append(arguments, id)
 	}
 	query := selectInitialMessagesPrefix + messagesByIDCondition + placeholders(len(ids)) + ") ORDER BY message.id"
-	return queryMessageRows(ctx, tx, query, false, arguments...)
+	rows, err := queryMessageRows(ctx, tx, query, false, arguments...)
+	if err != nil {
+		return nil, err
+	}
+	return rows, attachFiles(ctx, tx, rows, now)
 }
 
 // rejoinContext is what a slot that joins from its checkpoint gets besides its first
@@ -95,11 +100,11 @@ type rejoinContext struct {
 
 // loadRejoinContext loads the checkpoint of a joining slot. It returns nil when the slot
 // has no checkpoint or its message no longer exists.
-func loadRejoinContext(ctx context.Context, tx *sql.Tx, member joinedMember) (*rejoinContext, error) {
+func loadRejoinContext(ctx context.Context, tx *sql.Tx, member joinedMember, now int64) (*rejoinContext, error) {
 	if member.checkpoint == 0 {
 		return nil, nil
 	}
-	rows, err := messagesByID(ctx, tx, member.room, []int64{member.checkpoint})
+	rows, err := messagesByID(ctx, tx, member.room, []int64{member.checkpoint}, now)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
@@ -123,7 +128,7 @@ func (rejoin *rejoinContext) loadOpenTasks(ctx context.Context, tx *sql.Tx, memb
 		}
 	}
 	rejoin.moreTasks = len(missing) > pageSize
-	rejoin.openTasks, err = messagesByID(ctx, tx, member.room, missing[:min(len(missing), pageSize)])
+	rejoin.openTasks, err = messagesByID(ctx, tx, member.room, missing[:min(len(missing), pageSize)], now)
 	return err
 }
 
@@ -158,7 +163,7 @@ func readAssignedTask(ctx context.Context, scope writeScope, member *participant
 	if task == nil || task.done || !task.owner.Valid || task.owner.Int64 != member.ID {
 		return wire.Value{}, reject("Unknown open task assigned to you")
 	}
-	rows, err := messagesByID(ctx, scope.tx, member.Room, []int64{id})
+	rows, err := messagesByID(ctx, scope.tx, member.Room, []int64{id}, scope.now)
 	if err != nil {
 		return wire.Value{}, err
 	}

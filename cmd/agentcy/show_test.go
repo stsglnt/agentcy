@@ -42,6 +42,25 @@ func TestShowReadsEveryPageAndPrintsTheTranscript(t *testing.T) {
 	}
 }
 
+func TestShowPrintsOneLinePerSharedFile(t *testing.T) {
+	fake := &pagedOperator{pages: []string{
+		`{"conversation":"c","title":"Files","brief":"Files","status":{"open":true},
+		  "messages":[{"id":1,"label":"Worker","body":"See the picture.","created":0,"kind":"note",
+		  "files":[{"id":3,"name":"screen\u001b[2Jshot\nnext.png","media_type":"image/png","size":245760},
+		           {"id":4,"name":"log.txt","media_type":"text/plain","size":900,"expired":true}]}],
+		  "more":false,"cursor":1}`,
+	}}
+	var stdout, stderr bytes.Buffer
+	options := showOptions{directory: "/work", conversation: showConversation}
+	if status := show(context.Background(), fake, options, &stdout, &stderr); status != 0 {
+		t.Fatalf("status %d, stderr %q", status, stderr.String())
+	}
+	want := "See the picture.\n\n[file #3 screen[2Jshot next.png, 240 KB]\n[file #4 log.txt, 900 B, expired]\n"
+	if output := stdout.String(); !strings.HasSuffix(output, want) {
+		t.Errorf("output does not end with %q:\n%s", want, output)
+	}
+}
+
 func TestShowReportsACoreError(t *testing.T) {
 	fake := &pagedOperator{failure: errors.New("Conversation not found")}
 	var stdout, stderr bytes.Buffer

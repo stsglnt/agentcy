@@ -151,6 +151,9 @@ func (m model) onClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 		if m.screen == screenChat && m.chat.tab == tabTasks {
 			return m.clickTasks(row, bodyHeight)
 		}
+		if fileID, found := m.transcriptFileAt(mouse.X, row, bodyHeight); found {
+			return m.openSharedFile(fileID)
+		}
 		if barRow, found := m.scrollbarRowAt(mouse.X, row); found {
 			m.dragging = scrollbarDivider
 			return m.scrollTranscriptToBarRow(barRow)

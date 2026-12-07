@@ -1,11 +1,14 @@
 """Exercise the installed stdio bridge with independent clients and a real socket core."""
 
 import asyncio
+import base64
 import json
 import os
 import stat
+import struct
 import subprocess
 import time
+import zlib
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,7 +19,7 @@ import pytest
 from entry_points import core_command, shim_command
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from mcp.types import TextContent
+from mcp.types import ContentBlock, ImageContent, TextContent
 
 TIMEOUT = 10
 BRIEF = "Check the retry behavior"
@@ -86,6 +89,13 @@ async def call(client: ClientSession, tool: str, **arguments: Any) -> dict[str, 
     payload = json.loads(content.text)
     assert isinstance(payload, dict)
     return payload
+
+
+async def call_blocks(client: ClientSession, tool: str, **arguments: Any) -> list[ContentBlock]:
+    """Return every content block of a successful tool result."""
+    result = await client.call_tool(tool, arguments)
+    assert not result.is_error, f"{tool} failed: {result.content}"
+    return list(result.content)
 
 
 async def assert_tool_error(
@@ -412,3 +422,201 @@ def test_ping_and_live_presence(bridge_home: Path) -> None:
             assert transcript["messages"] == []
 
     asyncio.run(exercise_ping_and_presence())
+
+
+def make_png(width: int, height: int) -> bytes:
+    """Encode a solid red RGB PNG with the standard library only."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        checksum = zlib.crc32(kind + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", checksum)
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    rows = b"".join(b"\x00" + b"\xff\x00\x00" * width for _ in range(height))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+def stored_blobs(home: Path) -> list[Path]:
+    """List the stored shared files of a core home, without uploads in progress."""
+    return sorted(path for path in (home / "files").iterdir() if path.is_file())
+
+
+async def start_pair(lead: ClientSession, worker: ClientSession) -> tuple[dict[str, Any], str, str]:
+    """Create a conversation with one worker and return it with both tokens."""
+    created = await call(
+        lead, "create_conversation", brief=BRIEF, your_name="Lead", invitees=["Worker"]
+    )
+    joined = await call(worker, "join_conversation", code=created["invitations"]["Worker"])
+    return created, created["token"], joined["token"]
+
+
+def test_shared_image_reaches_another_member_and_close_removes_it(
+    bridge_home: Path, tmp_path: Path
+) -> None:
+    """A worker shares a PNG, the lead reads it as an image block, and close deletes it."""
+    workspace = bridge_home / "workspace"
+    workspace.mkdir()
+    image = make_png(40, 30)
+    source = tmp_path / "screenshot.png"
+    source.write_bytes(image)
+
+    async def exchange_image() -> None:
+        async with (
+            connect(bridge_home, workspace) as lead,
+            connect(bridge_home, workspace) as worker,
+        ):
+            _, lead_token, worker_token = await start_pair(lead, worker)
+            shared = await call(
+                worker, "share_file", token=worker_token, path=str(source), name="red.png"
+            )
+            file_id = shared["file_id"]
+            metadata = {
+                "file_id": file_id,
+                "name": "red.png",
+                "media_type": "image/png",
+                "size": len(image),
+            }
+            assert shared == metadata
+            (blob,) = stored_blobs(bridge_home)
+            assert stat.S_IMODE(blob.stat().st_mode) == 0o400
+            assert stat.S_IMODE((bridge_home / "files").stat().st_mode) == 0o700
+
+            posted = await call(
+                worker,
+                "post_message",
+                token=worker_token,
+                submission_id="image",
+                body="The red square is the broken icon.",
+                files=[file_id],
+            )
+            page = await call(lead, "read_messages", token=lead_token, wait_seconds=2)
+            assert page["messages"] == [
+                {
+                    "id": posted["message_id"],
+                    "label": "Worker",
+                    "body": "The red square is the broken icon.",
+                    "files": [
+                        {
+                            "id": file_id,
+                            "name": "red.png",
+                            "media_type": "image/png",
+                            "size": len(image),
+                        }
+                    ],
+                }
+            ]
+
+            blocks = await call_blocks(lead, "read_file", token=lead_token, file_id=file_id)
+            assert [type(block) for block in blocks] == [TextContent, ImageContent]
+            text_block, image_block = blocks
+            assert isinstance(text_block, TextContent)
+            assert isinstance(image_block, ImageContent)
+            assert json.loads(text_block.text) == metadata
+            assert image_block.mime_type == "image/png"
+            assert base64.b64decode(image_block.data) == image
+
+            assert await call(lead, "close_conversation", token=lead_token, summary=SUMMARY) == {
+                "closed": True
+            }
+            await assert_tool_error(
+                lead, "read_file", f"File #{file_id} expired", token=lead_token, file_id=file_id
+            )
+            assert stored_blobs(bridge_home) == []
+
+    asyncio.run(exchange_image())
+
+
+def test_long_text_file_is_read_in_pages(bridge_home: Path, tmp_path: Path) -> None:
+    """A text file longer than one page comes back whole when read from each next_offset."""
+    workspace = bridge_home / "workspace"
+    workspace.mkdir()
+    text = "".join(f"line {number:05d}: café latency is fine\n" for number in range(2000))
+    source = tmp_path / "build.log"
+    source.write_text(text, encoding="utf-8")
+
+    async def read_pages() -> None:
+        async with (
+            connect(bridge_home, workspace) as lead,
+            connect(bridge_home, workspace) as worker,
+        ):
+            _, lead_token, worker_token = await start_pair(lead, worker)
+            shared = await call(worker, "share_file", token=worker_token, path=str(source))
+            assert shared["media_type"] == "text/plain"
+            assert shared["size"] == len(text.encode())
+            assert shared["name"] == "file.txt"
+            await call(
+                worker,
+                "post_message",
+                token=worker_token,
+                submission_id="log",
+                body="The build log; look at the latency lines.",
+                files=[shared["file_id"]],
+            )
+
+            pages: list[str] = []
+            offset = 0
+            while True:
+                page = await call(
+                    lead, "read_file", token=lead_token, file_id=shared["file_id"], offset=offset
+                )
+                assert page["offset"] == offset
+                pages.append(page["text"])
+                if "next_offset" not in page:
+                    break
+                assert page["next_offset"] > offset
+                offset = page["next_offset"]
+            assert len(pages) > 1
+            assert "".join(pages) == text
+
+    asyncio.run(read_pages())
+
+
+def test_share_file_refuses_unsafe_sources(bridge_home: Path, tmp_path: Path) -> None:
+    """Relative paths, symbolic links and files inside the agentcy home are refused."""
+    workspace = bridge_home / "workspace"
+    workspace.mkdir()
+    target = tmp_path / "notes.txt"
+    target.write_text("plain notes\n", encoding="utf-8")
+    link = tmp_path / "link.txt"
+    link.symlink_to(target)
+    inside_home = workspace / "inside.txt"
+    inside_home.write_text("inside the home\n", encoding="utf-8")
+
+    async def refuse() -> None:
+        async with (
+            connect(bridge_home, workspace) as lead,
+            connect(bridge_home, workspace) as worker,
+        ):
+            _, _, worker_token = await start_pair(lead, worker)
+            await assert_tool_error(
+                worker, "share_file", "Path must be absolute", token=worker_token, path="notes.txt"
+            )
+            await assert_tool_error(
+                worker,
+                "share_file",
+                "Path is a symbolic link; share the file it points to",
+                token=worker_token,
+                path=str(link),
+            )
+            await assert_tool_error(
+                worker,
+                "share_file",
+                "Files inside the agentcy home cannot be shared",
+                token=worker_token,
+                path=str(inside_home),
+            )
+            await assert_tool_error(
+                worker,
+                "share_file",
+                "Path is not a regular file",
+                token=worker_token,
+                path=str(tmp_path),
+            )
+            assert stored_blobs(bridge_home) == []
+
+    asyncio.run(refuse())

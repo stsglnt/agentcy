@@ -685,6 +685,8 @@ func (m model) chatKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.setChatTab(tabTasks)
 	case "ctrl+g":
 		return m.openConcepts()
+	case openFilesKey:
+		return m.openFilesMenu()
 	case "pgup", "pgdown":
 		if m.chat.tab == tabTasks && m.chat.focus == focusInput {
 			return m.tasksKey(msg)
@@ -1710,7 +1712,8 @@ func (m model) mainHelp() []hint {
 		hints = append(hints, hint{"esc", "chat list"})
 	}
 	return append(hints, hint{workplacesKey, "workplaces"}, hint{"ctrl+t", "tasks"}, hint{"tab", "team"},
-		hint{"ctrl+p", "join prompts"}, hint{"ctrl+x", "close chat"}, hint{"ctrl+g", "concepts"}, hint{"↑↓", "scroll"}, mouse)
+		hint{"ctrl+p", "join prompts"}, hint{"ctrl+x", "close chat"}, hint{"ctrl+g", "concepts"}, hint{openFilesKey, "open file"},
+		hint{"↑↓", "scroll"}, mouse)
 }
 
 // archivedHint names what the a key does to the ARCHIVED section of the team panel.
@@ -2092,7 +2095,8 @@ func scrollbar(total int, height int, top int) []string {
 	return bar
 }
 
-// singleMessageLines renders one message as a header line, wrapped body lines, and a trailing blank line.
+// singleMessageLines renders one message as a header line, wrapped body lines, one line per
+// shared file, and a trailing blank line.
 func singleMessageLines(message TranscriptMessage, members map[string]MemberStatus, numbers taskNumbers, width int, highlight int64) []string {
 	role := members[message.Label].Role
 	author := cleanLine(message.Label)
@@ -2112,24 +2116,29 @@ func singleMessageLines(message TranscriptMessage, members map[string]MemberStat
 	if label := kindLabel(message, numbers); label != "" {
 		header += "  " + label
 	}
-	body := wrapLines(message.Body, width-1, messageIndent)
+	body := make([]string, 0, len(message.Files)+1)
+	for _, line := range wrapLines(message.Body, width-1, messageIndent) {
+		body = append(body, textStyle.Render(line))
+	}
+	for _, file := range message.Files {
+		line, _, _ := fileLine(file, width)
+		body = append(body, line)
+	}
 	lines := make([]string, 0, len(body)+2)
 	switch {
 	case message.ID == highlight:
 		lines = append(lines, fill(accentStyle.Render("▎")+header[1:], width, colorSelect))
 		for _, line := range body {
-			lines = append(lines, fill(textStyle.Render(line), width, colorSelect))
+			lines = append(lines, fill(line, width, colorSelect))
 		}
 	case role == "human":
 		lines = append(lines, fill(header, width, colorBand))
 		for _, line := range body {
-			lines = append(lines, fill(textStyle.Render(line), width, colorBand))
+			lines = append(lines, fill(line, width, colorBand))
 		}
 	default:
 		lines = append(lines, header)
-		for _, line := range body {
-			lines = append(lines, textStyle.Render(line))
-		}
+		lines = append(lines, body...)
 	}
 	return append(lines, "")
 }

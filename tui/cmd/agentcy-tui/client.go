@@ -67,6 +67,7 @@ type Operator interface {
 	Search(request SearchRequest) (SearchResults, error)
 	Stores() (WorkplaceList, error)
 	Station() (StationView, error)
+	File(request FileRequest) (SharedFileLocation, error)
 }
 
 // StationRequest asks the core for the station snapshot and the busiest processes. It takes
@@ -296,6 +297,22 @@ type SearchRequest struct {
 	All       bool   `json:"all,omitempty"`
 }
 
+// FileRequest asks for the location of one live shared file of a conversation, so the
+// human can open it.
+type FileRequest struct {
+	Directory    string `json:"directory"`
+	Conversation string `json:"conversation"`
+	File         int64  `json:"file"`
+}
+
+// SharedFileLocation is the absolute path of a stored shared file with its display name
+// and media type. The UI verifies the path before it opens the file.
+type SharedFileLocation struct {
+	Path      string `json:"path"`
+	Name      string `json:"name"`
+	MediaType string `json:"media_type"`
+}
+
 // SetMemberBudgetRequest binds a model name and/or starting token budget to one participant.
 type SetMemberBudgetRequest struct {
 	Directory    string `json:"directory"`
@@ -517,6 +534,19 @@ type TranscriptMessage struct {
 	Kind    string `json:"kind,omitempty"`
 	To      string `json:"to,omitempty"`
 	ReplyTo *int64 `json:"reply_to,omitempty"`
+	// Files are the shared files the message carries, left out when it has none.
+	Files []TranscriptFile `json:"files,omitempty"`
+}
+
+// TranscriptFile is the metadata of one shared file on a message. Name is the display name
+// the worker gave; it is untrusted text and never names a path.
+type TranscriptFile struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	MediaType string `json:"media_type"`
+	Size      int64  `json:"size"`
+	// Expired is set once the file was deleted at close or after its maximum age.
+	Expired bool `json:"expired,omitempty"`
 }
 
 // ConversationView holds the title, brief, status and one transcript page. Directory is the
@@ -890,6 +920,13 @@ func (c *Client) SetGoal(request SetGoalRequest) (GoalSet, error) {
 func (c *Client) Search(request SearchRequest) (SearchResults, error) {
 	var result SearchResults
 	err := c.call("operator_search", request, &result)
+	return result, err
+}
+
+// File returns the location of one live shared file of a conversation.
+func (c *Client) File(request FileRequest) (SharedFileLocation, error) {
+	var result SharedFileLocation
+	err := c.call("operator_file", request, &result)
 	return result, err
 }
 

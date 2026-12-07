@@ -1,0 +1,366 @@
+== 1. lead creates
+-> {"action": "create", "brief": "Look at this", "initiator": "Lead", "invitees": ["Worker", "Peer"], "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "token": "<token-1>",
+    "invitations": {
+      "Worker": "<code-1>",
+      "Peer": "<code-2>"
+    },
+    "join_prompt": "[<room-tag-1>] Look at this: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Look at this\".",
+    "join_prompts": {
+      "Worker": "[<room-tag-1>] Worker - Look at this: Use agentcy to join with <code-1>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Worker - Look at this\".",
+      "Peer": "[<room-tag-1>] Peer (worker) - Look at this: Use agentcy to join with <code-2>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Peer (worker) - Look at this\"."
+    },
+    "role": "lead",
+    "roster": {
+      "Lead": "lead",
+      "Peer": "worker",
+      "Worker": "worker"
+    },
+    "next": "If your app lets you rename this session, set its title to \"[<room-tag-1>] Lead - Look at this\"."
+  }
+}
+
+== 2. worker joins
+-> {"action": "join", "code": "<code-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Worker",
+    "role": "worker",
+    "roster": {
+      "Lead": "lead",
+      "Peer": "worker",
+      "Worker": "worker"
+    },
+    "brief": "Look at this",
+    "token": "<token-2>",
+    "messages": [],
+    "cursor": 0,
+    "more": false
+  }
+}
+
+== 3. peer joins
+-> {"action": "join", "code": "<code-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Peer",
+    "role": "worker",
+    "roster": {
+      "Lead": "lead",
+      "Peer": "worker",
+      "Worker": "worker"
+    },
+    "brief": "Look at this",
+    "token": "<token-3>",
+    "messages": [],
+    "cursor": 0,
+    "more": false
+  }
+}
+
+== 4. lead creates a second conversation
+-> {"action": "create", "brief": "Elsewhere", "initiator": "Lead", "invitees": ["Worker"], "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-2>",
+    "token": "<token-4>",
+    "invitations": {
+      "Worker": "<code-3>"
+    },
+    "join_prompt": "[<room-tag-2>] Elsewhere: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-2>] Elsewhere\".",
+    "join_prompts": {
+      "Worker": "[<room-tag-2>] Worker - Elsewhere: Use agentcy to join with <code-3>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-2>] Worker - Elsewhere\"."
+    },
+    "role": "lead",
+    "roster": {
+      "Lead": "lead",
+      "Worker": "worker"
+    },
+    "next": "If your app lets you rename this session, set its title to \"[<room-tag-2>] Lead - Elsewhere\"."
+  }
+}
+
+== 5. worker sends the first image chunk
+-> {"action": "share_file", "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQQ==", "offset": 0, "token": "<token-2>", "upload": "upload-image", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "next_offset": 40
+  }
+}
+
+== 6. a chunk that does not continue the upload
+-> {"action": "share_file", "data": "VHjaY/jPwABEDBAKAB/uA/1jXrtbAAAAAElFTkSuQmCC", "final": true, "offset": 7, "token": "<token-2>", "upload": "upload-image", "workspace": "<workspace-1>"}
+<- {
+  "error": "Upload chunk does not continue the upload; start the upload again"
+}
+
+== 7. worker sends the final image chunk
+-> {"action": "share_file", "data": "VHjaY/jPwABEDBAKAB/uA/1jXrtbAAAAAElFTkSuQmCC", "final": true, "name": "screenshot.png", "offset": 40, "token": "<token-2>", "upload": "upload-image", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "file_id": 1,
+    "name": "screenshot.png",
+    "media_type": "image/png",
+    "size": 73
+  }
+}
+
+== 8. worker shares a text file in one final chunk
+-> {"action": "share_file", "data": "Zmlyc3QgbGluZSBvZiB0aGUgbG9nCnNlY29uZCBsaW5lIG9mIHRoZSBsb2cK", "final": true, "name": "build.log", "offset": 0, "token": "<token-2>", "upload": "upload-text", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "file_id": 2,
+    "name": "build.log",
+    "media_type": "text/plain",
+    "size": 45
+  }
+}
+
+== 9. a file that is neither an image nor text
+-> {"action": "share_file", "data": "YQBi", "final": true, "offset": 0, "token": "<token-2>", "upload": "upload-binary", "workspace": "<workspace-1>"}
+<- {
+  "error": "File must be a PNG, JPEG, GIF or WebP image, or UTF-8 text without NUL or control characters other than tab and line breaks"
+}
+
+== 10. data that is not base64
+-> {"action": "share_file", "data": "not base64!", "offset": 0, "token": "<token-2>", "upload": "upload-bad", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 11. peer cannot read a file that no message carries
+-> {"action": "read_file", "file_id": 1, "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Unknown file #1"
+}
+
+== 12. peer cannot attach a file it did not share
+-> {"action": "post", "body": "Borrowed", "files": [1], "submission_id": "submission-1", "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Unknown file #1"
+}
+
+== 13. a member of another conversation cannot attach the file
+-> {"action": "post", "body": "Foreign", "files": [1], "submission_id": "submission-2", "token": "<token-4>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Unknown file #1"
+}
+
+== 14. an unknown file ID
+-> {"action": "post", "body": "Missing", "files": [9999], "submission_id": "submission-3", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Unknown file #9999"
+}
+
+== 15. five files are too many
+-> {"action": "post", "body": "Too many", "files": [1, 2, 3, 4, 5], "submission_id": "submission-4", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 16. a file listed twice
+-> {"action": "post", "body": "Twice", "files": [1, 1], "submission_id": "submission-5", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 17. worker posts both files
+-> {"action": "post", "body": "Red square and the build log", "files": [1, 2], "submission_id": "with-files", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 1
+  }
+}
+
+== 18. a retry with the same files returns the same message
+-> {"action": "post", "body": "Red square and the build log", "files": [2, 1], "submission_id": "with-files", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 1
+  }
+}
+
+== 19. a file already attached to a message
+-> {"action": "post", "body": "Again", "files": [1], "submission_id": "submission-8", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "error": "File #1 is already attached to a message"
+}
+
+== 20. peer reads the message with its files
+-> {"action": "read", "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "messages": [
+      {
+        "id": 1,
+        "label": "Worker",
+        "body": "Red square and the build log",
+        "files": [
+          {
+            "id": 1,
+            "name": "screenshot.png",
+            "media_type": "image/png",
+            "size": 73
+          },
+          {
+            "id": 2,
+            "name": "build.log",
+            "media_type": "text/plain",
+            "size": 45
+          }
+        ]
+      }
+    ],
+    "more": false,
+    "cursor": 1,
+    "wake": true,
+    "_conversation": "<room-1>",
+    "brief": "Look at this",
+    "role": "worker",
+    "roster": {
+      "Lead": "lead",
+      "Peer": "worker",
+      "Worker": "worker"
+    }
+  }
+}
+
+== 21. peer reads the image
+-> {"action": "read_file", "file_id": 1, "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "file_id": 1,
+    "name": "screenshot.png",
+    "media_type": "image/png",
+    "size": 73,
+    "offset": 0,
+    "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR42mP4z8AARAwQCgAf7gP9Y167WwAAAABJRU5ErkJggg=="
+  }
+}
+
+== 22. peer reads the text
+-> {"action": "read_file", "file_id": 2, "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "file_id": 2,
+    "name": "build.log",
+    "media_type": "text/plain",
+    "size": 45,
+    "offset": 0,
+    "text": "first line of the log\nsecond line of the log\n"
+  }
+}
+
+== 23. peer reads the text from an offset
+-> {"action": "read_file", "file_id": 2, "offset": 22, "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "file_id": 2,
+    "name": "build.log",
+    "media_type": "text/plain",
+    "size": 45,
+    "offset": 22,
+    "text": "second line of the log\n"
+  }
+}
+
+== 24. an offset past the end
+-> {"action": "read_file", "file_id": 2, "offset": 1000, "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Offset is past the end of the file"
+}
+
+== 25. an unknown file
+-> {"action": "read_file", "file_id": 9999, "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Unknown file #9999"
+}
+
+== 26. a member of another conversation reads the file
+-> {"action": "read_file", "file_id": 1, "token": "<token-4>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Unknown file #1"
+}
+
+== 27. the operator locates the image
+-> {"action": "operator_file", "conversation": "<room-1>", "directory": "<checkout>", "file": 1, "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "path": "<home>/files/<proposal-1>.png",
+    "name": "screenshot.png",
+    "media_type": "image/png"
+  }
+}
+
+== 28. lead closes
+-> {"action": "close", "summary": "Seen", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "closed": true
+  }
+}
+
+== 29. the image has expired
+-> {"action": "read_file", "file_id": 1, "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "error": "File #1 expired"
+}
+
+== 30. peer reads the message: its files are expired
+-> {"action": "read", "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "messages": [
+      {
+        "id": 1,
+        "label": "Worker",
+        "body": "Red square and the build log",
+        "files": [
+          {
+            "id": 1,
+            "name": "screenshot.png",
+            "media_type": "image/png",
+            "size": 73,
+            "expired": true
+          },
+          {
+            "id": 2,
+            "name": "build.log",
+            "media_type": "text/plain",
+            "size": 45,
+            "expired": true
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "label": "Lead",
+        "body": "Seen"
+      }
+    ],
+    "more": false,
+    "cursor": 2,
+    "wake": true,
+    "_conversation": "<room-1>",
+    "brief": "Look at this",
+    "role": "worker",
+    "roster": {
+      "Lead": "lead",
+      "Peer": "worker",
+      "Worker": "worker"
+    },
+    "closed": true
+  }
+}
+
+== 31. the operator cannot locate an expired file
+-> {"action": "operator_file", "conversation": "<room-1>", "directory": "<checkout>", "file": 1, "key": "<operator-key>", "version": 1}
+<- {
+  "error": "File #1 expired"
+}
+

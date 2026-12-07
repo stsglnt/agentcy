@@ -22,10 +22,13 @@ type messageRow struct {
 	AuthorRole  int64
 	Wake        bool
 	TaskBlocker bool
+	// Files are the shared files that the message carries, set by attachFiles.
+	Files []messageFile
 }
 
 // fields builds one message for an agent: the set fields only, plus role "human" for the
-// user's messages (message_fields in repository.py).
+// user's messages (message_fields in repository.py), and files when the message carries
+// any.
 func (row messageRow) fields() wire.Value {
 	message := wire.NewObject()
 	message.Set("id", wire.IntValue(row.ID))
@@ -45,6 +48,9 @@ func (row messageRow) fields() wire.Value {
 	}
 	if row.AuthorRole == roleHuman {
 		message.Set("role", wire.TextValue(roleLabel(roleHuman)))
+	}
+	if len(row.Files) > 0 {
+		message.Set("files", filesValue(row.Files))
 	}
 	return message
 }

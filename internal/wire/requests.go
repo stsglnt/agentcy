@@ -78,8 +78,11 @@ type Post struct {
 	Supersedes   *int64
 	// Checkpoint marks a note without 'to' as the author's slot checkpoint.
 	Checkpoint bool
-	Workspace  string
-	Token      string
+	// Files lists the IDs of shared files that the message carries, at most
+	// MaxFilesPerMessage and each once.
+	Files     []int64
+	Workspace string
+	Token     string
 }
 
 // Read reads a bounded page after a sequence number.

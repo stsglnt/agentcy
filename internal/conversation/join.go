@@ -32,7 +32,7 @@ type joinedMember struct {
 // open_tasks previews the slot's open tasks that are not on that page. It sets messages,
 // cursor and more on result, in that order.
 func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member joinedMember, result wire.Value, now int64) error {
-	rejoin, err := loadRejoinContext(ctx, tx, member)
+	rejoin, err := loadRejoinContext(ctx, tx, member, now)
 	if err != nil {
 		return err
 	}
@@ -46,6 +46,9 @@ func initialMessages(ctx context.Context, tx *sql.Tx, book *usageBook, member jo
 	query, arguments := initialMessagesQuery(member, scope)
 	rows, err := queryMessageRows(ctx, tx, query, false, arguments...)
 	if err != nil {
+		return err
+	}
+	if err := attachFiles(ctx, tx, rows, now); err != nil {
 		return err
 	}
 	messages, bodies := messagePage(rows)

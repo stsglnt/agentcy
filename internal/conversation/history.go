@@ -76,8 +76,8 @@ func boolInteger(value bool) int {
 }
 
 // readClosed returns one page of a closed conversation with its project folder, and with
-// the brief and roster from cursor zero.
-func readClosed(ctx context.Context, tx *sql.Tx, conversation string, after int64) (wire.Value, error) {
+// the brief and roster from cursor zero. now decides which attached files have expired.
+func readClosed(ctx context.Context, tx *sql.Tx, conversation string, after, now int64) (wire.Value, error) {
 	var brief string
 	var created sql.NullInt64
 	var archived bool
@@ -103,6 +103,6 @@ func readClosed(ctx context.Context, tx *sql.Tx, conversation string, after int6
 		result.Set("brief", wire.TextValue(brief))
 		result.Set("roster", members)
 	}
-	err = transcript(ctx, tx, conversation, transcriptPage{after: after, pageSize: pageSize}, result)
+	err = transcript(ctx, tx, conversation, transcriptPage{after: after, pageSize: pageSize}, result, now)
 	return result, err
 }

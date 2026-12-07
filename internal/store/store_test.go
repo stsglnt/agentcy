@@ -86,9 +86,9 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 // version19Fixture is the sqlite_master dump of a new version 19 workspace store.
 const version19Fixture = "workspace_v19_master.jsonl"
 
-// currentFixture is the sqlite_master dump of a new version 27 workspace store: the
+// currentFixture is the sqlite_master dump of a new version 28 workspace store: the
 // version 19 schema followed by the workspace migrations.
-const currentFixture = "workspace_v27_master.jsonl"
+const currentFixture = "workspace_v28_master.jsonl"
 
 // fixtureRows reads a checked-in sqlite_master dump: the ledger one the Python core wrote
 // at commit 17eb9ce, or one of the Go workspace schemas.
@@ -147,7 +147,7 @@ func compareRows(t *testing.T, got, want [][]any) {
 	}
 }
 
-// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 27
+// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 28
 // dump and checks that it lives in a private stores directory.
 func TestNewStoreMatchesCurrentSchema(t *testing.T) {
 	directory := newDataDir(t)
@@ -918,5 +918,40 @@ func TestVersion26StoreAddsGoalTable(t *testing.T) {
 		if insert() == nil {
 			t.Errorf("%s was accepted", name)
 		}
+	}
+}
+
+// TestVersion27StoreAddsSharedFileTable checks that the migration from version 27 creates
+// the shared_file table, keeps the existing rows, allows a file without a message, and
+// refuses a second row for the same blob.
+func TestVersion27StoreAddsSharedFileTable(t *testing.T) {
+	directory := newStoresDir(t)
+	path := storePathIn(directory)
+	writeVersion19Store(t, path, 27, version20Changes, version21Changes, version22Changes, version23Changes,
+		version24Changes, version25Changes, version26Changes, version27Changes)
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, "workspace_v27_master.jsonl"))
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
+	if version := userVersion(t, database); version != SchemaVersion {
+		t.Errorf("user_version = %d, want %d", version, SchemaVersion)
+	}
+	if got := columnValues(t, database, "SELECT id FROM participant ORDER BY id"); !reflect.DeepEqual(got, []any{int64(1), int64(2)}) {
+		t.Errorf("participants = %v, want [1 2]", got)
+	}
+	insertFile := "INSERT INTO shared_file (room, uploader, name, media_type, size, blob, created) VALUES ('r1', 1, 'shot.png', 'image/png', 10, ?, 5)"
+	if _, err := database.Exec(insertFile, "0123456789abcdef0123456789abcdef.png"); err != nil {
+		t.Fatalf("insert a file: %v", err)
+	}
+	if got := columnValues(t, database, "SELECT message FROM shared_file"); !reflect.DeepEqual(got, []any{nil}) {
+		t.Errorf("message = %v, want [<nil>]", got)
+	}
+	if got := columnValues(t, database, "SELECT removed FROM shared_file"); !reflect.DeepEqual(got, []any{nil}) {
+		t.Errorf("removed = %v, want [<nil>]", got)
+	}
+	if _, err := database.Exec(insertFile, "0123456789abcdef0123456789abcdef.png"); err == nil {
+		t.Error("a second row for the same blob was accepted")
 	}
 }

@@ -205,6 +205,11 @@ type model struct {
 	// core, used to mark it in the cores window.
 	processes CoreProcesses
 	dataDir   string
+	// viewer starts the desktop viewer on a verified shared file, or is nil when this
+	// machine has none. remote is set in an SSH session, where the human's screen is on
+	// another machine, so the UI shows the file's path instead of starting a viewer.
+	viewer func(string) error
+	remote bool
 	// popup is the error or success notice drawn over the screen.
 	popup popupState
 	// taskAlert stops a close or an archive while tasks are unfinished.
@@ -371,6 +376,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onCopied(msg), nil
 	case textCopiedMsg:
 		return m.onTextCopied(msg), nil
+	case fileOpenedMsg:
+		return m.onFileOpened(msg), nil
 	case pastedMsg:
 		return m.onPasted(msg), nil
 	case tea.ClipboardMsg:

@@ -1,6 +1,8 @@
 """Join a local conversation from a remote-style HTTP client through the installed bridge."""
 
 import asyncio
+import base64
+import json
 import os
 import socket
 import subprocess
@@ -14,9 +16,17 @@ import pytest
 from entry_points import shim_command
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.shared.exceptions import MCPError
+from mcp.types import ImageContent, TextContent
 
 # pytest registers the imported bridge_home fixture for this module.
-from test_stdio_conversation import bridge_home, call, connect  # noqa: F401
+from test_stdio_conversation import (  # noqa: F401
+    bridge_home,
+    call,
+    call_blocks,
+    connect,
+    make_png,
+)
 
 TIMEOUT = 10
 ACCESS_TOKEN = "e2e-access-token-" + "0" * 32
@@ -204,6 +214,70 @@ def test_http_client_joins_from_another_folder_and_reads_only_its_own_history(
                 local["conversation"],
                 foreign["conversation"],
             }
+
+    asyncio.run(check())
+
+
+def test_http_client_reads_files_but_cannot_share_them(
+    bridge_home: Path,  # noqa: F811 - pytest fixture argument
+    http_bridge: str,
+    tmp_path: Path,
+) -> None:
+    """A remote chat has read_file but no share_file, and reads a file a local chat shared."""
+    image = make_png(8, 8)
+    source = tmp_path / "chart.png"
+    source.write_bytes(image)
+
+    async def check() -> None:
+        workspace = bridge_home / "workspace"
+        async with connect(bridge_home, workspace) as lead, connect_http(http_bridge) as remote:
+            await remote.initialize()
+            names = {tool.name for tool in (await remote.list_tools()).tools}
+            assert "read_file" in names
+            assert "share_file" not in names
+
+            created = await call(
+                lead, "create_conversation", brief=BRIEF, your_name="Lead", invitees=["Remote"]
+            )
+            joined = await call(remote, "join_conversation", code=created["invitations"]["Remote"])
+            remote_token = joined["token"]
+            try:
+                refused = await remote.call_tool(
+                    "share_file", {"token": remote_token, "path": str(source)}
+                )
+            except MCPError:
+                pass
+            else:
+                assert refused.is_error, "share_file ran over HTTP"
+
+            shared = await call(lead, "share_file", token=created["token"], path=str(source))
+            await call(
+                lead,
+                "post_message",
+                token=created["token"],
+                submission_id="chart",
+                body="The chart shows the spike at noon.",
+                files=[shared["file_id"]],
+            )
+            page = await call(remote, "read_messages", token=remote_token, wait_seconds=2)
+            assert page["messages"][-1]["files"] == [
+                {
+                    "id": shared["file_id"],
+                    "name": "file.png",
+                    "media_type": "image/png",
+                    "size": len(image),
+                }
+            ]
+            blocks = await call_blocks(
+                remote, "read_file", token=remote_token, file_id=shared["file_id"]
+            )
+            assert [type(block) for block in blocks] == [TextContent, ImageContent]
+            text_block, image_block = blocks
+            assert isinstance(text_block, TextContent)
+            assert isinstance(image_block, ImageContent)
+            assert json.loads(text_block.text)["file_id"] == shared["file_id"]
+            assert image_block.mime_type == "image/png"
+            assert base64.b64decode(image_block.data) == image
 
     asyncio.run(check())
 

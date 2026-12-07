@@ -99,6 +99,17 @@ type Message struct {
 	ReplyTo int64
 	// Supersedes is the ID of the message this one replaces, zero without one.
 	Supersedes int64
+	// Files are the shared files the message carries, in file ID order. The export keeps
+	// only their metadata, never their bytes.
+	Files []MessageFile
+}
+
+// MessageFile is the metadata of one shared file that a message carries.
+type MessageFile struct {
+	ID        int64
+	Name      string
+	MediaType string
+	Size      int64
 }
 
 // Task is one task with its state from the task rules.

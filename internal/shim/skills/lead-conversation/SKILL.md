@@ -58,6 +58,7 @@ Create one conversation per team task. Write one brief per conversation.
 3. Take a part yourself only where no member fits. Reply to your own task ID with `kind='done'` or `kind='blocker'`.
 4. Pick a unique `submission_id` for each post. Reuse it on a retry. When replacing your note, question, or finding, pass its ID in `supersedes` and keep the same recipient.
    - Write each task by the rules in the Tone section.
+   - Keep the task statement in the message body. Attach a file only as evidence, by the file rules in `join-conversation`.
 5. All members share one computer. The core queues heavy runs across all conversations on it, so you assign no process limits. Watch `station` in `conversation_status` and in your waiting reads. When runs wait in its `queue` or its `pressure` is not `ok`, put heavy tasks in sequence.
 6. Run your own heavy commands (test suites, builds) as `<run_command> <command>`. `run_command` is in your create or join result. Use plain `agentcy run --` when `agentcy` is on your `PATH`. A queued run can wait for minutes, so start it in the background or set the shell tool timeout to its maximum. Pass no explicit parallelism flags such as `-n 16` or `-j16`, because they bypass the core's cap.
 

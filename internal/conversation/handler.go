@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/witseko/agentcy/internal/core"
+	"github.com/witseko/agentcy/internal/files"
 	"github.com/witseko/agentcy/internal/fresh"
 	"github.com/witseko/agentcy/internal/paths"
 	"github.com/witseko/agentcy/internal/store"
@@ -28,6 +29,8 @@ type Handler struct {
 	rooms         *roomCache
 	routes        *routeCache
 	logger        *log.Logger
+	// files keeps the shared files; nil when the process opened none.
+	files *files.Store
 	// version is the release version, which names the exporter in exported bundles.
 	version string
 }
@@ -52,6 +55,9 @@ type Shared struct {
 	Tokens *tokens.SettingsFile
 	// Plugins loads plugins.json.
 	Plugins *fresh.SettingsFile
+	// Files keeps the shared files. The daemon opens it once; without it share_file,
+	// read_file and operator_file are refused.
+	Files *files.Store
 	// Logger receives the warnings that Python logs.
 	Logger *log.Logger
 	// Version is the release version of the running binary, empty when unknown.
@@ -87,6 +93,7 @@ func NewHandler(shared Shared, environment []string, freshRuns FreshRuns) *Handl
 		rooms:         newRoomCache(),
 		routes:        newRouteCache(),
 		logger:        shared.Logger,
+		files:         shared.Files,
 		version:       shared.Version,
 	}
 }
@@ -209,7 +216,7 @@ func (handler *Handler) ReadPage(ctx context.Context, room core.Room, request *w
 		if err != nil {
 			return wire.Value{}, err
 		}
-		page, _, err := readPage(ctx, tx, member, request.After)
+		page, _, err := readPage(ctx, tx, member, request.After, now.Unix())
 		if err != nil {
 			return wire.Value{}, err
 		}

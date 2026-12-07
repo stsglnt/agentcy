@@ -17,7 +17,8 @@ func expireUnjoinedInvitesOf(ctx context.Context, tx *sql.Tx, room string) error
 }
 
 // closeConversation records the final message of a lead, co-lead or the human and
-// closes the conversation once (close in repository.py). summary may be nil.
+// closes the conversation once (close in repository.py). summary may be nil. It marks the
+// room's shared files removed; the caller deletes them after the commit.
 func closeConversation(ctx context.Context, tx *sql.Tx, member *participant, summary *string, now int64) (wire.Value, error) {
 	if member.Retired {
 		return wire.Value{}, reject(retiredError)
@@ -49,6 +50,9 @@ func closeConversation(ctx context.Context, tx *sql.Tx, member *participant, sum
 	if err := expireUnjoinedInvitesOf(ctx, tx, member.Room); err != nil {
 		return wire.Value{}, err
 	}
+	if err := markRoomFilesRemoved(ctx, tx, member.Room, now); err != nil {
+		return wire.Value{}, err
+	}
 	if member.paused() {
 		if err := endPause(ctx, tx, member.Room, member.PausedAt.Int64, now); err != nil {
 			return wire.Value{}, err
@@ -59,7 +63,7 @@ func closeConversation(ctx context.Context, tx *sql.Tx, member *participant, sum
 }
 
 // reopenConversation reopens a closed conversation as a lead, co-lead or the human and
-// optionally posts a note.
+// optionally posts a note. Shared files removed at close stay expired.
 func reopenConversation(ctx context.Context, tx *sql.Tx, member *participant, note *string, now int64) (wire.Value, error) {
 	if member.Retired {
 		return wire.Value{}, reject(retiredError)

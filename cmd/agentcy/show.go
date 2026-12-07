@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/witseko/agentcy/internal/files"
 	"github.com/witseko/agentcy/internal/wire"
 )
 
@@ -46,6 +47,17 @@ type showMessage struct {
 	Kind    *string `json:"kind"`
 	To      *string `json:"to"`
 	ReplyTo *int64  `json:"reply_to"`
+	// Files are the shared files the message carries, left out when it has none.
+	Files []showFile `json:"files"`
+}
+
+// showFile is the metadata of one shared file on a transcript message.
+type showFile struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	MediaType string `json:"media_type"`
+	Size      int64  `json:"size"`
+	Expired   bool   `json:"expired"`
 }
 
 // showPage is the operator_show result: the conversation header and one transcript page.
@@ -163,7 +175,24 @@ func printConversation(out io.Writer, conversation string, page showPage, messag
 	}
 	for _, message := range messages {
 		fmt.Fprintf(out, "\n### #%d %s%s\n\n%s\n", message.ID, printable(message.Label), messageDetail(message), printable(message.Body))
+		if len(message.Files) > 0 {
+			fmt.Fprintln(out)
+		}
+		for _, file := range message.Files {
+			fmt.Fprintln(out, fileLine(file))
+		}
 	}
+}
+
+// fileLine returns the one-line description of a shared file, such as
+// "[file #3 screenshot.png, 240 KB]", with "expired" added once the file is gone.
+func fileLine(file showFile) string {
+	name := strings.Join(strings.Fields(printable(file.Name)), " ")
+	state := ""
+	if file.Expired {
+		state = ", expired"
+	}
+	return fmt.Sprintf("[file #%d %s, %s%s]", file.ID, name, files.SizeText(file.Size), state)
 }
 
 // messageDetail returns the kind, addressee, reply target and time of a message heading.

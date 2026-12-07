@@ -76,6 +76,51 @@ func (field *textListField) check(errors *fieldErrors, location string) {
 
 func (field *textListField) encode() Value { return TextList(*field.target) }
 
+// intListField is an optional list of strict integers in limits, empty when absent or
+// null. Encoding leaves an empty list out, so an additive field keeps the encoding of
+// older requests.
+type intListField struct {
+	key     string
+	target  *[]int64
+	maximum int
+	limits  IntRange
+}
+
+func (field *intListField) name() string { return field.key }
+
+func (field *intListField) read(errors *fieldErrors, location string, value Value, found bool) bool {
+	values, ok := listItems(errors, location, value, found)
+	numbers := make([]int64, 0, len(values))
+	for index, item := range values {
+		number, err := CoerceStrictInt(item, field.limits)
+		errors.add(location+"."+strconv.Itoa(index), err)
+		ok = ok && err == nil
+		numbers = append(numbers, number)
+	}
+	*field.target = numbers
+	return ok
+}
+
+func (field *intListField) check(errors *fieldErrors, location string) {
+	numbers := *field.target
+	if !checkListLength(errors, location, len(numbers), 0, field.maximum) {
+		return
+	}
+	for index, number := range numbers {
+		errors.add(location+"."+strconv.Itoa(index), checkInt64Range(number, field.limits))
+	}
+}
+
+func (field *intListField) encode() Value {
+	values := make([]Value, 0, len(*field.target))
+	for _, number := range *field.target {
+		values = append(values, IntValue(number))
+	}
+	return ListValue(values)
+}
+
+func (field *intListField) omit() bool { return len(*field.target) == 0 }
+
 // objectListField is a required list of objects of one shape. fields binds the fields of
 // one item, and rule, when set, checks the rules that span the fields of one item.
 type objectListField[Item any] struct {
