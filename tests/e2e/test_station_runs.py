@@ -59,7 +59,9 @@ def held_runs() -> Iterator[list[subprocess.Popen[str]]]:
         # outlived its killed wrapper.
         try:
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
+            # macOS returns EPERM instead of ESRCH when the group leader already exited
+            # and is a zombie, so a finished group counts as gone here too.
             pass
         process.wait(timeout=TIMEOUT)
 
