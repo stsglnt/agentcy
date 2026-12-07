@@ -144,8 +144,9 @@ func roundSettings(result wire.Value, room insertedRoom) {
 	}
 }
 
-// create returns the creator credential, a different invitation for each slot with its
-// ready join prompt, and a request to title the creator's session like a joined member's.
+// create returns the creator credential, the project folder when one is known, a
+// different invitation for each slot with its ready join prompt, and a request to title
+// the creator's session like a joined member's.
 // The caller has replaced request.Directory with its checked real path.
 func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (wire.Value, error) {
 	team, err := teamRoles(request.Initiator, request.Invitees)
@@ -183,6 +184,9 @@ func create(ctx context.Context, tx *sql.Tx, request *wire.Create, now int64) (w
 	}
 	result := wire.NewObject()
 	result.Set("conversation", wire.TextValue(room.id))
+	if request.Directory != nil {
+		result.Set("directory", wire.TextValue(*request.Directory))
+	}
 	result.Set("token", wire.TextValue(token))
 	result.Set("invitations", invitations)
 	result.Set("join_prompt", wire.TextValue(formatJoinPrompt(request.Brief, joinPromptOptions{conversation: room.id})))

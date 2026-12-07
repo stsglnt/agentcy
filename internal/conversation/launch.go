@@ -36,6 +36,19 @@ func storedDirectory(ctx context.Context, tx *sql.Tx, room string) (sql.NullStri
 	return directory, err
 }
 
+// setStoredDirectory adds the conversation's stored project folder to a result as
+// "directory", and leaves the field out when the conversation has none.
+func setStoredDirectory(ctx context.Context, tx *sql.Tx, room string, result wire.Value) error {
+	directory, err := storedDirectory(ctx, tx, room)
+	if err != nil {
+		return err
+	}
+	if directory.Valid {
+		result.Set("directory", wire.TextValue(directory.String))
+	}
+	return nil
+}
+
 // launchDirectory returns the stored project folder that a fresh run starts in. It
 // rejects the launch when the conversation has none, the folder is gone, or the path now
 // resolves to a folder of another store (for example a symlink put in its place).
