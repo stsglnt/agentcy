@@ -2,7 +2,9 @@ package shim
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -196,7 +198,7 @@ func (shim *shimServer) callTool(ctx context.Context, method string, request mcp
 		} else if isTask {
 			return shim.newResult(task), nil
 		}
-		return shim.newResult(toolResultBody(exchange.value.Indented(), false, modern)), nil
+		return shim.newResult(withImageBlocks(toolResultBody(exchange.value.Indented(), false, modern), exchange.images)), nil
 	}
 	text := ""
 	if len(toolResult.Content) == 1 {
@@ -237,6 +239,25 @@ func toolResultBody(text string, isError, modern bool) wire.Value {
 	if modern {
 		body.Set("resultType", wire.TextValue(resultTypeComplete))
 	}
+	return body
+}
+
+// withImageBlocks appends one image block per image to the content of a tool result body,
+// with the members in the same sorted order as the text block.
+func withImageBlocks(body wire.Value, images []imageBlock) wire.Value {
+	if len(images) == 0 {
+		return body
+	}
+	content, _ := body.Get("content")
+	blocks := slices.Clone(content.Items)
+	for _, image := range images {
+		block := wire.NewObject()
+		block.Set("data", wire.TextValue(base64.StdEncoding.EncodeToString(image.data)))
+		block.Set("mimeType", wire.TextValue(image.mediaType))
+		block.Set("type", wire.TextValue("image"))
+		blocks = append(blocks, block)
+	}
+	body.Set("content", wire.ListValue(blocks))
 	return body
 }
 

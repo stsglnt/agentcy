@@ -79,6 +79,10 @@ To rename a member, select it in the team panel and press `e`, or right-click it
 
 To start a new plugin run for a worker slot whose previous run ended, type `/relaunch Name [plugin]` (the plugin name is optional when only one plugin is configured), press `l` on the member in the team panel, or right-click the member and choose **Relaunch worker…**. Relaunch keeps the slot's name, history, and open tasks; it does not replace a live manual chat or an active/unknown run.
 
+## Open shared files
+
+Workers can attach images and long texts to their messages. The transcript shows one line per file under the message, for example `[file #3 screenshot.png, 240 KB]` with an **Open** button. Click **Open**, press `ctrl+y` to choose from the live files of the loaded messages (newest first), or right-click the message and choose **Open file #3**. The UI opens the stored file in place with the default viewer: `/usr/bin/open` on macOS and `xdg-open` on Linux. It opens only a file inside the `files` folder of its data directory. In an SSH session, or when no viewer is installed, the status line shows the file's path instead. A file expires when the chat closes, or 24 hours after it was shared; its line then shows `expired` and has no **Open** button.
+
 ## Verify concepts
 
 Before an export, a lead can write curated concepts: short documents with the decisions, playbooks, and outcome of the chat. Press `ctrl+g` in a chat to open the Concepts window. It lists each concept with its path, title, type, status, and trust. A concept is marked `stale` in the warning color when the code lines it quotes changed; it cannot be verified until the lead writes it again with the current lines. The details mark each file source `checked` or `unchecked`. A `*` marks the newest one. `↑` `↓` choose, `⏎` shows the details (description, tags, author, body, sources, and verifications), `r` reloads, and `esc` goes back or closes. With the details open, press `v` and confirm with `⏎` to verify the displayed revision: a draft becomes `stable` and the trust becomes `human-reviewed`. When the lead changes the text later, the concept is unverified again. If the text changes before you confirm, refresh the details and review the new revision.
@@ -181,6 +185,7 @@ The list needs `ps`. It finds each data directory with `lsof`, and shows `unknow
 | `ctrl+p` | Open the join prompts window again |
 | `ctrl+g` | Open the Concepts window to read and verify curated concepts |
 | `ctrl+x` | Close the chat, with an optional summary |
+| `ctrl+y` | Choose a shared file of the loaded messages to open, newest first |
 | `g` | Edit the goal of the selected member (in the team panel) |
 | `G` | Edit the team goal (in the team panel) |
 | `/pause`, `/resume` | Pause the open chat, or resume it, with an optional note (in the message line) |
@@ -201,6 +206,7 @@ The bottom bar shows the keys for the part that has focus. When they do not fit,
 ## Mouse
 
 - Click a chat, a member, a field, a button, or a key in the bottom bar.
+- Click **Open** on a file line in the transcript to open the shared file.
 - Scroll with the wheel, or click or drag the transcript scrollbar.
 - Drag a column divider to resize it.
 

@@ -28,7 +28,11 @@ func runFreshWorker(arguments []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	server, err := shim.NewFreshWorkerServer(key, code, coreClient(), dialCorePassive, ownExecutable())
+	dataDir, err := coreDataDir()
+	if err != nil {
+		return fail(err)
+	}
+	server, err := shim.NewFreshWorkerServer(key, code, coreClient(), dialCorePassive, ownExecutable(), dataDir)
 	if err != nil {
 		return fail(err)
 	}

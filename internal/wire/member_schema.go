@@ -70,7 +70,7 @@ func (request *Join) schema() requestSchema {
 // schema puts the submission fields first because Post inherits them from a second base
 // class in Python.
 func (request *Post) schema() requestSchema {
-	return requestSchema{title: "Post", fields: append([]fieldSpec{
+	fields := append([]fieldSpec{
 		&textField{"submission_id", &request.SubmissionID, checkKey},
 		&textField{"body", &request.Body, checkBody},
 		&literalField{key: "kind", target: &request.Kind, allowed: PostKinds, fallback: "note"},
@@ -79,7 +79,9 @@ func (request *Post) schema() requestSchema {
 		&optionalIntField{"due_minutes", &request.DueMinutes, DueRange},
 		&omittedNullIntField{optionalIntField{"supersedes", &request.Supersedes, MessageRange}},
 		&boolField{key: "checkpoint", target: &request.Checkpoint, omitFalse: true},
-	}, memberFields(&request.Workspace, &request.Token, request.Action())...)}
+		&intListField{key: "files", target: &request.Files, maximum: MaxFilesPerMessage, limits: MessageRange},
+	}, memberFields(&request.Workspace, &request.Token, request.Action())...)
+	return requestSchema{title: "Post", fields: fields, rule: func() string { return distinctFilesRule(request.Files) }}
 }
 
 func (request *Read) schema() requestSchema {

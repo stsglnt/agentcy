@@ -30,10 +30,11 @@ type freshWorker struct {
 }
 
 // NewFreshWorkerServer builds the MCP server that exposes only the joined worker's join,
-// post, read and status operations. dialSession may be nil in unit tests. executable is
-// the absolute path of this agentcy binary, given to the worker as run_command, or "" to
-// give none.
-func NewFreshWorkerServer(workspace, code string, core Exchanger, dialSession SessionDialer, executable string) (*mcp.Server, error) {
+// post, read, status, task and file operations. dialSession may be nil in unit tests.
+// executable is the absolute path of this agentcy binary, given to the worker as
+// run_command, or "" to give none. dataDir is the agentcy home, whose files share_file
+// refuses; "" turns file sharing off.
+func NewFreshWorkerServer(workspace, code string, core Exchanger, dialSession SessionDialer, executable, dataDir string) (*mcp.Server, error) {
 	signer, err := newRequestStateSigner(time.Now)
 	if err != nil {
 		return nil, err
@@ -46,6 +47,7 @@ func NewFreshWorkerServer(workspace, code string, core Exchanger, dialSession Se
 		signer:    signer,
 		// The fresh worker always runs on stdio beside the core, so the path is local.
 		runCommand: paths.RunCommand(executable),
+		dataDir:    dataDir,
 	}
 	worker := &freshWorker{shim: shim, code: code}
 	shim.tools = map[string]toolFunction{
@@ -54,6 +56,8 @@ func NewFreshWorkerServer(workspace, code string, core Exchanger, dialSession Se
 		"read_messages":       worker.read,
 		"conversation_status": worker.status,
 		"claim_task":          worker.claimTask,
+		"share_file":          worker.shareFile,
+		"read_file":           worker.readFile,
 	}
 	return shim.build(&mcp.Implementation{Name: "agentcy-fresh-worker"}, protocol.FreshWorkerTools, protocol.FreshWorkerToolsLegacy, protocol.FreshWorkerToolsAdditions)
 }

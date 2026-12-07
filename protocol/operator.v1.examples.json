@@ -611,5 +611,21 @@
       "woke": true,
       "ping_rtt_ms": 2
     }
+  },
+  {
+    "action": "operator_file",
+    "request": {
+      "version": 1,
+      "key": "example-operator-key",
+      "action": "operator_file",
+      "directory": "/work/repository",
+      "conversation": "0123456789abcdef01234567",
+      "file": 3
+    },
+    "result": {
+      "path": "/home/example/.agentcy/files/0123456789abcdef0123456789abcdef.png",
+      "name": "screenshot.png",
+      "media_type": "image/png"
+    }
   }
 ]

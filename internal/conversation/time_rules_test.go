@@ -143,7 +143,7 @@ func TestSealedRoundReleasesAtItsDeadline(t *testing.T) {
 		if err != nil {
 			return wire.Value{}, err
 		}
-		result, _, err := readPage(ctx, tx, member, 0)
+		result, _, err := readPage(ctx, tx, member, 0, startUnix)
 		return result.Page, err
 	})
 	messages := field(page, "messages").Items

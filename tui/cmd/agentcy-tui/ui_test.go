@@ -61,6 +61,8 @@ type fakeOperator struct {
 	station       StationView
 	stationErr    error
 	stationRuns   int
+	fileFunc      func(FileRequest) (SharedFileLocation, error)
+	fileRequests  []FileRequest
 }
 
 func (f *fakeOperator) Stores() (WorkplaceList, error) { return f.stores, f.storesErr }
@@ -236,6 +238,14 @@ func (f *fakeOperator) Pause(request PauseRequest) (PausedConversation, error) {
 func (f *fakeOperator) Resume(request PauseRequest) (ResumedConversation, error) {
 	f.resumes = append(f.resumes, request)
 	return ResumedConversation{Resumed: true, Relaunched: f.relaunched}, nil
+}
+
+func (f *fakeOperator) File(request FileRequest) (SharedFileLocation, error) {
+	f.fileRequests = append(f.fileRequests, request)
+	if f.fileFunc == nil {
+		return SharedFileLocation{}, &CoreError{Message: fmt.Sprintf("Unknown file #%d", request.File)}
+	}
+	return f.fileFunc(request)
 }
 
 // press sends a named key, such as "enter", "tab" or "ctrl+x".

@@ -26,6 +26,9 @@ type submissionRequest struct {
 	supersedes   *int64
 	// checkpoint makes the stored note the author's slot checkpoint.
 	checkpoint bool
+	// files are the IDs of the author's shared files that the message carries. They stay
+	// off postContent, whose comparison decides a retry, and are compared on their own.
+	files []int64
 }
 
 // postContent is a message resolved against its conversation, as it is stored. A note
@@ -152,10 +155,11 @@ FROM message
 WHERE message.author = ? AND message.created >= ? AND message.body = ?
 	AND message.kind IS ? AND message.recipient IS ? AND message.reply_to IS ? AND message.due_minutes IS ?
 	AND message.supersedes IS ? AND coalesce(message.is_checkpoint, 0) = ?
+	AND NOT EXISTS (SELECT 1 FROM shared_file WHERE shared_file.message = message.id)
 ORDER BY message.id DESC
 LIMIT 1 OFFSET 0`
 
-// recentDuplicate finds the newest identical message of the author within the
+// recentDuplicate finds the newest identical message without attachments within the
 // deduplication window. SQLite's IS treats NULL as equal to NULL, matching SQLAlchemy's
 // filter_by semantics.
 func recentDuplicate(ctx context.Context, tx *sql.Tx, author int64, content postContent, now int64) (sql.NullInt64, error) {
@@ -179,12 +183,12 @@ func post(ctx context.Context, scope writeScope, member *participant, submission
 		return wire.Value{}, err
 	}
 	if previous != nil {
-		if *previous != content {
-			return wire.Value{}, reject(submissionIDReused)
-		}
-		return singleField("message_id", wire.IntValue(previousID)), nil
+		return retriedSubmission(ctx, scope.tx, *previous, previousID, content, submission.files)
 	}
-	number, err := recentDuplicate(ctx, scope.tx, member.ID, content, scope.now)
+	if err := checkPostFiles(ctx, scope.tx, member, submission.files, scope.now); err != nil {
+		return wire.Value{}, err
+	}
+	number, err := recentPostDuplicate(ctx, scope.tx, member.ID, content, submission.files, scope.now)
 	if err != nil {
 		return wire.Value{}, err
 	}
@@ -210,6 +214,9 @@ func post(ctx context.Context, scope writeScope, member *participant, submission
 		if err := advanceCheckpoint(ctx, scope.tx, member.ID, number.Int64, content); err != nil {
 			return wire.Value{}, err
 		}
+		if err := attachPostFiles(ctx, scope.tx, number.Int64, submission.files); err != nil {
+			return wire.Value{}, err
+		}
 	}
 	if _, err := scope.tx.ExecContext(ctx, insertMessageReceipt, member.ID, submission.submissionID, number.Int64); err != nil {
 		return wire.Value{}, err
@@ -219,6 +226,31 @@ func post(ctx context.Context, scope writeScope, member *participant, submission
 		return result, nil
 	}
 	return attachDoneWarning(ctx, scope.tx, member, ownedBefore, result, scope.now)
+}
+
+// retriedSubmission answers a post whose submission ID already names a message: the
+// same message ID when the content and the attached files are equal, else a refusal.
+func retriedSubmission(ctx context.Context, tx *sql.Tx, previous postContent, previousID int64, content postContent, files []int64) (wire.Value, error) {
+	if previous != content {
+		return wire.Value{}, reject(submissionIDReused)
+	}
+	same, err := sameAttachedFiles(ctx, tx, previousID, files)
+	if err != nil {
+		return wire.Value{}, err
+	}
+	if !same {
+		return wire.Value{}, reject(submissionIDReused)
+	}
+	return singleField("message_id", wire.IntValue(previousID)), nil
+}
+
+// recentPostDuplicate is recentDuplicate for a post without files. A post with files is
+// never a duplicate of an earlier message, because a file attaches to one message only.
+func recentPostDuplicate(ctx context.Context, tx *sql.Tx, author int64, content postContent, files []int64, now int64) (sql.NullInt64, error) {
+	if len(files) > 0 {
+		return sql.NullInt64{}, nil
+	}
+	return recentDuplicate(ctx, tx, author, content, now)
 }
 
 // insertMessage validates a task transition, stores the message and records the
@@ -314,6 +346,9 @@ func postInRound(ctx context.Context, scope writeScope, member *participant, sub
 		return wire.Value{}, err
 	}
 	if err := validateCheckpoint(submission); err != nil {
+		return wire.Value{}, err
+	}
+	if err := validateFilesCarrier(member, submission); err != nil {
 		return wire.Value{}, err
 	}
 	if submission.kind != kindProposal {

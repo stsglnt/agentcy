@@ -78,9 +78,11 @@ type chatState struct {
 	loadingOlder   bool
 	hasOlder       bool
 	hasNewer       bool
-	version        uint64
-	linesCache     *transcriptLinesCache
-	input          textinput.Model
+	// filesRemovedThrough keeps close-driven expiry across overlapping transcript requests.
+	filesRemovedThrough int64
+	version             uint64
+	linesCache          *transcriptLinesCache
+	input               textinput.Model
 	// mention is the state of the @Name suggestions under the message line.
 	mention mentionState
 	summary textinput.Model
@@ -360,9 +362,11 @@ func (m model) flushPendingShow(next model, cmd tea.Cmd) (tea.Model, tea.Cmd) {
 	return next, cmd
 }
 
-// applyChatLifecycle drops modal prompts and cached codes that are no longer valid after
-// an external close or retirement.
-func (m *model) applyChatLifecycle() {
+// applyChatLifecycle expires cached files and drops prompts and codes invalidated by a close
+// or retirement.
+func (m *model) applyChatLifecycle(filesRemovedThrough int64) {
+	m.chat.filesRemovedThrough = max(m.chat.filesRemovedThrough, filesRemovedThrough)
+	m.expireChatFiles(time.Now())
 	if !m.chat.loaded || len(m.chat.view.Status.Members) == 0 {
 		return
 	}
@@ -404,7 +408,7 @@ func (m model) onShowStatus(msg showMsg) (tea.Model, tea.Cmd) {
 	if rolesChanged {
 		m.chat.version++
 	}
-	m.applyChatLifecycle()
+	m.applyChatLifecycle(msg.view.FilesRemovedThrough)
 	m.restoreSelection(selectedName)
 	m.syncOpenChatInList()
 	m = m.succeed()
@@ -421,7 +425,7 @@ func (m model) onShowWindow(msg showMsg) (tea.Model, tea.Cmd) {
 	m.chat.view = msg.view
 	m.chat.loaded = true
 	m.chat.version++
-	m.applyChatLifecycle()
+	m.applyChatLifecycle(msg.view.FilesRemovedThrough)
 	m.syncOpenChatInList()
 	m = m.succeed()
 	switch msg.mode {
@@ -471,9 +475,6 @@ func (m model) onShowOlder(msg showMsg) (tea.Model, tea.Cmd) {
 	m.chat.view.Status = msg.view.Status
 	m.chat.view.TotalMessages = msg.view.TotalMessages
 	m.chat.hasOlder = msg.view.More
-	m.applyChatLifecycle()
-	m.restoreSelection(selectedName)
-	m.syncOpenChatInList()
 	older := filterBefore(msg.view.Messages, m.chat.messages[0].ID)
 	if len(older) > 0 {
 		combined := make([]TranscriptMessage, 0, len(older)+len(m.chat.messages))
@@ -484,6 +485,9 @@ func (m model) onShowOlder(msg showMsg) (tea.Model, tea.Cmd) {
 	} else if rolesChanged {
 		m.chat.version++
 	}
+	m.applyChatLifecycle(msg.view.FilesRemovedThrough)
+	m.restoreSelection(selectedName)
+	m.syncOpenChatInList()
 	m.clampChatScroll()
 	return m.succeed(), nil
 }
@@ -518,7 +522,7 @@ func (m model) onShowAfter(msg showMsg) (tea.Model, tea.Cmd) {
 	m.chat.cursor = msg.view.Cursor
 	m.chat.view = msg.view
 	m.chat.loaded = true
-	m.applyChatLifecycle()
+	m.applyChatLifecycle(msg.view.FilesRemovedThrough)
 	m.restoreSelection(selectedName)
 	m.syncOpenChatInList()
 	if wasScrolledUp && len(added) > 0 {
@@ -685,6 +689,8 @@ func (m model) chatKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.setChatTab(tabTasks)
 	case "ctrl+g":
 		return m.openConcepts()
+	case openFilesKey:
+		return m.openFilesMenu()
 	case "pgup", "pgdown":
 		if m.chat.tab == tabTasks && m.chat.focus == focusInput {
 			return m.tasksKey(msg)
@@ -1710,7 +1716,8 @@ func (m model) mainHelp() []hint {
 		hints = append(hints, hint{"esc", "chat list"})
 	}
 	return append(hints, hint{workplacesKey, "workplaces"}, hint{"ctrl+t", "tasks"}, hint{"tab", "team"},
-		hint{"ctrl+p", "join prompts"}, hint{"ctrl+x", "close chat"}, hint{"ctrl+g", "concepts"}, hint{"↑↓", "scroll"}, mouse)
+		hint{"ctrl+p", "join prompts"}, hint{"ctrl+x", "close chat"}, hint{"ctrl+g", "concepts"}, hint{openFilesKey, "open file"},
+		hint{"↑↓", "scroll"}, mouse)
 }
 
 // archivedHint names what the a key does to the ARCHIVED section of the team panel.
@@ -2092,7 +2099,8 @@ func scrollbar(total int, height int, top int) []string {
 	return bar
 }
 
-// singleMessageLines renders one message as a header line, wrapped body lines, and a trailing blank line.
+// singleMessageLines renders one message as a header line, wrapped body lines, one line per
+// shared file, and a trailing blank line.
 func singleMessageLines(message TranscriptMessage, members map[string]MemberStatus, numbers taskNumbers, width int, highlight int64) []string {
 	role := members[message.Label].Role
 	author := cleanLine(message.Label)
@@ -2112,24 +2120,29 @@ func singleMessageLines(message TranscriptMessage, members map[string]MemberStat
 	if label := kindLabel(message, numbers); label != "" {
 		header += "  " + label
 	}
-	body := wrapLines(message.Body, width-1, messageIndent)
+	body := make([]string, 0, len(message.Files)+1)
+	for _, line := range wrapLines(message.Body, width-1, messageIndent) {
+		body = append(body, textStyle.Render(line))
+	}
+	for _, file := range message.Files {
+		line, _, _ := fileLine(file, width)
+		body = append(body, line)
+	}
 	lines := make([]string, 0, len(body)+2)
 	switch {
 	case message.ID == highlight:
 		lines = append(lines, fill(accentStyle.Render("▎")+header[1:], width, colorSelect))
 		for _, line := range body {
-			lines = append(lines, fill(textStyle.Render(line), width, colorSelect))
+			lines = append(lines, fill(line, width, colorSelect))
 		}
 	case role == "human":
 		lines = append(lines, fill(header, width, colorBand))
 		for _, line := range body {
-			lines = append(lines, fill(textStyle.Render(line), width, colorBand))
+			lines = append(lines, fill(line, width, colorBand))
 		}
 	default:
 		lines = append(lines, header)
-		for _, line := range body {
-			lines = append(lines, textStyle.Render(line))
-		}
+		lines = append(lines, body...)
 	}
 	return append(lines, "")
 }

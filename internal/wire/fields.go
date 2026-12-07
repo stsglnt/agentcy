@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -31,6 +32,31 @@ const (
 	MaxCursor      = math.MaxInt64
 	// MaxStationCores is the largest core count a station_run may ask for.
 	MaxStationCores = 1024
+)
+
+// The limits of shared files. A file is an image (PNG, JPEG, GIF, WebP) or UTF-8 text.
+const (
+	MaxImageBytes = 2 * 1024 * 1024
+	// MaxImageSide is the largest width or height of an image, in pixels.
+	MaxImageSide     = 2000
+	MaxTextFileBytes = 512 * 1024
+	// TextPageBytes is the size of one page of a text file that read_file returns.
+	TextPageBytes = 24 * 1024
+	// MaxUploadChunkBytes is the largest decoded data of one share_file request.
+	MaxUploadChunkBytes = 64 * 1024
+	// ImageReadChunkBytes is the size of one part of an image that read_file returns.
+	ImageReadChunkBytes = 1024 * 1024
+	MaxFilesPerMessage  = 4
+	// MaxLiveFiles and MaxLiveFileBytes cap the files of one conversation that have not
+	// expired.
+	MaxLiveFiles     = 64
+	MaxLiveFileBytes = 64 * 1024 * 1024
+	// MaxFilesDirectoryBytes caps every file in the files directory together.
+	MaxFilesDirectoryBytes = 512 * 1024 * 1024
+	// MaxFileAge is how long a shared file lives at most.
+	MaxFileAge = 24 * time.Hour
+	// MaxFileNameLength caps the display name of a shared file, in code points.
+	MaxFileNameLength = 128
 )
 
 // The patterns of the request fields. Go's regexp anchors "$" at the end of the text, as

@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/witseko/agentcy/internal/files"
 )
 
 // This file renders the files that are not concepts: the index files (OKF section 8), the
@@ -242,6 +244,9 @@ func (bundle *bundle) transcriptMessage(message Message) string {
 	}
 	if message.Supersedes != 0 {
 		builder.WriteString("* Replaces: [" + sourceID(message.Supersedes) + "](#" + sourceID(message.Supersedes) + ")\n")
+	}
+	for _, file := range message.Files {
+		builder.WriteString(fmt.Sprintf("* File: #%d %s (%s, %s)\n", file.ID, inline(file.Name), inline(file.MediaType), files.SizeText(file.Size)))
 	}
 	builder.WriteString("* Time: " + timestamp(message.Created) + "\n\n" + fenced(message.Body))
 	return builder.String()
