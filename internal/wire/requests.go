@@ -15,6 +15,8 @@ var (
 	PostKinds       = []string{"note", "question", "finding", "blocker", "resume", "done", "task", "handoff", "accept", "decline", "proposal"}
 	InviteRoles     = []string{"worker", "co-lead"}
 	AssignableRoles = []string{"worker", "lead", "co-lead"}
+	// GoalStates are the states of a goal, the only progress the core tracks.
+	GoalStates = []string{"active", "met", "dropped"}
 )
 
 // Ping status values returned by ping and operator_ping.
@@ -197,6 +199,16 @@ type SetRole struct {
 	Role      string
 }
 
+// SetGoal sets, changes, or clears the team goal (Member nil) or the goal of one member.
+// An empty Text clears the goal. A nil State means active.
+type SetGoal struct {
+	Workspace string
+	Token     string
+	Member    *string
+	Text      string
+	State     *string
+}
+
 // RenameParticipant gives an active participant a new name in an open conversation.
 type RenameParticipant struct {
 	Workspace string
@@ -355,6 +367,9 @@ func (*Retire) Action() string { return "retire" }
 
 // Action returns "set_role".
 func (*SetRole) Action() string { return "set_role" }
+
+// Action returns "set_goal".
+func (*SetGoal) Action() string { return "set_goal" }
 
 // Action returns "rename_participant".
 func (*RenameParticipant) Action() string { return "rename_participant" }

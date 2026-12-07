@@ -484,6 +484,67 @@
         "title": "resume_conversationArguments"
       },
       "name": "resume_conversation"
+    },
+    {
+      "description": "As a lead or co-lead, set, change or clear the team goal or the goal of one member. A goal states an outcome that lasts longer than a task. Omit member for the team goal. An empty text clears the goal. state is 'active' (the default), 'met' or 'dropped'. Each change is recorded as a goal message that notes can reply to. Workers cannot set goals: a worker proposes a change with a note that replies to the goal message.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "description": "Your participant token from join_conversation or create_conversation.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          },
+          "member": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Name of the member whose goal you set; omit for the team goal.",
+            "title": "Member"
+          },
+          "text": {
+            "description": "The goal, 1 to 2000 characters without control characters; an empty text clears the goal.",
+            "maxLength": 2000,
+            "minLength": 0,
+            "title": "Text",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "active",
+                  "met",
+                  "dropped"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The goal's state; omit for 'active'. Not allowed with an empty text.",
+            "title": "State"
+          }
+        },
+        "required": [
+          "token",
+          "text"
+        ],
+        "title": "set_goalArguments"
+      },
+      "name": "set_goal"
     }
   ]
 }

@@ -232,7 +232,8 @@ func insertMessage(ctx context.Context, scope writeScope, member *participant, c
 
 // recordMessage appends a validated message and accounts for its output tokens.
 func recordMessage(ctx context.Context, scope writeScope, member *participant, content postContent) (sql.NullInt64, error) {
-	poolBroadcast := content.kind.String == kindTask && !content.recipient.Valid
+	// An unaddressed task or team goal reaches every worker of an isolated conversation.
+	poolBroadcast := (content.kind.String == kindTask || content.kind.String == kindGoal) && !content.recipient.Valid
 	inserted, err := scope.tx.ExecContext(ctx, insertFullMessage, member.Room, member.ID, content.body, scope.now,
 		content.kind, content.recipient, content.replyTo, content.dueMinutes, content.supersedes, poolBroadcast, content.checkpoint)
 	if err != nil {

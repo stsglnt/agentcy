@@ -192,6 +192,7 @@ type model struct {
 	inviteWindow inviteState
 	contextMenu  contextMenuState
 	rename       renameState
+	goal         goalDialog
 	// teams reads and writes the saved teams file; teamsWindow is the window over the new
 	// chat form that applies, saves and deletes them.
 	teams       teamStore
@@ -352,6 +353,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onArchived(msg)
 	case renamedMsg:
 		return m.onRenamed(msg)
+	case goalSetMsg:
+		return m.onGoalSet(msg)
 	case memberRenamedMsg:
 		return m.onMemberRenamed(msg)
 	case searchedMsg:
@@ -402,6 +405,9 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.rename.open {
 		return m.renameKey(msg)
 	}
+	if m.goal.open {
+		return m.goalKey(msg)
+	}
 	if m.teamsWindow.open {
 		return m.teamsKey(msg)
 	}
@@ -436,6 +442,10 @@ func (m model) updateFocusedInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if m.rename.open {
 		m.rename.input, command = m.rename.input.Update(msg)
+		return m, command
+	}
+	if m.goal.open {
+		m.goal.input, command = m.goal.input.Update(msg)
 		return m, command
 	}
 	if m.teamsWindow.open {
@@ -585,6 +595,9 @@ func (m *model) resizeInputs() {
 	if m.rename.open {
 		m.rename.input.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Title ")-1, 10))
 	}
+	if m.goal.open {
+		m.goal.input.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Goal  ")-1, 10))
+	}
 	if m.teamsWindow.naming {
 		m.teamsWindow.name.SetWidth(max(popupWidth(m.width, popupMaxWidth)-4-len("Name ")-1, 10))
 	}
@@ -626,6 +639,9 @@ func (m model) View() tea.View {
 	}
 	if m.rename.open {
 		body = m.drawRename(body)
+	}
+	if m.goal.open {
+		body = m.drawGoal(body)
 	}
 	if m.teamsWindow.open {
 		body = m.drawTeams(body)
@@ -680,6 +696,8 @@ func (m model) currentHelp() []hint {
 		return m.conceptsHelp()
 	case m.rename.open:
 		return []hint{{"⏎", "rename"}, {"esc", "cancel"}}
+	case m.goal.open:
+		return []hint{{"⏎", "save goal"}, {"tab", "state"}, {"esc", "cancel"}}
 	case m.teamsWindow.open:
 		return m.teamsHelp()
 	}

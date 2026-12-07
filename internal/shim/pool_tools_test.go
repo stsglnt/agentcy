@@ -287,3 +287,30 @@ func schemaMember(value wire.Value, path string) wire.Value {
 	}
 	return value
 }
+
+// The set_goal tool is in the main additions file only, because a fresh worker cannot set
+// goals, and its limits and states are the ones that wire enforces.
+func TestSetGoalToolMatchesWire(t *testing.T) {
+	if _, found := additionTools(t, protocol.FreshWorkerToolsAdditions)["set_goal"]; found {
+		t.Error("the fresh worker serves set_goal")
+	}
+	properties, found := additionTools(t, protocol.MCPToolsAdditions)["set_goal"]
+	if !found {
+		t.Fatal("set_goal missing from the main additions")
+	}
+	limits := map[string]int64{"text.maxLength": wire.MaxGoalLength, "member.anyOf.0.maxLength": wire.MaxLabelLength, "token.maxLength": wire.MaxKeyLength}
+	for path, want := range limits {
+		if got, ok := schemaMember(properties, path).IntOf(); !ok || got != want {
+			t.Errorf("set_goal %s is %d, wire allows %d", path, got, want)
+		}
+	}
+	states := schemaMember(properties, "state.anyOf.0.enum")
+	if len(states.Items) != len(wire.GoalStates) {
+		t.Fatalf("set_goal states = %s, want %v", states.Compact(), wire.GoalStates)
+	}
+	for index, state := range wire.GoalStates {
+		if states.Items[index].StringOf() != state {
+			t.Errorf("set_goal state %d is %s, want %s", index, states.Items[index].StringOf(), state)
+		}
+	}
+}

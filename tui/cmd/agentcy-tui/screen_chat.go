@@ -782,6 +782,10 @@ func (m model) teamKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.makeLeadSelected()
 	case "e":
 		return m.renameMemberSelected()
+	case "g":
+		return m.startSelectedGoal()
+	case "G":
+		return m.startGoal("")
 	case "d":
 		return m.retireSelected()
 	case "a":
@@ -1691,7 +1695,7 @@ func (m model) mainHelp() []hint {
 		return []hint{{"⏎", "retire member"}, {"esc", "cancel"}}
 	case m.chat.focus == focusTeam:
 		return []hint{{"↑↓", "member"}, {"p", "ping"}, {"c", "copy prompt"}, {"r", "new code"}, {"i", "invite"},
-			{"l", "launch"}, {"m", "make lead"}, {"e", "rename"}, {"d", "retire"}, {"a", m.archivedHint()}, {"x", "close chat"}, {"tab", "chat list"}}
+			{"l", "launch"}, {"m", "make lead"}, {"e", "rename"}, {"g", "member goal"}, {"G", "team goal"}, {"d", "retire"}, {"a", m.archivedHint()}, {"x", "close chat"}, {"tab", "chat list"}}
 	case m.chat.focus == focusList:
 		return append([]hint{{"↑↓", "choose"}, {"⏎", "open"}, {"n", "new chat"}}, append(m.listHints(), hint{"tab", "message"}, mouse)...)
 	case m.chat.tab == tabTasks:
@@ -1771,6 +1775,9 @@ func (m model) chatHeaderHeight(width int) int {
 	if shown != strings.TrimSpace(clean(view.Brief)) && strings.TrimSpace(rest) != "" {
 		extra = min(len(wrapLines(rest, width-2, " ")), maxBriefLines)
 	}
+	if view.Status.Goal != "" {
+		extra++
+	}
 	return 3 + extra
 }
 
@@ -1804,6 +1811,9 @@ func (m model) chatHeader(width int) []string {
 		for _, line := range brief {
 			lines = append(lines, dimStyle.Render(line))
 		}
+	}
+	if goal := goalHeaderLine(view.Status.Goal, view.Status.GoalState, width); goal != "" {
+		lines = append(lines, goal)
 	}
 	tabs, _ := m.chatTabButtons()
 	row := " " + tabs
@@ -2150,6 +2160,8 @@ func kindLabel(message TranscriptMessage, numbers taskNumbers) string {
 		return badge("BLOCKED", colorWarn)
 	case "done", "accept":
 		return badge(strings.ToUpper(kind), colorOK)
+	case "goal":
+		return tag("GOAL", colorAccent)
 	}
 	return tag(strings.ToUpper(kind), colorText)
 }
@@ -2401,6 +2413,9 @@ func (m model) memberBlock(name string, member MemberStatus, selected string, wi
 	}
 	for _, usageLine := range memberUsageLines(member.Usage, width-memberDetailIndent, canRotate(member, chatOpen)) {
 		block = append(block, "  "+usageLine)
+	}
+	if line := goalMemberLine(member.Goal, member.GoalState, width-memberDetailIndent); line != "" {
+		block = append(block, "  "+line)
 	}
 	if chatOpen && member.State == "invited" && member.LaunchState == "" {
 		copyButton, _ := m.copyPromptButton(name, width)
@@ -2656,6 +2671,9 @@ func (m model) teamLayout() ([]teamRow, int) {
 				size++
 			}
 			size += len(memberUsageLines(member.Usage, m.teamCols-memberDetailIndent, canRotate(member, chatOpen)))
+			if member.Goal != "" {
+				size++
+			}
 			row := teamRow{name: name, top: top, size: size, copyRow: -1}
 			if chatOpen && member.State == "invited" && member.LaunchState == "" {
 				row.copyRow = top + size

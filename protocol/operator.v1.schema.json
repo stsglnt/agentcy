@@ -3792,6 +3792,89 @@
       ],
       "title": "StationSnapshot",
       "type": "object"
+    },
+    "SetGoal": {
+      "additionalProperties": false,
+      "description": "Set, change or clear the team goal (no member) or the goal of one member as the human.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "directory": {
+          "maxLength": 4096,
+          "pattern": "^/[^\\x00]*$",
+          "title": "Directory",
+          "type": "string"
+        },
+        "conversation": {
+          "pattern": "^[a-f0-9]{24}$",
+          "title": "Conversation",
+          "type": "string"
+        },
+        "action": {
+          "const": "operator_set_goal",
+          "title": "Action",
+          "type": "string"
+        },
+        "member": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Member"
+        },
+        "text": {
+          "description": "1 to 2000 characters without control or format characters after stripping; the empty text clears the goal.",
+          "maxLength": 2000,
+          "minLength": 0,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+          "title": "Text",
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "met",
+                "dropped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only with a non-empty text; omitted means active.",
+          "title": "State"
+        }
+      },
+      "required": [
+        "version",
+        "key",
+        "directory",
+        "conversation",
+        "action",
+        "text"
+      ],
+      "title": "SetGoal",
+      "type": "object"
     }
   },
   "title": "agentcy operator protocol v1",
@@ -3834,6 +3917,9 @@
     },
     {
       "$ref": "#/$defs/SetParticipantRole"
+    },
+    {
+      "$ref": "#/$defs/SetGoal"
     },
     {
       "$ref": "#/$defs/RenameParticipant"

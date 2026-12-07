@@ -38,7 +38,9 @@ func instructions() string {
 		"If your host offers the skills lead-conversation and join-conversation, load " +
 		"lead-conversation before you create or lead a conversation and join-conversation " +
 		"when you join one. Leads assign tasks (kind='task' with 'to' and due_minutes) and " +
-		"split the work into tasks first and take a part only where no member fits. The core queues heavy runs across all " +
+		"split the work into tasks first and take a part only where no member fits. " +
+		"Leads record a lasting outcome with set_goal (team goal, or 'member' for one member's goal). " +
+		"Read 'goals' when you join. Propose a goal change with a note that replies to the goal message. The core queues heavy runs across all " +
 		"conversations on the computer, so leads assign no process limits: they watch 'station' in conversation_status and " +
 		"on their reads, and put heavy tasks in sequence when runs wait or the station reports pressure. Leads keep message " +
 		"traffic low. After you join, post one short kind='note' without 'to' " +

@@ -169,7 +169,7 @@ func joinOpen(ctx context.Context, tx *sql.Tx, book *usageBook, workspace string
 	if err := recordEvent(ctx, tx, room, memberID, label+" joined via the open invite.", now); err != nil {
 		return wire.Value{}, false, err
 	}
-	result, err := joinResult(ctx, tx, joinedSlot{room: room, label: label, role: roleWorker, brief: brief, token: token})
+	result, err := joinResult(ctx, tx, joinedSlot{room: room, id: memberID, label: label, role: roleWorker, brief: brief, token: token})
 	if err != nil {
 		return wire.Value{}, false, err
 	}
@@ -184,6 +184,7 @@ func joinOpen(ctx context.Context, tx *sql.Tx, book *usageBook, workspace string
 // joinedSlot is what a join result starts with.
 type joinedSlot struct {
 	room  string
+	id    int64
 	label string
 	role  int64
 	brief string
@@ -191,7 +192,7 @@ type joinedSlot struct {
 }
 
 // joinResult starts a join result with the conversation, the member, the roster, the
-// brief and the token, in Python's order.
+// brief, the goals the member sees and the token, in Python's order.
 func joinResult(ctx context.Context, tx *sql.Tx, slot joinedSlot) (wire.Value, error) {
 	members, err := roster(ctx, tx, slot.room)
 	if err != nil {
@@ -203,6 +204,9 @@ func joinResult(ctx context.Context, tx *sql.Tx, slot joinedSlot) (wire.Value, e
 	result.Set("role", wire.TextValue(roleLabel(slot.role)))
 	result.Set("roster", members)
 	result.Set("brief", wire.TextValue(slot.brief))
+	if err := setGoalsField(ctx, tx, slot.room, slot.id, slot.role, result); err != nil {
+		return wire.Value{}, err
+	}
 	result.Set("token", wire.TextValue(slot.token))
 	return result, nil
 }
@@ -302,7 +306,7 @@ func join(ctx context.Context, tx *sql.Tx, book *usageBook, workspace string, re
 	if err := claimSlot(ctx, tx, slot.id, token, request); err != nil {
 		return wire.Value{}, err
 	}
-	result, err := joinResult(ctx, tx, joinedSlot{room: slot.room, label: slot.label, role: slot.role, brief: slot.brief, token: token})
+	result, err := joinResult(ctx, tx, joinedSlot{room: slot.room, id: slot.id, label: slot.label, role: slot.role, brief: slot.brief, token: token})
 	if err != nil {
 		return wire.Value{}, err
 	}

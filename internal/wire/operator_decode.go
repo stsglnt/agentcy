@@ -121,6 +121,7 @@ var operatorRequests = map[string]func() OperatorRequest{
 	"operator_ping":               func() OperatorRequest { return &OperatorPing{} },
 	"operator_retire":             func() OperatorRequest { return &OperatorRetire{} },
 	"operator_set_role":           func() OperatorRequest { return &OperatorSetRole{} },
+	"operator_set_goal":           func() OperatorRequest { return &OperatorSetGoal{} },
 	"operator_rename_participant": func() OperatorRequest { return &OperatorRenameParticipant{} },
 	"operator_post":               func() OperatorRequest { return &OperatorPost{} },
 	"operator_close":              func() OperatorRequest { return &OperatorClose{} },

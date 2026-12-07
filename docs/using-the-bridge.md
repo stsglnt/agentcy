@@ -96,6 +96,8 @@ A host without elicitation closes without a question, as before. A host that dec
 
 Use `conversation_status` to see who has joined and which tasks are open. A fresh worker can still show as invited while `launch_state` is `queued`, `starting`, or `running`. The lead can continue its own work while that worker starts. If the launch ends before the worker joins, check its launch state and the conversation messages. An invited chat with no launch state still needs its manual join code.
 
+Use a goal for an outcome that lasts longer than a task. The lead calls `set_goal` for the team goal, and for a member goal only when that member has a lasting outcome. The kickoff skill sets the team goal from the `Goal` section of the brief. Workers read `goals` when they join, reply progress notes to the goal message, and propose a change with a note. Only a lead, co-lead, or you can change a goal or mark it `met` or `dropped`. `conversation_status` shows each goal and its state.
+
 Post tasks even if their owners have yet to join. A task owner replies to the original task ID with `blocker` to ask for help. The lead can direct a question to a teammate and ask them to send their evidence to the blocked owner. When the owner can continue, only that owner can clear the blocker by replying `resume` to the original task ID. A `done` reply to that ID marks the work complete.
 
 **A join code fails?** A chat in any folder can join with a valid code, so the folder does not matter. Check that the code is unused and unexpired. Check that both clients run under the same local user and use the same bridge data directory (`AGENTCY_HOME`).

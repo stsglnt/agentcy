@@ -86,9 +86,9 @@ func masterRows(t *testing.T, database *sql.DB) [][]any {
 // version19Fixture is the sqlite_master dump of a new version 19 workspace store.
 const version19Fixture = "workspace_v19_master.jsonl"
 
-// currentFixture is the sqlite_master dump of a new version 26 workspace store: the
+// currentFixture is the sqlite_master dump of a new version 27 workspace store: the
 // version 19 schema followed by the workspace migrations.
-const currentFixture = "workspace_v26_master.jsonl"
+const currentFixture = "workspace_v27_master.jsonl"
 
 // fixtureRows reads a checked-in sqlite_master dump: the ledger one the Python core wrote
 // at commit 17eb9ce, or one of the Go workspace schemas.
@@ -147,7 +147,7 @@ func compareRows(t *testing.T, got, want [][]any) {
 	}
 }
 
-// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 26
+// TestNewStoreMatchesCurrentSchema compares a new store with the checked-in version 27
 // dump and checks that it lives in a private stores directory.
 func TestNewStoreMatchesCurrentSchema(t *testing.T) {
 	directory := newDataDir(t)
@@ -872,5 +872,51 @@ func TestVersion25StoreAddsPauses(t *testing.T) {
 	}
 	if _, err := database.Exec("INSERT INTO conversation_pause (room, started, ended) VALUES ('r1', 10, 20)"); err != nil {
 		t.Errorf("insert a pause: %v", err)
+	}
+}
+
+// TestVersion26StoreAddsGoalTable checks that the migration from version 26 creates the
+// goal table, keeps the existing rows, allows one team goal and one goal per slot in a
+// conversation, and refuses a second team goal and an unknown state.
+func TestVersion26StoreAddsGoalTable(t *testing.T) {
+	directory := newStoresDir(t)
+	path := storePathIn(directory)
+	writeVersion19Store(t, path, 26, version20Changes, version21Changes, version22Changes, version23Changes,
+		version24Changes, version25Changes, version26Changes)
+	if _, err := newRegistry(t, directory).Open(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	database := openRaw(t, path)
+	compareRows(t, masterRows(t, database), fixtureRows(t, currentFixture))
+	if got := columnValues(t, database, "SELECT id FROM participant ORDER BY id"); !reflect.DeepEqual(got, []any{int64(1), int64(2)}) {
+		t.Errorf("participants = %v, want [1 2]", got)
+	}
+	if _, err := database.Exec("INSERT INTO message (id, room, author, body, created) VALUES (1, 'r1', 1, 'goal', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	insertGoal := "INSERT INTO goal (room, slot, body, state, author, message, updated) VALUES ('r1', ?, 'Ship it', ?, 1, 1, 1)"
+	for _, slot := range []any{nil, 1, 2} {
+		if _, err := database.Exec(insertGoal, slot, "active"); err != nil {
+			t.Fatalf("goal for slot %v: %v", slot, err)
+		}
+	}
+	refused := map[string]func() error{
+		"second team goal": func() error {
+			_, err := database.Exec(insertGoal, nil, "active")
+			return err
+		},
+		"second goal for a slot": func() error {
+			_, err := database.Exec(insertGoal, 1, "met")
+			return err
+		},
+		"unknown state": func() error {
+			_, err := database.Exec("INSERT INTO goal (room, slot, body, state, author, message, updated) VALUES ('r2', NULL, 'x', 'paused', 1, 1, 1)")
+			return err
+		},
+	}
+	for name, insert := range refused {
+		if insert() == nil {
+			t.Errorf("%s was accepted", name)
+		}
 	}
 }

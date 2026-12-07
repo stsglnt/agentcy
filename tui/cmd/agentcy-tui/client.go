@@ -63,6 +63,7 @@ type Operator interface {
 	Resume(request PauseRequest) (ResumedConversation, error)
 	Archive(request ArchiveRequest) (ArchivedConversation, error)
 	Rename(request RenameRequest) (RenamedConversation, error)
+	SetGoal(request SetGoalRequest) (GoalSet, error)
 	Search(request SearchRequest) (SearchResults, error)
 	Stores() (WorkplaceList, error)
 	Station() (StationView, error)
@@ -277,6 +278,16 @@ type RenameRequest struct {
 	Title        *string `json:"title"`
 }
 
+// SetGoalRequest sets, changes, or clears the team goal (nil Member) or one member's goal.
+// An empty Text clears the goal and must not carry a State. A nil State means active.
+type SetGoalRequest struct {
+	Directory    string  `json:"directory"`
+	Conversation string  `json:"conversation"`
+	Member       *string `json:"member,omitempty"`
+	Text         string  `json:"text"`
+	State        *string `json:"state,omitempty"`
+}
+
 // SearchRequest finds words in every brief and published message of the checkout's folder,
 // or of every folder when All is set.
 type SearchRequest struct {
@@ -475,18 +486,24 @@ type MemberStatus struct {
 	OpenTasks   []OpenTask   `json:"open_tasks,omitempty"`
 	Usage       *MemberUsage `json:"usage,omitempty"`
 	Checkpoint  *int64       `json:"checkpoint,omitempty"`
+	// Goal and GoalState are the member's goal, left out when it has none.
+	Goal      string `json:"goal,omitempty"`
+	GoalState string `json:"goal_state,omitempty"`
 }
 
 // ConversationStatus reports whether the conversation is open and how each member stands.
 type ConversationStatus struct {
-	Open          bool                    `json:"open"`
-	Paused        bool                    `json:"paused,omitempty"`
-	Members       map[string]MemberStatus `json:"members"`
-	OpenInvite    bool                    `json:"open_invite,omitempty"`
-	Round         string                  `json:"round,omitempty"`
-	RoundDeadline *int64                  `json:"round_deadline,omitempty"`
-	TokenBalance  *TokenBalance           `json:"token_balance,omitempty"`
-	TokenUsage    *ConversationUsage      `json:"token_usage,omitempty"`
+	Open       bool                    `json:"open"`
+	Paused     bool                    `json:"paused,omitempty"`
+	Members    map[string]MemberStatus `json:"members"`
+	OpenInvite bool                    `json:"open_invite,omitempty"`
+	// Goal and GoalState are the team goal, left out when it has none.
+	Goal          string             `json:"goal,omitempty"`
+	GoalState     string             `json:"goal_state,omitempty"`
+	Round         string             `json:"round,omitempty"`
+	RoundDeadline *int64             `json:"round_deadline,omitempty"`
+	TokenBalance  *TokenBalance      `json:"token_balance,omitempty"`
+	TokenUsage    *ConversationUsage `json:"token_usage,omitempty"`
 	// Station is nil for a closed conversation or an older core.
 	Station *Station `json:"station,omitempty"`
 }
@@ -610,6 +627,32 @@ type ArchivedConversation struct {
 // RenamedConversation holds the title that list views now show.
 type RenamedConversation struct {
 	Title string `json:"title"`
+}
+
+// Goal states are the three values of a goal's state.
+const (
+	goalActive  = "active"
+	goalMet     = "met"
+	goalDropped = "dropped"
+)
+
+// GoalView is the current goal of the team or of one member. Member is empty for the team
+// goal. Updated is in Unix seconds and Message is the ID of the latest goal message.
+type GoalView struct {
+	Member  string `json:"member,omitempty"`
+	Text    string `json:"text"`
+	State   string `json:"state"`
+	Author  string `json:"author"`
+	Updated int64  `json:"updated"`
+	Message int64  `json:"message"`
+}
+
+// GoalSet is the result of a goal change: the new goal after a set, or Cleared after a
+// clear. MessageID is left out when clearing a goal that was not set.
+type GoalSet struct {
+	MessageID int64     `json:"message_id,omitempty"`
+	Goal      *GoalView `json:"goal,omitempty"`
+	Cleared   bool      `json:"cleared,omitempty"`
 }
 
 // SearchHit locates one match. A match in the brief has no message ID or author. Directory
@@ -833,6 +876,13 @@ func (c *Client) Archive(request ArchiveRequest) (ArchivedConversation, error) {
 func (c *Client) Rename(request RenameRequest) (RenamedConversation, error) {
 	var result RenamedConversation
 	err := c.call("operator_rename", request, &result)
+	return result, err
+}
+
+// SetGoal sets, changes, or clears the team goal or one member's goal.
+func (c *Client) SetGoal(request SetGoalRequest) (GoalSet, error) {
+	var result GoalSet
+	err := c.call("operator_set_goal", request, &result)
 	return result, err
 }
 

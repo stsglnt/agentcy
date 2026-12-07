@@ -528,6 +528,20 @@ func normalize(errors *fieldErrors, location string, text *string, normalizer fu
 	}
 }
 
+// checkGoalText strips and checks a goal text, which may be empty to clear the goal.
+func checkGoalText(errors *fieldErrors, location string, text *string) {
+	normalize(errors, location, text, NormalizeGoalText)
+}
+
+// goalRule checks the rule of a set_goal request that spans two fields: an empty text
+// clears the goal and so cannot carry a state.
+func goalRule(text string, state *string) string {
+	if text == "" && state != nil {
+		return "A goal state needs a goal text"
+	}
+	return ""
+}
+
 // checkWorkspace checks a workspace key.
 func checkWorkspace(errors *fieldErrors, location string, text *string) {
 	errors.add(location, CheckPattern(*text, workspacePattern, workspacePatternText))

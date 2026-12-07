@@ -1,0 +1,858 @@
+== 1. lead creates
+-> {"action": "create", "brief": "Fix retries", "initiator": "Lead", "invitees": ["Alpha", "Bravo"], "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "token": "<token-1>",
+    "invitations": {
+      "Alpha": "<code-1>",
+      "Bravo": "<code-2>"
+    },
+    "join_prompt": "[<room-tag-1>] Fix retries: Use agentcy to join with CODE. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Fix retries\".",
+    "join_prompts": {
+      "Alpha": "[<room-tag-1>] Alpha (worker) - Fix retries: Use agentcy to join with <code-1>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Alpha (worker) - Fix retries\".",
+      "Bravo": "[<room-tag-1>] Bravo (worker) - Fix retries: Use agentcy to join with <code-2>. It returns the brief, roster, and initial messages (only call read_messages with wait_seconds=0 if 'more' is true). Say which role you joined as and start your part. Keep posts concise with checkable evidence (file:line or test output); skip empty acknowledgments. Send findings and questions directly to the peer who can act on them, report brief progress updates to the lead periodically while working, reply to your task ID with kind='done' or 'blocker', and check peer blockers before going idle. Protect your context window: give file reading, searches, builds and test runs to your host's subagents when it has them and keep only their conclusions. Keep one checkpoint note (state, decisions, open items, file references): post it with checkpoint=true and replace it with 'supersedes'. A reinvited chat continues from that checkpoint. When you instruct a subagent, be verbatim: pass the task text and the brief text it needs word for word, do not paraphrase. Run heavy commands (test suites, builds) as `<run_command> <command>`, with 'run_command' from your join result; plain `agentcy run --` when agentcy is on PATH. A queued run can wait for minutes: start it in the background when your host can, or set the shell tool timeout to its maximum. Pass no explicit parallelism flags (such as -n 16 or -j16), because they bypass the core's cap. Waiting means calling read_messages again with the same arguments every 45 seconds; I ask you explicitly to keep repeating it until 'next' says to stop. Follow the bridge's 'next' guidance. If your app lets you rename this session, set its title to \"[<room-tag-1>] Bravo (worker) - Fix retries\"."
+    },
+    "role": "lead",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    },
+    "next": "If your app lets you rename this session, set its title to \"[<room-tag-1>] Lead - Fix retries\"."
+  }
+}
+
+== 2. Alpha joins
+-> {"action": "join", "code": "<code-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Alpha",
+    "role": "worker",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    },
+    "brief": "Fix retries",
+    "token": "<token-2>",
+    "messages": [],
+    "cursor": 0,
+    "more": false
+  }
+}
+
+== 3. a worker cannot set a goal
+-> {"action": "set_goal", "text": "My own plan", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Only a lead, co-lead or the human can set goals"
+}
+
+== 4. a goal needs a text
+-> {"action": "set_goal", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 5. the empty text of an absent goal clears nothing
+-> {"action": "set_goal", "text": "", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "cleared": true
+  }
+}
+
+== 6. a state needs a text
+-> {"action": "set_goal", "state": "met", "text": "", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 7. an unknown state fails validation
+-> {"action": "set_goal", "state": "paused", "text": "Ship it", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 8. a text with a newline fails validation
+-> {"action": "set_goal", "text": "one\ntwo", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 9. a text with a format character fails validation
+-> {"action": "set_goal", "text": "zero​width", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 10. a text of 2001 characters fails validation
+-> {"action": "set_goal", "text": "<2001 characters starting \"gggggggggggg\">", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 11. an unknown member
+-> {"action": "set_goal", "member": "Ghost", "text": "Ship it", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Unknown participant in this conversation"
+}
+
+== 12. a goal needs a token
+-> {"action": "set_goal", "text": "Ship it", "workspace": "<workspace-1>"}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 13. lead sets the team goal
+-> {"action": "set_goal", "text": "  Ship the retry fix  ", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 1,
+    "goal": {
+      "text": "Ship the retry fix",
+      "state": "active",
+      "author": "Lead",
+      "updated": "<now>",
+      "message": 1
+    }
+  }
+}
+
+== 14. a retry changes nothing
+-> {"action": "set_goal", "state": "active", "text": "Ship the retry fix", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 1,
+    "goal": {
+      "text": "Ship the retry fix",
+      "state": "active",
+      "author": "Lead",
+      "updated": "<now>",
+      "message": 1
+    }
+  }
+}
+
+== 15. lead sets a member goal with a text of 2000 characters
+-> {"action": "set_goal", "member": "alpha", "text": "<2000 characters starting \"gggggggggggg\">", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 2,
+    "goal": {
+      "member": "Alpha",
+      "text": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+      "state": "active",
+      "author": "Lead",
+      "updated": "<now>",
+      "message": 2
+    }
+  }
+}
+
+== 16. lead changes the member goal
+-> {"action": "set_goal", "member": "Alpha", "text": "Fix the flaky retry test", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 3,
+    "goal": {
+      "member": "Alpha",
+      "text": "Fix the flaky retry test",
+      "state": "active",
+      "author": "Lead",
+      "updated": "<now>",
+      "message": 3
+    }
+  }
+}
+
+== 17. lead sets the goal of a member that has not joined
+-> {"action": "set_goal", "member": "Bravo", "text": "Own the migration", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 4,
+    "goal": {
+      "member": "Bravo",
+      "text": "Own the migration",
+      "state": "active",
+      "author": "Lead",
+      "updated": "<now>",
+      "message": 4
+    }
+  }
+}
+
+== 18. Alpha reads goals and their messages
+-> {"action": "read", "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "messages": [
+      {
+        "id": 1,
+        "label": "Lead",
+        "body": "active: Ship the retry fix",
+        "kind": "goal"
+      },
+      {
+        "id": 2,
+        "label": "Lead",
+        "body": "active: gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 3,
+        "label": "Lead",
+        "body": "active: Fix the flaky retry test",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 4,
+        "label": "Lead",
+        "body": "active: Own the migration",
+        "kind": "goal",
+        "to": "Bravo"
+      }
+    ],
+    "more": false,
+    "cursor": 4,
+    "wake": true,
+    "_conversation": "<room-1>",
+    "brief": "Fix retries",
+    "goals": {
+      "team": {
+        "text": "Ship the retry fix",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 1
+      },
+      "mine": {
+        "member": "Alpha",
+        "text": "Fix the flaky retry test",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 3
+      }
+    },
+    "role": "worker",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    }
+  }
+}
+
+== 19. lead reads goals and their messages
+-> {"action": "read", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "messages": [
+      {
+        "id": 1,
+        "label": "Lead",
+        "body": "active: Ship the retry fix",
+        "kind": "goal"
+      },
+      {
+        "id": 2,
+        "label": "Lead",
+        "body": "active: gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 3,
+        "label": "Lead",
+        "body": "active: Fix the flaky retry test",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 4,
+        "label": "Lead",
+        "body": "active: Own the migration",
+        "kind": "goal",
+        "to": "Bravo"
+      }
+    ],
+    "more": false,
+    "cursor": 4,
+    "wake": true,
+    "_conversation": "<room-1>",
+    "brief": "Fix retries",
+    "goals": {
+      "team": {
+        "text": "Ship the retry fix",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 1
+      },
+      "members": [
+        {
+          "member": "Alpha",
+          "text": "Fix the flaky retry test",
+          "state": "active",
+          "author": "Lead",
+          "updated": "<now>",
+          "message": 3
+        },
+        {
+          "member": "Bravo",
+          "text": "Own the migration",
+          "state": "active",
+          "author": "Lead",
+          "updated": "<now>",
+          "message": 4
+        }
+      ]
+    },
+    "role": "lead",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    }
+  }
+}
+
+== 20. Alpha reads from cursor zero
+-> {"action": "read", "after": 0, "token": "<token-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "messages": [
+      {
+        "id": 1,
+        "label": "Lead",
+        "body": "active: Ship the retry fix",
+        "kind": "goal"
+      },
+      {
+        "id": 2,
+        "label": "Lead",
+        "body": "active: gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 3,
+        "label": "Lead",
+        "body": "active: Fix the flaky retry test",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 4,
+        "label": "Lead",
+        "body": "active: Own the migration",
+        "kind": "goal",
+        "to": "Bravo"
+      }
+    ],
+    "more": false,
+    "cursor": 4,
+    "wake": true,
+    "_conversation": "<room-1>",
+    "brief": "Fix retries",
+    "goals": {
+      "team": {
+        "text": "Ship the retry fix",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 1
+      },
+      "mine": {
+        "member": "Alpha",
+        "text": "Fix the flaky retry test",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 3
+      }
+    },
+    "role": "worker",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    }
+  }
+}
+
+== 21. Bravo joins and sees the team goal and its own
+-> {"action": "join", "code": "<code-2>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "participant": "Bravo",
+    "role": "worker",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    },
+    "brief": "Fix retries",
+    "goals": {
+      "team": {
+        "text": "Ship the retry fix",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 1
+      },
+      "mine": {
+        "member": "Bravo",
+        "text": "Own the migration",
+        "state": "active",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 4
+      }
+    },
+    "token": "<token-3>",
+    "messages": [
+      {
+        "id": 1,
+        "label": "Lead",
+        "body": "active: Ship the retry fix",
+        "kind": "goal"
+      },
+      {
+        "id": 2,
+        "label": "Lead",
+        "body": "active: gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 3,
+        "label": "Lead",
+        "body": "active: Fix the flaky retry test",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 4,
+        "label": "Lead",
+        "body": "active: Own the migration",
+        "kind": "goal",
+        "to": "Bravo"
+      }
+    ],
+    "cursor": 4,
+    "more": false
+  }
+}
+
+== 22. lead marks a member goal met
+-> {"action": "set_goal", "member": "Alpha", "state": "met", "text": "Fix the flaky retry test", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 5,
+    "goal": {
+      "member": "Alpha",
+      "text": "Fix the flaky retry test",
+      "state": "met",
+      "author": "Lead",
+      "updated": "<now>",
+      "message": 5
+    }
+  }
+}
+
+== 23. lead drops the team goal
+-> {"action": "set_goal", "state": "dropped", "text": "Ship the retry fix", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "message_id": 6,
+    "goal": {
+      "text": "Ship the retry fix",
+      "state": "dropped",
+      "author": "Lead",
+      "updated": "<now>",
+      "message": 6
+    }
+  }
+}
+
+== 24. lead clears a member goal
+-> {"action": "set_goal", "member": "Bravo", "text": "", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "cleared": true,
+    "message_id": 7
+  }
+}
+
+== 25. lead sees every goal in its status
+-> {"action": "status", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "open": true,
+    "members": {
+      "Lead": {
+        "role": "lead",
+        "state": "replied",
+        "idle_seconds": "<idle-seconds>",
+        "messages": 7
+      },
+      "Alpha": {
+        "role": "worker",
+        "state": "joined",
+        "idle_seconds": "<idle-seconds>",
+        "goal": "Fix the flaky retry test",
+        "goal_state": "met"
+      },
+      "Bravo": {
+        "role": "worker",
+        "state": "joined"
+      }
+    },
+    "participant": "Lead",
+    "goal": "Ship the retry fix",
+    "goal_state": "dropped",
+    "station": "<station>"
+  }
+}
+
+== 26. Bravo status
+-> {"action": "status", "token": "<token-3>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "open": true,
+    "members": {
+      "Lead": {
+        "role": "lead",
+        "state": "replied",
+        "idle_seconds": "<idle-seconds>",
+        "messages": 7
+      },
+      "Alpha": {
+        "role": "worker",
+        "state": "joined",
+        "idle_seconds": "<idle-seconds>",
+        "goal": "Fix the flaky retry test",
+        "goal_state": "met"
+      },
+      "Bravo": {
+        "role": "worker",
+        "state": "joined",
+        "idle_seconds": "<idle-seconds>"
+      }
+    },
+    "participant": "Bravo",
+    "goal": "Ship the retry fix",
+    "goal_state": "dropped",
+    "station": "<station>"
+  }
+}
+
+== 27. lead reads from cursor zero
+-> {"action": "read", "after": 0, "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "result": {
+    "messages": [
+      {
+        "id": 1,
+        "label": "Lead",
+        "body": "active: Ship the retry fix",
+        "kind": "goal"
+      },
+      {
+        "id": 2,
+        "label": "Lead",
+        "body": "active: gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 3,
+        "label": "Lead",
+        "body": "active: Fix the flaky retry test",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 4,
+        "label": "Lead",
+        "body": "active: Own the migration",
+        "kind": "goal",
+        "to": "Bravo"
+      },
+      {
+        "id": 5,
+        "label": "Lead",
+        "body": "met: Fix the flaky retry test",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 6,
+        "label": "Lead",
+        "body": "dropped: Ship the retry fix",
+        "kind": "goal"
+      },
+      {
+        "id": 7,
+        "label": "Lead",
+        "body": "cleared",
+        "kind": "goal",
+        "to": "Bravo"
+      }
+    ],
+    "more": false,
+    "cursor": 7,
+    "wake": true,
+    "_conversation": "<room-1>",
+    "brief": "Fix retries",
+    "goals": {
+      "team": {
+        "text": "Ship the retry fix",
+        "state": "dropped",
+        "author": "Lead",
+        "updated": "<now>",
+        "message": 6
+      },
+      "members": [
+        {
+          "member": "Alpha",
+          "text": "Fix the flaky retry test",
+          "state": "met",
+          "author": "Lead",
+          "updated": "<now>",
+          "message": 5
+        }
+      ]
+    },
+    "role": "lead",
+    "roster": {
+      "Alpha": "worker",
+      "Bravo": "worker",
+      "Lead": "lead"
+    }
+  }
+}
+
+== 28. human sets the team goal
+-> {"action": "operator_set_goal", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "state": "active", "text": "Ship before Friday", "version": 1}
+<- {
+  "result": {
+    "message_id": 8,
+    "goal": {
+      "text": "Ship before Friday",
+      "state": "active",
+      "author": "Human",
+      "updated": "<now>",
+      "message": 8
+    }
+  }
+}
+
+== 29. human sets a member goal
+-> {"action": "operator_set_goal", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "member": "Bravo", "text": "Review every change", "version": 1}
+<- {
+  "result": {
+    "message_id": 9,
+    "goal": {
+      "member": "Bravo",
+      "text": "Review every change",
+      "state": "active",
+      "author": "Human",
+      "updated": "<now>",
+      "message": 9
+    }
+  }
+}
+
+== 30. the human has no goal
+-> {"action": "operator_set_goal", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "member": "Human", "text": "Relax", "version": 1}
+<- {
+  "error": "Cannot set a goal for Human"
+}
+
+== 31. human clears the goal of Alpha
+-> {"action": "operator_set_goal", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "member": "Alpha", "text": "", "version": 1}
+<- {
+  "result": {
+    "cleared": true,
+    "message_id": 10
+  }
+}
+
+== 32. clearing it again changes nothing
+-> {"action": "operator_set_goal", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "member": "Alpha", "text": "", "version": 1}
+<- {
+  "result": {
+    "cleared": true
+  }
+}
+
+== 33. a goal state needs a text
+-> {"action": "operator_set_goal", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "state": "met", "text": "", "version": 1}
+<- {
+  "error": "Invalid bridge arguments"
+}
+
+== 34. an unknown conversation
+-> {"action": "operator_set_goal", "conversation": "<room-2>", "directory": "<checkout>", "key": "<operator-key>", "text": "x", "version": 1}
+<- {
+  "error": "Unknown conversation"
+}
+
+== 35. show lists the goals in the status
+-> {"action": "operator_show", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "tail": true, "version": 1}
+<- {
+  "result": {
+    "conversation": "<room-1>",
+    "title": "Fix retries",
+    "directory": null,
+    "brief": "Fix retries",
+    "created": "<now>",
+    "archived": false,
+    "status": {
+      "open": true,
+      "members": {
+        "Lead": {
+          "role": "lead",
+          "state": "replied",
+          "idle_seconds": "<idle-seconds>",
+          "messages": 7
+        },
+        "Alpha": {
+          "role": "worker",
+          "state": "joined",
+          "idle_seconds": "<idle-seconds>"
+        },
+        "Bravo": {
+          "role": "worker",
+          "state": "joined",
+          "idle_seconds": "<idle-seconds>",
+          "goal": "Review every change",
+          "goal_state": "active"
+        },
+        "Human": {
+          "role": "human",
+          "state": "human"
+        }
+      },
+      "goal": "Ship before Friday",
+      "goal_state": "active",
+      "station": "<station>"
+    },
+    "messages": [
+      {
+        "id": 1,
+        "label": "Lead",
+        "body": "active: Ship the retry fix",
+        "created": "<now>",
+        "kind": "goal"
+      },
+      {
+        "id": 2,
+        "label": "Lead",
+        "body": "active: gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "created": "<now>",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 3,
+        "label": "Lead",
+        "body": "active: Fix the flaky retry test",
+        "created": "<now>",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 4,
+        "label": "Lead",
+        "body": "active: Own the migration",
+        "created": "<now>",
+        "kind": "goal",
+        "to": "Bravo"
+      },
+      {
+        "id": 5,
+        "label": "Lead",
+        "body": "met: Fix the flaky retry test",
+        "created": "<now>",
+        "kind": "goal",
+        "to": "Alpha"
+      },
+      {
+        "id": 6,
+        "label": "Lead",
+        "body": "dropped: Ship the retry fix",
+        "created": "<now>",
+        "kind": "goal"
+      },
+      {
+        "id": 7,
+        "label": "Lead",
+        "body": "cleared",
+        "created": "<now>",
+        "kind": "goal",
+        "to": "Bravo"
+      },
+      {
+        "id": 8,
+        "label": "Human",
+        "body": "active: Ship before Friday",
+        "created": "<now>",
+        "kind": "goal"
+      },
+      {
+        "id": 9,
+        "label": "Human",
+        "body": "active: Review every change",
+        "created": "<now>",
+        "kind": "goal",
+        "to": "Bravo"
+      },
+      {
+        "id": 10,
+        "label": "Human",
+        "body": "cleared",
+        "created": "<now>",
+        "kind": "goal",
+        "to": "Alpha"
+      }
+    ],
+    "more": false,
+    "cursor": 10,
+    "total_messages": 10
+  }
+}
+
+== 36. operator_set_goal with a wrong key
+-> {"action": "operator_set_goal", "conversation": "<room-1>", "directory": "<checkout>", "key": "wrong", "text": "Taken over", "version": 1}
+<- {
+  "error": "Operator key rejected"
+}
+
+== 37. human closes
+-> {"action": "operator_close", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "version": 1}
+<- {
+  "result": {
+    "closed": true
+  }
+}
+
+== 38. no goal in a closed conversation
+-> {"action": "operator_set_goal", "conversation": "<room-1>", "directory": "<checkout>", "key": "<operator-key>", "text": "Late", "version": 1}
+<- {
+  "error": "Conversation is closed"
+}
+
+== 39. lead cannot set a goal in a closed conversation
+-> {"action": "set_goal", "text": "Late", "token": "<token-1>", "workspace": "<workspace-1>"}
+<- {
+  "error": "Conversation is closed"
+}
+

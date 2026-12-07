@@ -194,7 +194,7 @@ func taskBlockers(rows []messageRow) []wire.Value {
 	return blockers
 }
 
-// catchUpFields adds the brief, the role and the roster to a read from cursor zero.
+// catchUpFields adds the brief, the goals, the role and the roster to a read from cursor zero.
 func catchUpFields(ctx context.Context, tx *sql.Tx, member *participant, after int64, result wire.Value) error {
 	if after != 0 {
 		return nil
@@ -204,6 +204,9 @@ func catchUpFields(ctx context.Context, tx *sql.Tx, member *participant, after i
 		return err
 	}
 	result.Set("brief", wire.TextValue(member.Brief))
+	if err := setGoalsField(ctx, tx, member.Room, member.ID, member.Role, result); err != nil {
+		return err
+	}
 	result.Set("role", wire.TextValue(roleLabel(member.Role)))
 	result.Set("roster", members)
 	return nil

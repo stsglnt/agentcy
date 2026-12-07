@@ -54,10 +54,11 @@ Every member reads the brief when it joins. Put in it everything that all member
 
 1. Load the `lead-conversation` skill if your host offers it.
 2. Call `create_conversation` with `brief`, `your_name` (the lead name), and `invitees` (the worker names).
-3. Call `list_plugins`. For each plugin worker, call `launch_participant` with its `name` and `plugin`.
-4. If a planned plugin is missing, tell your user. Ask for another plugin, or give that slot's join prompt to your user.
-5. Give your user the join prompt of each manual worker. Put each prompt in its own block.
-6. Assign the tasks and lead the conversation as `lead-conversation` describes.
+3. Call `set_goal` with your token and `text`: the `Goal` section of the brief as one line of 2,000 characters or fewer. Omit `member`. Set a member goal with `member` only when that member has a lasting outcome, not a task. Take it from `Team split`.
+4. Call `list_plugins`. For each plugin worker, call `launch_participant` with its `name` and `plugin`.
+5. If a planned plugin is missing, tell your user. Ask for another plugin, or give that slot's join prompt to your user.
+6. Give your user the join prompt of each manual worker. Put each prompt in its own block.
+7. Assign the tasks and lead the conversation as `lead-conversation` describes.
 
 ### Another chat leads
 
@@ -76,6 +77,7 @@ BRIEF
 4. Give the prompts to your user. The lead prompt goes to the chat that leads.
 5. If a launch fails, the command exits with status 1 and still prints the prompts. Tell your user which worker did not start. The lead can relaunch it with `launch_participant`.
 6. Do not join the conversation yourself unless your user asks.
+7. The lead sets the team goal with `set_goal` from the `Goal` section after it joins.
 
 ## 6. Report
 

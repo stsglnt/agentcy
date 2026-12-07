@@ -19,7 +19,7 @@ func (m model) typing() bool {
 	switch {
 	case m.teamsWindow.open:
 		return m.teamsWindow.naming
-	case m.rename.open, m.screen == screenNew, m.screen == screenSearch:
+	case m.rename.open, m.goal.open, m.screen == screenNew, m.screen == screenSearch:
 		return true
 	case m.screen == screenChat:
 		if m.chat.closing {

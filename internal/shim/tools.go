@@ -56,6 +56,7 @@ var (
 	openInviteArguments = sameNames("token", "enabled")
 	nameArguments       = sameNames("token", "name")
 	setRoleArguments    = sameNames("token", "name", "role")
+	setGoalArguments    = sameNames("token", "member", "text", "state")
 	renameArguments     = sameNames("token", "name", "new_name")
 	tokenArguments      = sameNames("token")
 	joinArguments       = sameNames("code", "name", "model", "token_budget")
@@ -105,6 +106,7 @@ func (shim *shimServer) memberTools() map[string]toolFunction {
 		"retire_participant":   shim.sender(func() wire.Request { return &wire.Retire{Workspace: shim.workspace} }, nameArguments),
 		"ping_participant":     shim.sender(func() wire.Request { return &wire.Ping{Workspace: shim.workspace} }, nameArguments),
 		"set_participant_role": shim.sender(func() wire.Request { return &wire.SetRole{Workspace: shim.workspace} }, setRoleArguments),
+		"set_goal":             shim.sender(func() wire.Request { return &wire.SetGoal{Workspace: shim.workspace} }, setGoalArguments),
 		"rename_participant":   shim.sender(func() wire.Request { return &wire.RenameParticipant{Workspace: shim.workspace} }, renameArguments),
 		"list_plugins":         shim.sender(func() wire.Request { return &wire.Plugins{Workspace: shim.workspace} }, tokenArguments),
 		"join_conversation":    shim.joinConversation,
