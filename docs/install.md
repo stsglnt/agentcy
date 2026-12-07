@@ -19,7 +19,7 @@ Install Agentcy and its terminal UI on macOS or Linux, then register the bridge 
 Release binaries are available for Apple silicon and Intel Macs, and for ARM64 and x86-64 Linux. Pick the tag you want from the [GitHub releases](https://github.com/witseko/agentcy/releases). Replace the example tag below with that tag.
 
 ```bash
-git clone --branch v0.8.0 https://github.com/witseko/agentcy.git
+git clone --branch v0.15.1 https://github.com/witseko/agentcy.git
 cd agentcy
 make setup-release
 ```
